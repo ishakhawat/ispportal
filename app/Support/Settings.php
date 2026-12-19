@@ -1,0 +1,78 @@
+<?php
+
+namespace App\Support;
+
+use App\Enums\AuditAction;
+use App\Enums\SettingGroup;
+use App\Models\AuditLog;
+use App\Models\Setting;
+
+/**
+ * Typed access to the settings screens. Bound as a scoped singleton, so each
+ * request reads a group at most once and nothing decrypted is kept in a cache.
+ */
+class Settings
+{
+    /** @var array<string, array<string, mixed>> */
+    private array $loaded = [];
+
+    /**
+     * Saved values over the defaults, so a newly added key always has a value.
+     *
+     * @return array<string, mixed>
+     */
+    public function get(SettingGroup $group): array
+    {
+        return $this->loaded[$group->value] ??= array_replace(
+            $group->defaults(),
+            Setting::firstWhere('group', $group)->values ?? [],
+        );
+    }
+
+    /**
+     * Saves the given keys of a group and logs what changed. Secret values are
+     * logged only as "changed", never as text.
+     *
+     * @param  array<string, mixed>  $values
+     */
+    public function put(SettingGroup $group, array $values): void
+    {
+        $before = $this->get($group);
+        $after = array_replace($before, $values);
+
+        $setting = Setting::firstOrNew(['group' => $group]);
+        $setting->values = $after;
+        $setting->save();
+
+        $this->loaded[$group->value] = $after;
+
+        [$loggedBefore, $loggedAfter] = $this->changedOnly($group, $before, $after);
+
+        if ($loggedAfter !== []) {
+            AuditLog::record(AuditAction::SettingsUpdated, $setting, $loggedBefore, $loggedAfter);
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $before
+     * @param  array<string, mixed>  $after
+     * @return array{0: array<string, mixed>, 1: array<string, mixed>}
+     */
+    private function changedOnly(SettingGroup $group, array $before, array $after): array
+    {
+        $old = [];
+        $new = [];
+
+        foreach ($after as $key => $value) {
+            if (($before[$key] ?? null) === $value) {
+                continue;
+            }
+
+            $secret = in_array($key, $group->secretKeys(), true);
+            $old[$key] = $secret ? null : ($before[$key] ?? null);
+            $new[$key] = $secret ? __('(changed)') : $value;
+        }
+
+        return [$old, $new];
+    }
+}

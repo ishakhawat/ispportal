@@ -1,0 +1,54 @@
+<?php
+
+namespace App\Enums;
+
+/**
+ * Messages sent to customers. Templates use {name}, {amount}, {due_date},
+ * {package} and {customer_id}. Amounts say "Tk", not "৳": one Bangla
+ * character makes the whole SMS Unicode, which halves its length.
+ */
+enum SmsEvent: string
+{
+    case InvoiceIssued = 'invoice_issued';
+    case DueReminder = 'due_reminder';
+    case PaymentReceived = 'payment_received';
+    case Suspended = 'suspended';
+    case Restored = 'restored';
+    case LoginCode = 'login_code';
+
+    public function label(): string
+    {
+        return match ($this) {
+            self::InvoiceIssued => 'New bill',
+            self::DueReminder => 'Payment reminder',
+            self::PaymentReceived => 'Payment received',
+            self::Suspended => 'Connection suspended',
+            self::Restored => 'Connection restored',
+            self::LoginCode => 'Sign-in code',
+        };
+    }
+
+    public function defaultTemplate(): string
+    {
+        return match ($this) {
+            self::InvoiceIssued => 'Dear {name}, your {package} bill of Tk {amount} is due on {due_date}. ID: {customer_id}',
+            self::DueReminder => 'Dear {name}, please pay Tk {amount} by {due_date} to keep your internet running. ID: {customer_id}',
+            self::PaymentReceived => 'Thank you {name}. We received Tk {amount}. ID: {customer_id}',
+            self::Suspended => 'Dear {name}, your internet is paused for an unpaid bill of Tk {amount}. Pay to reconnect. ID: {customer_id}',
+            self::Restored => 'Dear {name}, your internet is back on. Thank you. ID: {customer_id}',
+            self::LoginCode => 'Your sign-in code is {code}. It expires in 5 minutes. Never share it.',
+        };
+    }
+
+    /** @return array<string, array{enabled: bool, template: string}> */
+    public static function defaults(): array
+    {
+        $events = [];
+
+        foreach (self::cases() as $event) {
+            $events[$event->value] = ['enabled' => true, 'template' => $event->defaultTemplate()];
+        }
+
+        return $events;
+    }
+}

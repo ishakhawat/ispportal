@@ -18,7 +18,7 @@ class AdminAccessTest extends TestCase
         $agent = $this->staffWithRole('Support agent', Region::factory()->create());
 
         $this->actingAs($agent)->get(route('admin.customers'))->assertOk();
-        $this->get(route('admin.settings.company'))->assertForbidden();
+        $this->get(route('admin.settings.edit', 'company'))->assertForbidden();
         $this->get(route('admin.staff.index'))->assertForbidden();
 
         $this->assertTrue(Gate::forUser($agent)->allows('manage-customers'));

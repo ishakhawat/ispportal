@@ -39,6 +39,6 @@ class DashboardTest extends TestCase
 
     public function test_guests_cannot_open_admin_screens()
     {
-        $this->get(route('admin.settings.company'))->assertRedirect(route('login'));
+        $this->get(route('admin.settings.edit', 'company'))->assertRedirect(route('login'));
     }
 }

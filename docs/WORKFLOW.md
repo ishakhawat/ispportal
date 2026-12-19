@@ -95,24 +95,24 @@ resources/css/app.css      the only place colours, fonts, radius and dark mode a
 
 ## 4. Data model (Stage 1)
 
-| Table                                             | Key columns                                                                                                                                            | Notes                                               |
-| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------- |
-| `regions`                                         | name, code                                                                                                                                             | Dhaka, Chattogram…                                  |
-| `pops`                                            | region_id, name, code                                                                                                                                  | points of presence                                  |
-| `roles`                                           | name, permissions (json: area → level), scope, is_locked                                                                                               | Owner role is locked                                |
-| `users` (staff)                                   | role_id, region_id, 2FA columns, last_active_at                                                                                                        | Fortify                                             |
-| `settings`                                        | key, value (json)                                                                                                                                      | company, country, currency, billing rules, tax, SMS |
-| `payment_methods`                                 | code, country, enabled, mode, credentials (encrypted)                                                                                                  |                                                     |
-| `packages`                                        | name, download/upload Mbps, burst, price, reseller price, fair use GB, after-limit, night boost (start, end, multiplier, nights), self_upgrade, status | money in paisa (integer)                            |
-| `customers`                                       | code, name, phone, nid, address, region_id, pop_id, router_id, package_id, status, balance (paisa), lat/lng                                            |                                                     |
-| `customer_logins`                                 | customer_id, pppoe_username (unique), password (encrypted)                                                                                             | synced to `radcheck`                                |
-| `routers`                                         | name, pop_id, host, api_type (rest/api), version, credentials (encrypted), status                                                                      |                                                     |
-| `ip_blocks` / `static_ips`                        | cidr, router_id, upstream, price · ip (unique), customer_id, released_at                                                                               | 7-day rest after release                            |
-| `invoices` / `invoice_lines`                      | customer_id, period, due_at, status, total (paisa) · description, amount                                                                               | add-ons as lines                                    |
-| `payments`                                        | invoice_id, method, gateway_txn_id (unique), amount, status, verified_at                                                                               | idempotent                                          |
-| `radcheck`, `radreply`, `radacct`, `radusergroup` | FreeRADIUS schema                                                                                                                                      | separate DB user                                    |
-| `audit_logs`                                      | user_id, action, subject, before, after, ip                                                                                                            | every money/router change                           |
-| `approvals`                                       | action, payload, requested_by, approved_by                                                                                                             | two-person rules                                    |
+| Table                                             | Key columns                                                                                                                                            | Notes                                            |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------ |
+| `regions`                                         | name, code                                                                                                                                             | Dhaka, Chattogram…                               |
+| `pops`                                            | region_id, name, code                                                                                                                                  | points of presence                               |
+| `roles`                                           | name, permissions (json: area → level), scope, is_locked                                                                                               | Owner role is locked                             |
+| `users` (staff)                                   | role_id, region_id, 2FA columns, last_active_at                                                                                                        | Fortify                                          |
+| `settings`                                        | group (unique), values (encrypted json)                                                                                                                | one row per settings screen; read via `Settings` |
+| `payment_methods`                                 | gateway (unique), enabled, mode, credentials (encrypted)                                                                                               |                                                  |
+| `packages`                                        | name, download/upload Mbps, burst, price, reseller price, fair use GB, after-limit, night boost (start, end, multiplier, nights), self_upgrade, status | money in paisa (integer)                         |
+| `customers`                                       | code, name, phone, nid, address, region_id, pop_id, router_id, package_id, status, balance (paisa), lat/lng                                            |                                                  |
+| `customer_logins`                                 | customer_id, pppoe_username (unique), password (encrypted)                                                                                             | synced to `radcheck`                             |
+| `routers`                                         | name, pop_id, host, api_type (rest/api), version, credentials (encrypted), status                                                                      |                                                  |
+| `ip_blocks` / `static_ips`                        | cidr, router_id, upstream, price · ip (unique), customer_id, released_at                                                                               | 7-day rest after release                         |
+| `invoices` / `invoice_lines`                      | customer_id, period, due_at, status, total (paisa) · description, amount                                                                               | add-ons as lines                                 |
+| `payments`                                        | invoice_id, method, gateway_txn_id (unique), amount, status, verified_at                                                                               | idempotent                                       |
+| `radcheck`, `radreply`, `radacct`, `radusergroup` | FreeRADIUS schema                                                                                                                                      | separate DB user                                 |
+| `audit_logs`                                      | user_id, action, subject, before, after, ip                                                                                                            | every money/router change                        |
+| `approvals`                                       | action, payload, requested_by, approved_by                                                                                                             | two-person rules                                 |
 
 ## 5. Permissions model
 
@@ -176,12 +176,20 @@ resources/css/app.css      the only place colours, fonts, radius and dark mode a
 
 #### Slice 2 — Settings
 
-- Company (logo upload: type checked by content, SVG converted to PNG, separate disk),
-  country & currency, payment methods (encrypted keys, callback URL), billing rules,
-  tax & invoices, SMS & notifications.
-- **Done when:** a currency change affects new invoices only; a gateway secret is
-  encrypted at rest and never sent to the browser; an invalid tax rate or invoice prefix
-  is rejected.
+- Company (logo: PNG/JPEG/WebP checked by content and redrawn as a 512 px PNG on the
+  public disk; SVG is refused), country & currency (time zone must belong to the
+  country), payment methods (encrypted keys, callback URL, cannot switch on until every
+  credential is saved), billing rules, tax & invoices, SMS & notifications (provider,
+  encrypted API key, one template per `SmsEvent`).
+- Settings are read with `App\Support\Settings::get(SettingGroup)`: saved values over
+  the enum's defaults. Every save writes a "Changed settings" activity entry with only
+  the changed keys; secrets appear as "(changed)".
+- Blank secret fields keep the saved value, so secrets are never sent back to the page.
+- Gateway calls and SMS sending are not built here: Slice 7 (SMS) and Slice 8 (payments).
+- **Done when:** a gateway secret is encrypted at rest, never sent to the browser and
+  never written to the activity log; an invalid tax rate, fee or invoice prefix is
+  rejected; money is stored in paisa. Currency affects new invoices only (checked in
+  Slice 6, when invoices exist).
 
 #### Slice 3 — Packages
 

@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\Enums\AccessLevel;
 use App\Enums\Area;
 use App\Models\User;
+use App\Support\Settings;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
@@ -19,7 +20,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->scoped(Settings::class);
     }
 
     /**

@@ -1,7 +1,9 @@
 <?php
 
 use App\Http\Controllers\Admin\ActivityLogController;
+use App\Http\Controllers\Admin\PaymentMethodController;
 use App\Http\Controllers\Admin\RoleController;
+use App\Http\Controllers\Admin\SettingsController;
 use App\Http\Controllers\Admin\StaffController;
 use App\Models\Role;
 use App\Models\User;
@@ -24,6 +26,11 @@ Route::middleware(['auth', 'verified', 'two-factor'])->prefix('admin')->group(fu
 
         Route::get('activity', [ActivityLogController::class, 'index'])->name('activity.index')->can('view-activity');
 
+        Route::get('settings/payment-methods', [PaymentMethodController::class, 'index'])->name('settings.payment-methods.index')->can('view-settings');
+        Route::put('settings/payment-methods/{gateway}', [PaymentMethodController::class, 'update'])->name('settings.payment-methods.update')->can('manage-settings');
+        Route::get('settings/{group}', [SettingsController::class, 'edit'])->name('settings.edit')->can('view-settings');
+        Route::put('settings/{group}', [SettingsController::class, 'update'])->name('settings.update')->can('manage-settings');
+
         // shortcut: screens not built yet show a "planned" page; each slice in
         // docs/WORKFLOW.md replaces its line here with the real controller.
         $planned = [
@@ -36,17 +43,11 @@ Route::middleware(['auth', 'verified', 'two-factor'])->prefix('admin')->group(fu
             'billing' => ['Slice 7', 'billing'],
             'tickets' => ['Slice 9', 'customers'],
             'reports' => ['Slice 10', 'reports'],
-            'settings/company' => ['Slice 2', 'settings'],
-            'settings/region' => ['Slice 2', 'settings'],
-            'settings/payment-methods' => ['Slice 2', 'settings'],
-            'settings/billing-rules' => ['Slice 2', 'settings'],
-            'settings/tax' => ['Slice 2', 'settings'],
-            'settings/sms' => ['Slice 2', 'settings'],
         ];
 
         foreach ($planned as $path => [$slice, $area]) {
             Route::inertia($path, 'admin/Planned', ['slice' => $slice])
-                ->name(str_replace('/', '.', $path))
+                ->name($path)
                 ->can("view-{$area}");
         }
     });

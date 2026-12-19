@@ -24,9 +24,14 @@ what the surrounding code already does.
 - **Controllers** stay thin: authorise (Policy) → validate (Form Request) → Action →
   `Inertia::render()` or redirect.
 - **Form Requests** validate every input; models are filled only from `validated()`.
-- **Money** is stored as integer paisa (`unsignedBigInteger`), never float.
+- **Money** is stored as integer paisa (`unsignedBigInteger`), never float. Convert
+  typed amounts with `App\Support\Money` (`toMinor`, `toDecimal`, `format`); rates are
+  basis points (7.5% = 750).
+- **Settings** are read with `App\Support\Settings::get(SettingGroup::X)`; add a new
+  setting as a key in `SettingGroup::defaults()`, never as a column or env value.
 - **Secrets** (gateway keys, router credentials, PPPoE passwords) use the `encrypted`
-  cast and are never sent to the browser.
+  cast and are never sent to the browser: send `is_set` flags instead, and treat a blank
+  field on save as "keep the saved value".
 - Interfaces only where two real implementations exist (router drivers, payment
   gateways).
 - Pint formats PHP; Larastan must pass.

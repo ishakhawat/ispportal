@@ -24,7 +24,7 @@ const model = defineModel<string>({ default: '' });
 </script>
 
 <template>
-    <div class="grid gap-2">
+    <div class="grid min-w-0 content-start gap-2">
         <Label :for="id">{{ label }}</Label>
         <Select v-model="model">
             <SelectTrigger

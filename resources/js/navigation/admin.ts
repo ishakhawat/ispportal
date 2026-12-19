@@ -26,14 +26,8 @@ import {
     tickets,
     upstream,
 } from '@/routes/admin';
-import {
-    billingRules,
-    company,
-    paymentMethods,
-    region,
-    sms,
-    tax,
-} from '@/routes/admin/settings';
+import { edit as settings } from '@/routes/admin/settings';
+import { index as paymentMethods } from '@/routes/admin/settings/payment-methods';
 import { index as activity } from '@/routes/admin/activity';
 import { index as roles } from '@/routes/admin/roles';
 import { index as staff } from '@/routes/admin/staff';
@@ -135,16 +129,16 @@ export const adminNavigation: NavGroup[] = [
             },
             {
                 title: 'Settings',
-                href: company(),
+                href: settings('company'),
                 icon: Settings,
                 area: 'settings',
                 children: [
-                    { title: 'Company', href: company() },
-                    { title: 'Country & currency', href: region() },
+                    { title: 'Company', href: settings('company') },
+                    { title: 'Country & currency', href: settings('region') },
                     { title: 'Payment methods', href: paymentMethods() },
-                    { title: 'Billing rules', href: billingRules() },
-                    { title: 'Tax & invoices', href: tax() },
-                    { title: 'SMS & notifications', href: sms() },
+                    { title: 'Billing rules', href: settings('billing') },
+                    { title: 'Tax & invoices', href: settings('tax') },
+                    { title: 'SMS & notifications', href: settings('sms') },
                 ],
             },
         ],

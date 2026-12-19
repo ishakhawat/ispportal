@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { usePage } from '@inertiajs/vue3';
+import { computed } from 'vue';
 import type { HTMLAttributes } from 'vue';
 
 defineOptions({
@@ -10,10 +12,24 @@ type Props = {
 };
 
 defineProps<Props>();
+
+/** The company's uploaded logo replaces the default mark everywhere. */
+// computed: the layout stays mounted across visits, so read the latest props.
+const page = usePage();
+const company = computed(() => page.props.company);
 </script>
 
 <template>
+    <img
+        v-if="company.logo_url"
+        :src="company.logo_url"
+        :alt="company.name"
+        :class="className"
+        v-bind="$attrs"
+        class="object-contain"
+    />
     <svg
+        v-else
         xmlns="http://www.w3.org/2000/svg"
         viewBox="0 0 40 42"
         :class="className"
