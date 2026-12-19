@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import SettingsController from '@/actions/App/Http/Controllers/Admin/SettingsController';
-import SettingsForm from '@/components/SettingsForm.vue';
+import FormPage from '@/components/FormPage.vue';
 import SwitchField from '@/components/SwitchField.vue';
 import TextField from '@/components/TextField.vue';
 import {
@@ -31,7 +31,7 @@ const prefix = ref(props.settings.invoice_prefix);
 </script>
 
 <template>
-    <SettingsForm
+    <FormPage
         title="Tax & invoices"
         description="VAT and what appears on every invoice."
         :action="SettingsController.update.form('tax')"
@@ -120,5 +120,5 @@ const prefix = ref(props.settings.invoice_prefix);
                 />
             </CardContent>
         </Card>
-    </SettingsForm>
+    </FormPage>
 </template>

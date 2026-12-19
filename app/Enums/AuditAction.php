@@ -19,6 +19,8 @@ enum AuditAction: string
     case RoleDeleted = 'role.deleted';
     case SettingsUpdated = 'settings.updated';
     case PaymentMethodUpdated = 'payment_method.updated';
+    case PackageCreated = 'package.created';
+    case PackageUpdated = 'package.updated';
 
     public function label(): string
     {
@@ -31,6 +33,8 @@ enum AuditAction: string
             self::RoleDeleted => 'Deleted role',
             self::SettingsUpdated => 'Changed settings',
             self::PaymentMethodUpdated => 'Changed payment method',
+            self::PackageCreated => 'Created package',
+            self::PackageUpdated => 'Edited package',
         };
     }
 }

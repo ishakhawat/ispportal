@@ -20,7 +20,6 @@ import {
     customers,
     liveMap,
     network,
-    packages,
     reports,
     staticIps,
     tickets,
@@ -29,6 +28,7 @@ import {
 import { edit as settings } from '@/routes/admin/settings';
 import { index as paymentMethods } from '@/routes/admin/settings/payment-methods';
 import { index as activity } from '@/routes/admin/activity';
+import { index as packages } from '@/routes/admin/packages';
 import { index as roles } from '@/routes/admin/roles';
 import { index as staff } from '@/routes/admin/staff';
 import type { AccessLevel, BreadcrumbItem, NavGroup } from '@/types';

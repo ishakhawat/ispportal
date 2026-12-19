@@ -2,7 +2,7 @@
 import { reactive, ref } from 'vue';
 import SettingsController from '@/actions/App/Http/Controllers/Admin/SettingsController';
 import SelectField from '@/components/SelectField.vue';
-import SettingsForm from '@/components/SettingsForm.vue';
+import FormPage from '@/components/FormPage.vue';
 import SwitchField from '@/components/SwitchField.vue';
 import TextField from '@/components/TextField.vue';
 import {
@@ -51,7 +51,7 @@ function length(text: string): string {
 </script>
 
 <template>
-    <SettingsForm
+    <FormPage
         title="SMS & notifications"
         description="The SMS gateway and the messages customers receive."
         :action="SettingsController.update.form('sms')"
@@ -143,5 +143,5 @@ function length(text: string): string {
                 </div>
             </CardContent>
         </Card>
-    </SettingsForm>
+    </FormPage>
 </template>

@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, ref } from 'vue';
 import SettingsController from '@/actions/App/Http/Controllers/Admin/SettingsController';
 import InputError from '@/components/InputError.vue';
-import SettingsForm from '@/components/SettingsForm.vue';
+import FormPage from '@/components/FormPage.vue';
 import TextField from '@/components/TextField.vue';
 import { Button } from '@/components/ui/button';
 import {
@@ -69,7 +69,7 @@ onBeforeUnmount(forget);
 </script>
 
 <template>
-    <SettingsForm
+    <FormPage
         title="Company"
         description="Shown on invoices, receipts, the customer portal and SMS."
         :action="SettingsController.update.form('company')"
@@ -204,5 +204,5 @@ onBeforeUnmount(forget);
                 </div>
             </CardContent>
         </Card>
-    </SettingsForm>
+    </FormPage>
 </template>

@@ -9,7 +9,7 @@ import { Spinner } from '@/components/ui/spinner';
 defineOptions({ inheritAttrs: false });
 
 /**
- * The page frame shared by the settings screens: title, one form and a save
+ * A page that is one form: title, read-only notice, the form and a save
  * button. Staff with view-only access see the values but cannot change them.
  * Other attributes go to Inertia's <Form>.
  */

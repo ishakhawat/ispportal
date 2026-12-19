@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue';
 import SettingsController from '@/actions/App/Http/Controllers/Admin/SettingsController';
 import SelectField from '@/components/SelectField.vue';
-import SettingsForm from '@/components/SettingsForm.vue';
+import FormPage from '@/components/FormPage.vue';
 import {
     Card,
     CardContent,
@@ -48,7 +48,7 @@ watch(country, () => {
 </script>
 
 <template>
-    <SettingsForm
+    <FormPage
         title="Country & currency"
         description="Used for prices, invoice dates and phone numbers."
         :action="SettingsController.update.form('region')"
@@ -98,5 +98,5 @@ watch(country, () => {
                 />
             </CardContent>
         </Card>
-    </SettingsForm>
+    </FormPage>
 </template>

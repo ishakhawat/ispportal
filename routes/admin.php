@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\ActivityLogController;
+use App\Http\Controllers\Admin\PackageController;
 use App\Http\Controllers\Admin\PaymentMethodController;
 use App\Http\Controllers\Admin\RoleController;
 use App\Http\Controllers\Admin\SettingsController;
@@ -26,6 +27,13 @@ Route::middleware(['auth', 'verified', 'two-factor'])->prefix('admin')->group(fu
 
         Route::get('activity', [ActivityLogController::class, 'index'])->name('activity.index')->can('view-activity');
 
+        // Packages are archived, never deleted: there is no destroy route.
+        Route::get('packages', [PackageController::class, 'index'])->name('packages.index')->can('view-packages');
+        Route::get('packages/create', [PackageController::class, 'create'])->name('packages.create')->can('manage-packages');
+        Route::post('packages', [PackageController::class, 'store'])->name('packages.store')->can('manage-packages');
+        Route::get('packages/{package}/edit', [PackageController::class, 'edit'])->name('packages.edit')->can('view-packages');
+        Route::put('packages/{package}', [PackageController::class, 'update'])->name('packages.update')->can('manage-packages');
+
         Route::get('settings/payment-methods', [PaymentMethodController::class, 'index'])->name('settings.payment-methods.index')->can('view-settings');
         Route::put('settings/payment-methods/{gateway}', [PaymentMethodController::class, 'update'])->name('settings.payment-methods.update')->can('manage-settings');
         Route::get('settings/{group}', [SettingsController::class, 'edit'])->name('settings.edit')->can('view-settings');
@@ -36,7 +44,6 @@ Route::middleware(['auth', 'verified', 'two-factor'])->prefix('admin')->group(fu
         $planned = [
             'live-map' => ['Stage 2', 'network'],
             'customers' => ['Slice 4', 'customers'],
-            'packages' => ['Slice 3', 'packages'],
             'network' => ['Slice 5', 'network'],
             'static-ips' => ['Slice 4', 'network'],
             'upstream' => ['Slice 5', 'upstream'],

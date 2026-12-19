@@ -3,14 +3,23 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Enums\AccessLevel;
+use App\Enums\AfterLimit;
 use App\Enums\Area;
 use App\Enums\AuditAction;
+use App\Enums\BoostNights;
+use App\Enums\BoostSpeed;
+use App\Enums\Currency;
+use App\Enums\PackageStatus;
+use App\Enums\PackageType;
 use App\Enums\Scope;
+use App\Enums\SettingGroup;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\Region;
 use App\Models\Role;
 use App\Models\User;
+use App\Support\Money;
+use App\Support\Settings;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
@@ -23,6 +32,25 @@ class ActivityLogController extends Controller
 
     /** @var array<int, string> */
     private array $regionNames = [];
+
+    private Currency $currency = Currency::Bdt;
+
+    /** Stored in paisa; shown as money. */
+    private const MONEY_KEYS = ['price', 'reseller_price', 'late_fee', 'reconnection_fee'];
+
+    /**
+     * Stored as enum values; shown as their labels.
+     *
+     * @var array<string, class-string<Scope|PackageStatus|PackageType|BoostSpeed|BoostNights|AfterLimit>>
+     */
+    private const ENUM_KEYS = [
+        'scope' => Scope::class,
+        'status' => PackageStatus::class,
+        'type' => PackageType::class,
+        'night_speed' => BoostSpeed::class,
+        'night_days' => BoostNights::class,
+        'after_limit' => AfterLimit::class,
+    ];
 
     public function index(Request $request): Response
     {
@@ -48,6 +76,7 @@ class ActivityLogController extends Controller
 
         $this->roleNames = Role::pluck('name', 'id')->all();
         $this->regionNames = Region::pluck('name', 'id')->all();
+        $this->currency = Currency::from(app(Settings::class)->get(SettingGroup::Region)['currency']);
 
         return Inertia::render('admin/activity/Index', [
             'logs' => $logs->through(fn (AuditLog $log) => [
@@ -130,12 +159,23 @@ class ActivityLogController extends Controller
             return null;
         }
 
+        if (str_ends_with($key, '_kbps')) {
+            return round((int) $value / 1000, 1).' Mbps';
+        }
+
+        if (in_array($key, self::MONEY_KEYS, true)) {
+            return Money::format((int) $value, $this->currency);
+        }
+
+        if (isset(self::ENUM_KEYS[$key])) {
+            return self::ENUM_KEYS[$key]::tryFrom((string) $value)?->label() ?? (string) $value;
+        }
+
         return match ($key) {
             'role_id' => $this->roleNames[(int) $value] ?? __('Removed role'),
             'region_id' => $this->regionNames[(int) $value] ?? __('Removed region'),
             'is_active' => $value ? __('Can sign in') : __('Turned off'),
-            'scope' => Scope::tryFrom((string) $value)?->label() ?? (string) $value,
-            default => (string) $value,
+            default => is_bool($value) ? ($value ? __('Yes') : __('No')) : (string) $value,
         };
     }
 
@@ -146,7 +186,8 @@ class ActivityLogController extends Controller
             'region_id' => __('Region'),
             'is_active' => __('Status'),
             'scope' => __('Which records'),
-            default => ucfirst($key),
+            // download_kbps reads as Download, logo_path as Logo path.
+            default => ucfirst(str_replace(['_kbps', '_'], ['', ' '], $key)),
         };
     }
 }

@@ -2,7 +2,7 @@
 import { ref } from 'vue';
 import SettingsController from '@/actions/App/Http/Controllers/Admin/SettingsController';
 import SelectField from '@/components/SelectField.vue';
-import SettingsForm from '@/components/SettingsForm.vue';
+import FormPage from '@/components/FormPage.vue';
 import SwitchField from '@/components/SwitchField.vue';
 import TextField from '@/components/TextField.vue';
 import {
@@ -34,7 +34,7 @@ const prorate = ref(props.settings.prorate_upgrades);
 </script>
 
 <template>
-    <SettingsForm
+    <FormPage
         title="Billing rules"
         description="When bills are made, how long customers have to pay, and what happens after."
         :action="SettingsController.update.form('billing')"
@@ -138,5 +138,5 @@ const prorate = ref(props.settings.prorate_upgrades);
                 />
             </CardContent>
         </Card>
-    </SettingsForm>
+    </FormPage>
 </template>
