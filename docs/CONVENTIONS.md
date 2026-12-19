@@ -1,0 +1,64 @@
+# Code conventions
+
+How code in this repository is written. Short on purpose: if a rule is missing, follow
+what the surrounding code already does.
+
+## General
+
+- Smallest complete change. No options, settings or abstractions nobody asked for.
+- **Never duplicate.** Markup used twice becomes a component; logic used twice becomes
+  an Action, composable, enum method or model scope.
+- Names say what things are (`SuspendCustomer`, `StatusBadge`), not how they work.
+- Comments explain _why_, never _what_. A known limit gets
+  `// shortcut: <the limit>, <when to upgrade>`.
+
+## PHP / Laravel
+
+- **Enums** (`app/Enums`) for every fixed list: roles, areas, access levels, customer
+  and invoice statuses, payment methods. Enums carry their own `label()` and, where it
+  is shown in the UI, `tone()` for the badge colour. Never compare raw strings.
+- **Actions** (`app/Actions/<Area>/VerbNoun.php`): one public `handle()` method, used by
+  controllers, jobs and commands alike.
+- **Controllers** stay thin: authorise (Policy) → validate (Form Request) → Action →
+  `Inertia::render()` or redirect.
+- **Form Requests** validate every input; models are filled only from `validated()`.
+- **Money** is stored as integer paisa (`unsignedBigInteger`), never float.
+- **Secrets** (gateway keys, router credentials, PPPoE passwords) use the `encrypted`
+  cast and are never sent to the browser.
+- Interfaces only where two real implementations exist (router drivers, payment
+  gateways).
+- Pint formats PHP; Larastan must pass.
+
+## Vue / TypeScript
+
+- `<script setup lang="ts">`, typed props with `defineProps<{…}>()`.
+- UI primitives come from shadcn-vue (`resources/js/components/ui`, built on reka-ui).
+  Add new ones with `pnpm dlx shadcn-vue@latest add <name>`; do not hand-edit them.
+- Shared app components live in `resources/js/components`; page-only pieces stay in the
+  page until a second page needs them.
+- Routes come from Wayfinder (`@/routes`, `@/actions`), never hard-coded URLs.
+- Icons from `@lucide/vue`, `aria-hidden` when next to text.
+
+## Styling and theme
+
+- **All colours, fonts and radius live in `resources/css/app.css`** as CSS variables,
+  with a light set in `:root` and a dark set in `.dark`. Components use the Tailwind
+  names (`bg-primary`, `text-muted-foreground`, `bg-success/10`), never hex values.
+- Brand: primary blue, orange accent (charts and highlights only, never white text on
+  it), navy sidebar. Status tones: `success`, `warning`, `info`, `destructive`.
+- Fonts: Inter (body), Space Grotesk (headings, `font-display`), Noto Sans Bengali as
+  the Bangla fallback. Self-hosted by the Vite font plugin.
+- Text on a coloured background must reach 4.5:1 contrast in both themes.
+
+## Responsive and accessible
+
+- Mobile first: design for 390 px, then `md:` (768) and `lg:` (1024+).
+- Tables scroll sideways inside their card on phones; key columns first.
+- Every control reachable by keyboard, visible focus ring, labels on all inputs,
+  `aria-current` on the active menu item, touch targets at least 44 px on phones.
+- Never use colour alone to show state: badges carry text, charts carry labels.
+
+## Tests
+
+- Pest. One feature test file per Action or controller.
+- Every branch that touches money, permissions, security or a router has a test.

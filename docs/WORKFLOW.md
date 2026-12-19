@@ -1,0 +1,290 @@
+# ISP Portal: build workflow
+
+The complete, ordered plan for building the ISP management system. Every feature is a
+**slice** that works end to end (database → server → screen → test) before the next one
+starts. A slice is done only when every item in its **Done when** list is true.
+
+Read [CONVENTIONS.md](CONVENTIONS.md) before writing code. The approved screen designs
+are on the design canvas (admin portal, customer portal, plan, code plan, gap review).
+
+---
+
+## 0. Ground rules
+
+- **Smallest complete change.** Build what the slice needs, nothing "for later".
+- **Reuse first:** our own code → Laravel → PHP / browser built-ins → installed package →
+  new code. No package for a few lines.
+- **Never cut:** validation at every trust boundary, security, accessibility, tests for
+  money / security / router logic.
+- **The repository is public.** Never commit `.env`, keys, router passwords, customer
+  data or real IP blocks. Real values live only in the server's `.env` and in encrypted
+  database columns.
+- **One way to do each thing.** One Action class per business operation; controllers,
+  jobs and console commands all call the same Action.
+
+## 1. Environment
+
+| Tool                     | Local (Herd)                                    | Production                                                 |
+| ------------------------ | ----------------------------------------------- | ---------------------------------------------------------- |
+| PHP                      | 8.4 (Herd)                                      | 8.4+ (8.6 when the host offers it)                         |
+| Laravel                  | 13                                              | 13                                                         |
+| Database                 | MySQL 8.0                                       | MySQL 8.4 LTS or 9.7 LTS                                   |
+| Cache / queue / sessions | `database` driver                               | Valkey (Redis-compatible)                                  |
+| Node                     | 22 (pnpm)                                       | build only, not needed at runtime                          |
+| Web server               | Herd (`http://ispportal.test`)                  | FrankenPHP (Octane worker mode only if load tests need it) |
+| RADIUS                   | FreeRADIUS 3.2 in a VM or container for the lab | FreeRADIUS 3.2, two servers                                |
+| Routers                  | MikroTik CHR v6 and v7 in the lab               | Production BRAS routers                                    |
+
+### Daily commands
+
+```bash
+composer dev          # PHP server, queue worker, logs and Vite together
+composer test         # PHP lint check + Pest
+composer lint         # Pint (PHP format)
+pnpm run check:fix    # JS/TS/Vue lint + format
+pnpm run types:check  # vue-tsc
+vendor/bin/phpstan    # Larastan
+pnpm run build        # production assets
+```
+
+## 2. Definition of done (every change)
+
+1. Code follows CONVENTIONS.md: no duplicated markup or logic; shared parts are
+   components, Actions, enums or composables.
+2. `composer lint`, `pnpm run check:fix`, `pnpm run types:check`, `vendor/bin/phpstan`
+   and `composer test` all pass. Formatting changes are in the same commit.
+3. New behaviour has a Pest test; money, security, permissions and router code have a
+   test for each branch.
+4. Screens checked at 390 px (phone), 768 px (tablet) and 1440 px (desktop), in light
+   **and** dark mode, and with the keyboard only.
+5. No secrets, real customer data or production IPs in the diff.
+6. Pull request reviewed by a second developer before merging into `main`.
+
+## 3. Architecture
+
+One Laravel application (modular monolith) with two front-ends that share one design
+system:
+
+- **Admin console** (`/admin/...`): staff, sidebar layout, role and region permissions.
+- **Customer portal** (`/my/...`): customers, web and phone layouts, Bangla and English.
+- **Phone app** (Flutter, Stage 3) uses the same API as the customer portal.
+
+Background work runs on Laravel queues (Horizon in production) and the scheduler.
+FreeRADIUS reads our `rad*` tables; routers are controlled through drivers.
+
+```
+app/
+  Actions/<Area>/          one class per business operation
+  Enums/                   fixed lists (roles, statuses, areas, payment methods)
+  Http/Controllers/Admin/  thin: authorise → validate → Action → Inertia page
+  Http/Controllers/Portal/ customer side
+  Http/Requests/           all validation
+  Models/                  Eloquent models, casts, relations, scopes
+  Policies/                who may do what
+  Network/                 RouterDriver interface, RestDriver (v7), ApiDriver (v6)
+  Payments/                Gateway interface, Bkash, Nagad, SslCommerz
+  Jobs/                    queued router commands and gateway checks
+resources/js/
+  components/ui/           shadcn-vue (reka-ui) primitives, added with the CLI, not edited
+  components/              our shared components (PageHeader, StatCard, StatusBadge…)
+  layouts/                 AdminLayout, PortalLayout, AuthLayout
+  pages/admin/…            one page per admin screen
+  pages/portal/…           one page per customer screen
+resources/css/app.css      the only place colours, fonts, radius and dark mode are set
+```
+
+## 4. Data model (Stage 1)
+
+| Table                                             | Key columns                                                                                                                                            | Notes                                               |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------- |
+| `regions`                                         | name, code                                                                                                                                             | Dhaka, Chattogram…                                  |
+| `pops`                                            | region_id, name, code                                                                                                                                  | points of presence                                  |
+| `roles`                                           | name, permissions (json: area → level), scope, is_locked                                                                                               | Owner role is locked                                |
+| `users` (staff)                                   | role_id, region_id, 2FA columns, last_active_at                                                                                                        | Fortify                                             |
+| `settings`                                        | key, value (json)                                                                                                                                      | company, country, currency, billing rules, tax, SMS |
+| `payment_methods`                                 | code, country, enabled, mode, credentials (encrypted)                                                                                                  |                                                     |
+| `packages`                                        | name, download/upload Mbps, burst, price, reseller price, fair use GB, after-limit, night boost (start, end, multiplier, nights), self_upgrade, status | money in paisa (integer)                            |
+| `customers`                                       | code, name, phone, nid, address, region_id, pop_id, router_id, package_id, status, balance (paisa), lat/lng                                            |                                                     |
+| `customer_logins`                                 | customer_id, pppoe_username (unique), password (encrypted)                                                                                             | synced to `radcheck`                                |
+| `routers`                                         | name, pop_id, host, api_type (rest/api), version, credentials (encrypted), status                                                                      |                                                     |
+| `ip_blocks` / `static_ips`                        | cidr, router_id, upstream, price · ip (unique), customer_id, released_at                                                                               | 7-day rest after release                            |
+| `invoices` / `invoice_lines`                      | customer_id, period, due_at, status, total (paisa) · description, amount                                                                               | add-ons as lines                                    |
+| `payments`                                        | invoice_id, method, gateway_txn_id (unique), amount, status, verified_at                                                                               | idempotent                                          |
+| `radcheck`, `radreply`, `radacct`, `radusergroup` | FreeRADIUS schema                                                                                                                                      | separate DB user                                    |
+| `audit_logs`                                      | user_id, action, subject, before, after, ip                                                                                                            | every money/router change                           |
+| `approvals`                                       | action, payload, requested_by, approved_by                                                                                                             | two-person rules                                    |
+
+## 5. Permissions model
+
+- `App\Enums\Area` lists the permission areas (Customers, Suspend & kick, Packages &
+  prices, Routers & network, Upstream, Invoices & payments, Refunds, Company & payment
+  settings, Staff & roles, Reports).
+- `App\Enums\AccessLevel`: `None`, `View`, `Manage`.
+- `App\Enums\Scope`: `All`, `Region`, `Own` (resellers).
+- A `Role` stores `area → level`. Gates check, for example, `manage-customers`.
+- A global query scope limits every regional model to the user's region unless their
+  role scope is `All`.
+- Risky actions (bulk suspend over 50, refund over ৳5,000, price change, Owner/Manager
+  grant) create an `Approval` instead of running.
+
+## 6. Build stages
+
+### Stage 1 — launch (months 1–5)
+
+#### Slice 0 — Foundation
+
+- Laravel 13 + Inertia 3 + Vue 3 + TypeScript + Tailwind 4 + shadcn-vue (reka-ui) +
+  Fortify (2FA, passkeys) + Pest + Larastan.
+- Design tokens in `resources/css/app.css`: brand colours, status colours, fonts
+  (self-hosted Inter, Space Grotesk, Noto Sans Bengali), radius, light and dark themes.
+- Admin layout (sidebar that becomes a drawer on phones) with the full menu from the
+  design, defined once in `resources/js/navigation/admin.ts`; breadcrumbs come from
+  the same menu. Screens not built yet show one shared "planned" page.
+- Public sign-up removed: staff accounts are created by an admin (Slice 1).
+- Shared components are added in the slice that first needs them, not before:
+  `StatusBadge` (Slice 3), `StatCard` (Slice 4), customer portal layout with bottom
+  tabs on phones (Slice 9).
+- **Done when:** the admin layout works at 390/768/1440 px in light and dark; lint,
+  types, tests and build pass.
+
+#### Slice 1 — Staff login, roles, region scope
+
+- Backend: `regions` and `roles` migrations; enums `Area`, `AccessLevel`, `Scope`;
+  seeded roles (Owner, Manager, Billing officer, Support agent, NOC engineer, Field
+  technician, Cash collector, Reseller); Gates; `RegionScope`; 2FA required for staff;
+  8-hour idle timeout; audit log for role changes.
+- Frontend: Admin › Roles & access, Admin › Staff (invite, role, region, 2FA status).
+- **Done when:** a support agent sees an own-region customer and gets 403 for another
+  region and for a refund; the Owner role cannot be edited or removed from the last
+  owner; staff without 2FA are sent to set it up.
+
+#### Slice 2 — Settings
+
+- Company (logo upload: type checked by content, SVG converted to PNG, separate disk),
+  country & currency, payment methods (encrypted keys, callback URL), billing rules,
+  tax & invoices, SMS & notifications.
+- **Done when:** a currency change affects new invoices only; a gateway secret is
+  encrypted at rest and never sent to the browser; an invalid tax rate or invoice prefix
+  is rejected.
+
+#### Slice 3 — Packages
+
+- List and editor with archive (never delete with customers), burst, fair use, night
+  boost (internal only), self-upgrade flag; one Action builds `Mikrotik-Rate-Limit`.
+- **Done when:** tests cover the rate-limit string for each case, burst above download,
+  no delete with customers, and a night window that crosses midnight.
+
+#### Slice 4 — Customers, KYC, RADIUS sync, static IPs
+
+- Customers list/detail, add/edit, KYC uploads, PPPoE login, `rad*` sync Action, static
+  IPs (blocks per router, assign, release with a 7-day rest, invoice add-on).
+- **Done when:** a new customer can log in from a test PPPoE client at package speed;
+  one static IP can never be on two customers; region scope is tested on every query.
+
+#### Slice 5 — Router drivers and wizard
+
+- `RouterDriver` interface with REST (v7.9+) and API (v6) drivers; add-router wizard;
+  health check; kick session; CoA. Router APIs only over the management VPN.
+- **Done when:** `Http::fake` tests pass for REST; kick and health check work against
+  CHR v6 and v7; commands are built only from validated values.
+
+#### Slice 6 — Import
+
+- From MikroTik PPP secrets and from a spreadsheet.
+- **Done when:** importing twice creates no duplicates and bad rows are reported.
+
+#### Slice 7 — Billing cycle
+
+- Invoices, reminders, suspend at 00:05 after grace (expired profile + walled garden),
+  restore on payment, proration, add-on lines, late and reconnection fees.
+- **Done when:** an unpaid customer is suspended at 00:05 after grace and restored when
+  paid; add-ons are charged only for the days used.
+
+#### Slice 8 — Payments
+
+- bKash (sandbox first) → SSLCommerz → Nagad → bKash Pay Bill. Verify every callback by
+  querying the gateway, match amount and invoice, unique transaction id.
+- **Done when:** a forged or replayed callback credits nothing and a real one credits
+  exactly once.
+
+#### Slice 9 — Customer portal
+
+- OTP login, overview, pay, usage (live speed + daily/weekly/monthly), packages (upgrade
+  only; lower packages are staff-only and enforced on the server), router login (PPPoE
+  username/password with SMS code), static IP request, support, Bangla.
+- **Done when:** a customer cannot move to a cheaper package even through the API, and
+  can change their PPPoE password after an SMS code and log in with it.
+
+#### Slice 10 — Reports, audit, backups, go-live
+
+- Reports, audit log viewer, encrypted off-site backups with a tested restore,
+  monitoring, go-live checklist.
+- **Done when:** a restore from last night's backup works on a clean server.
+
+### Stage 2 — network depth (months 6–8)
+
+OLT integration (Huawei/ZTE GPON, VSOL/BDCOM EPON), live map with fiber-cut vs power-cut
+detection, NetFlow (GoFlow2 + ClickHouse), CGNAT logging, technician app (jobs and
+location capture), resellers with prepaid wallets.
+
+### Stage 3 — scale and apps (months 9–12)
+
+Flutter customer app, multi-IIG load balancing and failover automation, per-POP
+dashboards, SMS/email campaigns, Reverb if polling becomes heavy.
+
+### Stage 4 — 12+ months
+
+Public partner API, advanced analytics, self-service KYC.
+
+## 7. Network integration
+
+1. Lab first: CHR v6 and v7 + FreeRADIUS VM. Never test against production routers.
+2. Every router command is built by the driver from validated values; never free text.
+3. Speed changes go out as CoA where the router supports it, otherwise on reconnect.
+4. Night boost: the scheduler sends CoA in batches at the window start and end.
+5. Live customer speed is read only while their Usage page is open, at most every 2 s,
+   cached so several viewers cost one read.
+
+## 8. Payments
+
+1. The customer starts a payment → we create a pending `payment` with our reference.
+2. The gateway redirects or calls back → we **query the gateway** for the real status.
+3. Amount and invoice must match; `gateway_txn_id` is unique, so a replay does nothing.
+4. The invoice is marked paid → the customer is restored automatically within a minute.
+5. Card numbers are entered only on the gateway's hosted page.
+
+## 9. Security checklist
+
+- Form Request validation everywhere; models receive only `validated()` data.
+- Policies on every controller action; region scope on every regional query.
+- Encrypted casts for gateway keys, router credentials and PPPoE passwords.
+- Staff 2FA required; customer OTP rate-limited; login throttling.
+- CSRF (Inertia), secure cookies, HTTPS + HSTS in production.
+- Uploads: type checked by content, size limits, SVG → PNG, separate storage domain.
+- `composer audit` and `pnpm audit` in CI; Dependabot weekly.
+- Audit log for money, permission and router changes; second approval for risky actions.
+
+## 10. Testing
+
+- Pest feature tests per Action and controller; unit tests for pure builders
+  (rate-limit string, proration, IP checks).
+- `Http::fake()` for gateways and REST routers; the CHR lab for real router behaviour.
+- Larastan at the strictest level the code passes, raised over time.
+- Browser checks at 390/768/1440 px in both themes before each release.
+
+## 11. Deployment and operations
+
+- Servers: app (2), database (primary + replica), RADIUS (2), monitoring (1).
+- Zero-downtime deploys; migrations backward-compatible.
+- Queue workers via Horizon; scheduler via cron every minute.
+- Nightly encrypted off-site backups; restore tested monthly.
+- Monitoring: Zabbix/LibreNMS for the network, Grafana for app metrics, error tracking.
+- Go-live: import checked, gateways in live mode, SMS sender approved, staff trained,
+  rollback plan written.
+
+## 12. Open items to confirm with the business
+
+- bKash / Nagad / SSLCommerz merchant accounts and their current API documentation.
+- Regulator requirements (BTRC reports, log retention, VAT/Mushak invoice format).
+- Exact package prices, fair-use rules and static IP price.
+- SMS provider and approved sender name.
