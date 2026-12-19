@@ -2,6 +2,8 @@
 
 namespace Database\Factories;
 
+use App\Models\Region;
+use App\Models\Role;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Facades\Hash;
@@ -44,6 +46,27 @@ class UserFactory extends Factory
         return $this->state(fn (array $attributes) => [
             'email_verified_at' => null,
         ]);
+    }
+
+    /**
+     * A staff member with the given role (and region), ready to use the admin console.
+     */
+    public function staff(Role $role, ?Region $region = null): static
+    {
+        return $this->withTwoFactor()->state(fn (array $attributes) => [
+            'role_id' => $role->id,
+            'region_id' => $region?->id,
+        ]);
+    }
+
+    public function owner(): static
+    {
+        return $this->staff(Role::factory()->owner()->create());
+    }
+
+    public function inactive(): static
+    {
+        return $this->state(fn (array $attributes) => ['is_active' => false]);
     }
 
     /**

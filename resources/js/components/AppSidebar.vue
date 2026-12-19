@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { Link } from '@inertiajs/vue3';
+import { Link, usePage } from '@inertiajs/vue3';
+import { computed } from 'vue';
 import AppLogo from '@/components/AppLogo.vue';
 import NavMain from '@/components/NavMain.vue';
 import NavUser from '@/components/NavUser.vue';
@@ -12,8 +13,11 @@ import {
     SidebarMenuButton,
     SidebarMenuItem,
 } from '@/components/ui/sidebar';
-import { adminNavigation } from '@/navigation/admin';
+import { visibleNavigation } from '@/navigation/admin';
 import { dashboard } from '@/routes';
+
+const page = usePage();
+const navigation = computed(() => visibleNavigation(page.props.auth.access));
 </script>
 
 <template>
@@ -31,7 +35,7 @@ import { dashboard } from '@/routes';
         </SidebarHeader>
 
         <SidebarContent>
-            <NavMain :groups="adminNavigation" />
+            <NavMain :groups="navigation" />
         </SidebarContent>
 
         <SidebarFooter>

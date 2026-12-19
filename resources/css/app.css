@@ -91,13 +91,13 @@
     --accent: #eef2f7;
     --accent-foreground: #0f1b2d;
     --destructive: #dc2626;
-    --destructive-foreground: #dc2626;
+    --destructive-foreground: #b91c1c;
     --border: #e2e8f0;
     --input: #cbd5e1;
     --ring: #1d4ed8;
 
-    --success: #15803d;
-    --warning: #b45309;
+    --success: #166534;
+    --warning: #92400e;
     --info: #0369a1;
     --highlight: #ea580c;
 

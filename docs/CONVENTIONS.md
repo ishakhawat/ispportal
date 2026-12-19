@@ -9,6 +9,8 @@ what the surrounding code already does.
 - **Never duplicate.** Markup used twice becomes a component; logic used twice becomes
   an Action, composable, enum method or model scope.
 - Names say what things are (`SuspendCustomer`, `StatusBadge`), not how they work.
+- Changes to money, permissions, staff or routers are written with
+  `AuditLog::record(AuditAction::…)`; add a case to `AuditAction` for each new kind.
 - Comments explain _why_, never _what_. A known limit gets
   `// shortcut: <the limit>, <when to upgrade>`.
 
@@ -34,6 +36,8 @@ what the surrounding code already does.
 - `<script setup lang="ts">`, typed props with `defineProps<{…}>()`.
 - UI primitives come from shadcn-vue (`resources/js/components/ui`, built on reka-ui).
   Add new ones with `pnpm dlx shadcn-vue@latest add <name>`; do not hand-edit them.
+  After adding, check `package.json` and the imports: the CLI once added an unrelated
+  npm package (`cn`) instead of importing `cn` from `@/lib/utils`.
 - Shared app components live in `resources/js/components`; page-only pieces stay in the
   page until a second page needs them.
 - Routes come from Wayfinder (`@/routes`, `@/actions`), never hard-coded URLs.

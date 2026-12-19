@@ -118,14 +118,20 @@ resources/css/app.css      the only place colours, fonts, radius and dark mode a
 
 - `App\Enums\Area` lists the permission areas (Customers, Suspend & kick, Packages &
   prices, Routers & network, Upstream, Invoices & payments, Refunds, Company & payment
-  settings, Staff & roles, Reports).
+  settings, Staff & roles, Reports, Activity log).
 - `App\Enums\AccessLevel`: `None`, `View`, `Manage`.
 - `App\Enums\Scope`: `All`, `Region`, `Own` (resellers).
-- A `Role` stores `area → level`. Gates check, for example, `manage-customers`.
-- A global query scope limits every regional model to the user's region unless their
-  role scope is `All`.
-- Risky actions (bulk suspend over 50, refund over ৳5,000, price change, Owner/Manager
-  grant) create an `Approval` instead of running.
+- A `Role` stores `area → level`. Gates check, for example, `manage-customers`. The
+  Owner role (`is_owner`) has every permission and cannot be edited or deleted.
+- Nobody can hand out more than they hold: a role or a staff member's role must be
+  "within" the editor's own role (every area and the scope). Nobody edits their own
+  access; only owners touch owners; there is always at least one active owner.
+- Regional models get an explicit `visibleTo($user)` query scope, called in every
+  controller query. Not a global scope: those run inside auth lookups, queues and
+  console commands where there is no signed-in user, and hide mistakes.
+- Risky actions (bulk suspend over 50, refund over ৳5,000, price change) create an
+  `Approval` instead of running. The `approvals` table arrives with the first of them
+  (bulk suspend, Slice 4).
 
 ## 6. Build stages
 
@@ -149,14 +155,24 @@ resources/css/app.css      the only place colours, fonts, radius and dark mode a
 
 #### Slice 1 — Staff login, roles, region scope
 
-- Backend: `regions` and `roles` migrations; enums `Area`, `AccessLevel`, `Scope`;
-  seeded roles (Owner, Manager, Billing officer, Support agent, NOC engineer, Field
-  technician, Cash collector, Reseller); Gates; `RegionScope`; 2FA required for staff;
-  8-hour idle timeout; audit log for role changes.
-- Frontend: Admin › Roles & access, Admin › Staff (invite, role, region, 2FA status).
-- **Done when:** a support agent sees an own-region customer and gets 403 for another
-  region and for a refund; the Owner role cannot be edited or removed from the last
-  owner; staff without 2FA are sent to set it up.
+- Backend: `regions`, `roles`, `audit_logs` migrations; enums `Area`, `AccessLevel`,
+  `Scope`, `AuditAction`; seeded regions (8 divisions) and roles (Owner, Manager,
+  Billing officer, Support agent, NOC engineer, Field technician, Cash collector,
+  Reseller); Gates; `User::visibleTo()`; 2FA required for the admin console; turned-off
+  staff signed out on their next request; sign-in after 2 hours idle
+  (`SESSION_LIFETIME`); no self-delete of accounts.
+- Activity log: every sign-in (with IP), staff invite, access change and role change,
+  with before/after values. Admin › Activity log shows it in words, filtered by action
+  and person, limited to the viewer's region.
+- Frontend: Admin › Staff (invite by email link, role, region, turn off, 2FA status),
+  Admin › Roles & access (permission matrix), Admin › Activity log; the menu hides
+  what a role cannot open. Shared `SelectField`, `StatusBadge`, `SimplePagination`.
+- Regions are seeded only; editing them comes with POPs in Slice 4.
+- **Done when:** a support agent gets 403 for refunds, settings and staff; regional
+  staff see only their region's staff and activity; the Owner role cannot be edited
+  and the last active owner cannot be demoted or turned off; nobody grants more than
+  they hold; staff without 2FA are sent to set it up. (The own-region _customer_ check
+  moves to Slice 4, when customers exist.)
 
 #### Slice 2 — Settings
 
@@ -217,7 +233,7 @@ resources/css/app.css      the only place colours, fonts, radius and dark mode a
 
 #### Slice 10 — Reports, audit, backups, go-live
 
-- Reports, audit log viewer, encrypted off-site backups with a tested restore,
+- Reports, encrypted off-site backups with a tested restore,
   monitoring, go-live checklist.
 - **Done when:** a restore from last night's backup works on a clean server.
 

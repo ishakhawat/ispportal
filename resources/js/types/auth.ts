@@ -10,8 +10,18 @@ export type User = {
     [key: string]: unknown;
 };
 
+export type AccessLevel = 'none' | 'view' | 'manage';
+
 export type Auth = {
     user: User;
+    /** area => level for the signed-in user; display only, the server checks every request. */
+    access: Record<string, AccessLevel>;
+};
+
+/** A choice for a select box, as built by the PHP enums' options(). */
+export type Option = {
+    value: string;
+    label: string;
 };
 
 export type Passkey = {

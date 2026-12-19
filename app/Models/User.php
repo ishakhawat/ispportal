@@ -2,11 +2,16 @@
 
 namespace App\Models;
 
+use App\Enums\AccessLevel;
+use App\Enums\Area;
+use App\Enums\Scope;
 use Database\Factories\UserFactory;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
@@ -18,6 +23,11 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property int $id
  * @property string $name
  * @property string $email
+ * @property int|null $role_id
+ * @property int|null $region_id
+ * @property bool $is_active
+ * @property-read Role|null $role
+ * @property-read Region|null $region
  * @property Carbon|null $email_verified_at
  * @property string $password
  * @property string|null $two_factor_secret
@@ -34,6 +44,11 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable, PasskeyAuthenticatable, TwoFactorAuthenticatable;
 
+    /** Matches the column default, so a new model is active before it is reloaded. */
+    protected $attributes = [
+        'is_active' => true,
+    ];
+
     /**
      * Get the attributes that should be cast.
      *
@@ -45,6 +60,49 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'two_factor_confirmed_at' => 'datetime',
+            'is_active' => 'boolean',
         ];
+    }
+
+    /** @return BelongsTo<Role, $this> */
+    public function role(): BelongsTo
+    {
+        return $this->belongsTo(Role::class);
+    }
+
+    /** @return BelongsTo<Region, $this> */
+    public function region(): BelongsTo
+    {
+        return $this->belongsTo(Region::class);
+    }
+
+    public function canAccess(Area $area, AccessLevel $level = AccessLevel::View): bool
+    {
+        return $this->is_active
+            && $this->role !== null
+            && $this->role->level($area)->includes($level);
+    }
+
+    public function isOwner(): bool
+    {
+        return $this->role->is_owner ?? false;
+    }
+
+    /**
+     * Staff a viewer may see: everyone for all-region roles, their region's staff
+     * for regional roles, and only themselves otherwise.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeVisibleTo(Builder $query, self $viewer): void
+    {
+        match ($viewer->role?->scope) {
+            Scope::All => null,
+            // A regional role without a region sees no one but themselves.
+            Scope::Region => $viewer->region_id
+                ? $query->where('region_id', $viewer->region_id)
+                : $query->whereKey($viewer->id),
+            default => $query->whereKey($viewer->id),
+        };
     }
 }

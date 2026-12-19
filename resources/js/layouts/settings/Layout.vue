@@ -31,7 +31,6 @@ const { isCurrentOrParentUrl } = useCurrentUrl();
 <template>
     <div class="px-4 py-6">
         <Heading
-            :level="1"
             title="My account"
             description="Your profile, password, two-factor sign-in and theme"
         />

@@ -1,0 +1,25 @@
+<?php
+
+namespace App\Http\Middleware;
+
+use Closure;
+use Illuminate\Http\Request;
+use Inertia\Inertia;
+use Symfony\Component\HttpFoundation\Response;
+
+/**
+ * Staff must turn on two-factor sign-in before they can use the admin console.
+ */
+class EnsureTwoFactorEnabled
+{
+    public function handle(Request $request, Closure $next): Response
+    {
+        if (! $request->user()?->hasEnabledTwoFactorAuthentication()) {
+            Inertia::flash('toast', ['type' => 'warning', 'message' => __('Turn on two-factor sign-in to use the admin console.')]);
+
+            return redirect()->route('security.edit');
+        }
+
+        return $next($request);
+    }
+}

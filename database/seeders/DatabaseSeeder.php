@@ -2,24 +2,23 @@
 
 namespace Database\Seeders;
 
+use App\Models\Role;
 use App\Models\User;
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 
 class DatabaseSeeder extends Seeder
 {
-    use WithoutModelEvents;
-
-    /**
-     * Seed the application's database.
-     */
     public function run(): void
     {
-        // User::factory(10)->create();
+        $this->call([RegionSeeder::class, RoleSeeder::class]);
 
-        User::factory()->create([
-            'name' => 'Test User',
-            'email' => 'test@example.com',
-        ]);
+        // Local development only: a first owner account to sign in with.
+        if (app()->isLocal()) {
+            User::firstOrCreate(['email' => 'test@example.com'], [
+                'name' => 'Test User',
+                'password' => 'password',
+                'email_verified_at' => now(),
+            ])->forceFill(['role_id' => Role::where('is_owner', true)->value('id')])->save();
+        }
     }
 }

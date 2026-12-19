@@ -11,6 +11,8 @@ export type NavItem = {
     href: NonNullable<InertiaLinkProps['href']>;
     icon?: LucideIcon;
     isActive?: boolean;
+    /** Permission area that must be at least "view" for the item to show. */
+    area?: string;
     /** Sub-menu entries; the parent opens and closes them. */
     children?: NavItem[];
 };

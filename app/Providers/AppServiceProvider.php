@@ -2,9 +2,13 @@
 
 namespace App\Providers;
 
+use App\Enums\AccessLevel;
+use App\Enums\Area;
+use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 
@@ -24,6 +28,18 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->configureDefaults();
+        $this->configureGates();
+    }
+
+    /**
+     * One gate per area and level, e.g. "view-customers" and "manage-refunds".
+     */
+    protected function configureGates(): void
+    {
+        foreach (Area::cases() as $area) {
+            Gate::define("view-{$area->value}", fn (User $user) => $user->canAccess($area));
+            Gate::define("manage-{$area->value}", fn (User $user) => $user->canAccess($area, AccessLevel::Manage));
+        }
     }
 
     /**

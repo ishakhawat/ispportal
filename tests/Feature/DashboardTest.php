@@ -19,7 +19,7 @@ class DashboardTest extends TestCase
 
     public function test_authenticated_users_can_visit_the_dashboard()
     {
-        $user = User::factory()->create();
+        $user = User::factory()->owner()->create();
         $this->actingAs($user);
 
         $response = $this->get(route('dashboard'));
@@ -28,10 +28,10 @@ class DashboardTest extends TestCase
 
     public function test_every_admin_menu_screen_opens_for_staff()
     {
-        $this->actingAs(User::factory()->create());
+        $this->actingAs(User::factory()->owner()->create());
 
         foreach (Route::getRoutes()->getRoutesByName() as $name => $route) {
-            if (str_starts_with($name, 'admin.')) {
+            if (str_starts_with($name, 'admin.') && in_array('GET', $route->methods()) && $route->parameterNames() === []) {
                 $this->get(route($name))->assertOk();
             }
         }
