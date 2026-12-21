@@ -1,6 +1,7 @@
 import {
     BarChart3,
     Boxes,
+    Building2,
     CreditCard,
     History,
     LayoutDashboard,
@@ -17,7 +18,6 @@ import {
 import { dashboard } from '@/routes';
 import {
     billing,
-    customers,
     liveMap,
     network,
     reports,
@@ -28,7 +28,9 @@ import {
 import { edit as settings } from '@/routes/admin/settings';
 import { index as paymentMethods } from '@/routes/admin/settings/payment-methods';
 import { index as activity } from '@/routes/admin/activity';
+import { index as customers } from '@/routes/admin/customers';
 import { index as packages } from '@/routes/admin/packages';
+import { index as pops } from '@/routes/admin/pops';
 import { index as roles } from '@/routes/admin/roles';
 import { index as staff } from '@/routes/admin/staff';
 import type { AccessLevel, BreadcrumbItem, NavGroup } from '@/types';
@@ -39,7 +41,12 @@ export const adminNavigation: NavGroup[] = [
     {
         label: 'Overview',
         items: [
-            { title: 'Dashboard', href: dashboard(), icon: LayoutDashboard },
+            {
+                title: 'Dashboard',
+                href: dashboard(),
+                icon: LayoutDashboard,
+                exact: true,
+            },
             {
                 title: 'Live map',
                 href: liveMap(),
@@ -78,6 +85,12 @@ export const adminNavigation: NavGroup[] = [
                 title: 'Network & bandwidth',
                 href: network(),
                 icon: Server,
+                area: 'network',
+            },
+            {
+                title: 'POPs',
+                href: pops(),
+                icon: Building2,
                 area: 'network',
             },
             {

@@ -8,13 +8,15 @@ use App\Enums\Area;
 use App\Enums\AuditAction;
 use App\Enums\BoostNights;
 use App\Enums\BoostSpeed;
+use App\Enums\ConnectionType;
 use App\Enums\Currency;
+use App\Enums\CustomerStatus;
 use App\Enums\PackageStatus;
 use App\Enums\PackageType;
 use App\Enums\Scope;
-use App\Enums\SettingGroup;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
+use App\Models\Customer;
 use App\Models\Region;
 use App\Models\Role;
 use App\Models\User;
@@ -52,6 +54,11 @@ class ActivityLogController extends Controller
         'after_limit' => AfterLimit::class,
     ];
 
+    /** Keys whose enum depends on what changed: a customer's status is not a package's. */
+    private const SUBJECT_ENUM_KEYS = [
+        Customer::class => ['status' => CustomerStatus::class, 'connection_type' => ConnectionType::class],
+    ];
+
     public function index(Request $request): Response
     {
         /** @var User $actor */
@@ -76,7 +83,7 @@ class ActivityLogController extends Controller
 
         $this->roleNames = Role::pluck('name', 'id')->all();
         $this->regionNames = Region::pluck('name', 'id')->all();
-        $this->currency = Currency::from(app(Settings::class)->get(SettingGroup::Region)['currency']);
+        $this->currency = app(Settings::class)->currency();
 
         return Inertia::render('admin/activity/Index', [
             'logs' => $logs->through(fn (AuditLog $log) => [
@@ -121,8 +128,8 @@ class ActivityLogController extends Controller
                 continue;
             }
 
-            $from = $this->describe($key, $before[$key] ?? null);
-            $to = $this->describe($key, $after[$key] ?? null);
+            $from = $this->describe($key, $before[$key] ?? null, $log->subject_type);
+            $to = $this->describe($key, $after[$key] ?? null, $log->subject_type);
 
             if ($from !== $to) {
                 $rows[] = ['field' => $this->fieldLabel($key), 'from' => $from, 'to' => $to];
@@ -153,7 +160,7 @@ class ActivityLogController extends Controller
         return $rows;
     }
 
-    private function describe(string $key, mixed $value): ?string
+    private function describe(string $key, mixed $value, string $subjectType): ?string
     {
         if (! is_scalar($value)) {
             return null;
@@ -167,8 +174,10 @@ class ActivityLogController extends Controller
             return Money::format((int) $value, $this->currency);
         }
 
-        if (isset(self::ENUM_KEYS[$key])) {
-            return self::ENUM_KEYS[$key]::tryFrom((string) $value)?->label() ?? (string) $value;
+        $enum = self::SUBJECT_ENUM_KEYS[$subjectType][$key] ?? self::ENUM_KEYS[$key] ?? null;
+
+        if ($enum) {
+            return $enum::tryFrom((string) $value)?->label() ?? (string) $value;
         }
 
         return match ($key) {
@@ -186,6 +195,11 @@ class ActivityLogController extends Controller
             'region_id' => __('Region'),
             'is_active' => __('Status'),
             'scope' => __('Which records'),
+            'pop' => __('POP'),
+            'nid' => __('NID number'),
+            'pppoe_username' => __('Router username'),
+            'mac_address' => __('MAC address'),
+            'kyc_documents' => __('NID and photo images'),
             // download_kbps reads as Download, logo_path as Logo path.
             default => ucfirst(str_replace(['_kbps', '_'], ['', ' '], $key)),
         };

@@ -47,9 +47,7 @@ class StaffController extends Controller
                 ->filter(fn (Role $role) => $actor->role && $role->isWithin($actor->role))
                 ->map(fn (Role $role) => ['id' => $role->id, 'name' => $role->name, 'needsRegion' => $role->scope !== Scope::All])
                 ->values(),
-            'regions' => Region::orderBy('name')
-                ->when($actor->role?->scope !== Scope::All, fn ($query) => $query->whereKey($actor->region_id))
-                ->get(['id', 'name']),
+            'regions' => Region::visibleTo($actor)->orderBy('name')->get(['id', 'name']),
         ]);
     }
 

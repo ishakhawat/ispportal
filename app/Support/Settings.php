@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Enums\AuditAction;
+use App\Enums\Currency;
 use App\Enums\SettingGroup;
 use App\Models\AuditLog;
 use App\Models\Setting;
@@ -27,6 +28,12 @@ class Settings
             $group->defaults(),
             Setting::firstWhere('group', $group)->values ?? [],
         );
+    }
+
+    /** The currency every amount is shown in (Settings › Country & currency). */
+    public function currency(): Currency
+    {
+        return Currency::from($this->get(SettingGroup::Region)['currency']);
     }
 
     /**

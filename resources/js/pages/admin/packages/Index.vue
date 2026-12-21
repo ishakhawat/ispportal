@@ -25,6 +25,7 @@ defineProps<{
         status: { label: string; tone: Tone };
         speed: string;
         burst: string | null;
+        customers: number;
         price: string;
         night_boost: string | null;
     }[];
@@ -60,6 +61,7 @@ defineProps<{
                         <TableHead>Burst</TableHead>
                         <TableHead>Price / month</TableHead>
                         <TableHead>Night boost</TableHead>
+                        <TableHead class="text-right">Customers</TableHead>
                         <TableHead>Status</TableHead>
                         <TableHead
                             ><span class="sr-only">Actions</span></TableHead
@@ -85,6 +87,9 @@ defineProps<{
                             pkg.price
                         }}</TableCell>
                         <TableCell>{{ pkg.night_boost ?? '—' }}</TableCell>
+                        <TableCell class="text-right tabular-nums">{{
+                            pkg.customers.toLocaleString()
+                        }}</TableCell>
                         <TableCell>
                             <StatusBadge
                                 :tone="pkg.status.tone"

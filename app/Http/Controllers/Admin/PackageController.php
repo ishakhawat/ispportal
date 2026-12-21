@@ -7,17 +7,17 @@ use App\Actions\Packages\SavePackage;
 use App\Enums\AfterLimit;
 use App\Enums\BoostNights;
 use App\Enums\BoostSpeed;
-use App\Enums\Currency;
 use App\Enums\PackageStatus;
 use App\Enums\PackageType;
-use App\Enums\SettingGroup;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\SavePackageRequest;
 use App\Models\Package;
 use App\Models\Region;
+use App\Models\User;
 use App\Support\Money;
 use App\Support\Settings;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -26,15 +26,19 @@ class PackageController extends Controller
 {
     public function __construct(private readonly Settings $settings) {}
 
-    public function index(): Response
+    public function index(Request $request): Response
     {
-        $currency = $this->currency();
+        /** @var User $actor */
+        $actor = $request->user();
+        $currency = $this->settings->currency();
 
         // Active first, archived last; then slowest to fastest.
         $packages = Package::query()
             ->orderByRaw('case status when ? then 0 when ? then 1 else 2 end', [PackageStatus::Active->value, PackageStatus::Hidden->value])
             ->orderBy('download_kbps')
             ->orderBy('name')
+            // Counted inside the viewer's scope, so regional staff see their own numbers.
+            ->withCount(['customers' => fn ($query) => $query->visibleTo($actor)])
             ->get()
             ->map(fn (Package $package) => [
                 'id' => $package->id,
@@ -44,6 +48,7 @@ class PackageController extends Controller
                 'speed' => $this->mbps($package->download_kbps).' / '.$this->mbps($package->upload_kbps),
                 'burst' => $package->burst_kbps ? __(':speed for :seconds s', ['speed' => $this->mbps($package->burst_kbps), 'seconds' => $package->burst_seconds]) : null,
                 'price' => Money::format($package->price, $currency),
+                'customers' => (int) $package->getAttribute('customers_count'),
                 'night_boost' => $package->night_boost
                     ? $package->night_speed?->value.'× · '.substr((string) $package->night_start, 0, 5).'–'.substr((string) $package->night_end, 0, 5)
                     : null,
@@ -117,7 +122,7 @@ class PackageController extends Controller
             'nights' => BoostNights::options(),
             'afterLimits' => AfterLimit::options(),
             'regions' => Region::orderBy('name')->get(['id', 'name'])->map(fn (Region $r) => ['value' => (string) $r->id, 'label' => $r->name]),
-            'currencySymbol' => $this->currency()->symbol(),
+            'currencySymbol' => $this->settings->currency()->symbol(),
             'canManage' => Gate::allows('manage-packages'),
         ]);
     }
@@ -127,11 +132,6 @@ class PackageController extends Controller
         Inertia::flash('toast', ['type' => 'success', 'message' => $message]);
 
         return to_route('admin.packages.edit', $package);
-    }
-
-    private function currency(): Currency
-    {
-        return Currency::from($this->settings->get(SettingGroup::Region)['currency']);
     }
 
     private function mbps(int $kbps): string

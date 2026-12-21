@@ -123,6 +123,7 @@ const rateLines = computed(() =>
         description="Speeds, price and rules. Changes reach customers when they reconnect."
         :action="action"
         :can-manage="canManage"
+        :submit-label="pkg ? undefined : 'Create package'"
         v-slot="{ errors }"
     >
         <Card>

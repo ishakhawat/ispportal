@@ -21,6 +21,8 @@ defineProps<{
         method: 'get' | 'post' | 'put' | 'patch' | 'delete';
     };
     canManage: boolean;
+    /** The button text; "Save changes" when not given. */
+    submitLabel?: string;
 }>();
 </script>
 
@@ -55,7 +57,7 @@ defineProps<{
                 :disabled="processing"
             >
                 <Spinner v-if="processing" />
-                Save changes
+                {{ submitLabel ?? 'Save changes' }}
             </Button>
         </Form>
     </div>

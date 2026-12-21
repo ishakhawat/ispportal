@@ -114,4 +114,17 @@ return [
 
     'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 10800),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Staff Two-Factor Sign-In
+    |--------------------------------------------------------------------------
+    |
+    | When true, staff must turn on two-factor sign-in before they can open the
+    | admin console. Keep it on in production: one stolen password would
+    | otherwise reach every customer's data and every router.
+    |
+    */
+
+    'staff_two_factor' => (bool) env('AUTH_STAFF_TWO_FACTOR', true),
+
 ];

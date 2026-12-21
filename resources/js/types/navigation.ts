@@ -11,6 +11,8 @@ export type NavItem = {
     href: NonNullable<InertiaLinkProps['href']>;
     icon?: LucideIcon;
     isActive?: boolean;
+    /** Lit only on this exact page, not on the pages under it (the Dashboard). */
+    exact?: boolean;
     /** Permission area that must be at least "view" for the item to show. */
     area?: string;
     /** Sub-menu entries; the parent opens and closes them. */

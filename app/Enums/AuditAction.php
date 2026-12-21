@@ -21,6 +21,11 @@ enum AuditAction: string
     case PaymentMethodUpdated = 'payment_method.updated';
     case PackageCreated = 'package.created';
     case PackageUpdated = 'package.updated';
+    case PopCreated = 'pop.created';
+    case PopUpdated = 'pop.updated';
+    case CustomerCreated = 'customer.created';
+    case CustomerUpdated = 'customer.updated';
+    case KycVerified = 'customer.kyc_verified';
 
     public function label(): string
     {
@@ -35,6 +40,11 @@ enum AuditAction: string
             self::PaymentMethodUpdated => 'Changed payment method',
             self::PackageCreated => 'Created package',
             self::PackageUpdated => 'Edited package',
+            self::PopCreated => 'Added POP',
+            self::PopUpdated => 'Edited POP',
+            self::CustomerCreated => 'Added customer',
+            self::CustomerUpdated => 'Edited customer',
+            self::KycVerified => 'Checked customer NID',
         };
     }
 }

@@ -1,0 +1,56 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::create('pops', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('region_id')->constrained()->restrictOnDelete();
+            $table->string('name', 60);
+            // Starts every customer code at this POP, e.g. MRP-10234.
+            $table->string('code', 6)->unique();
+            $table->timestamps();
+
+            $table->unique(['region_id', 'name']);
+        });
+
+        Schema::create('customers', function (Blueprint $table) {
+            $table->id();
+            // Set right after insert from the POP code and the id; never changes.
+            $table->string('code', 20)->nullable()->unique();
+            $table->string('name', 100);
+            $table->string('phone', 20)->index();
+            $table->string('address', 255);
+            // Copied from the POP on save, so region scoping is one indexed column.
+            $table->foreignId('region_id')->constrained()->restrictOnDelete();
+            $table->foreignId('pop_id')->constrained()->restrictOnDelete();
+            $table->foreignId('package_id')->constrained()->restrictOnDelete();
+            $table->foreignId('reseller_id')->nullable()->constrained('users')->nullOnDelete();
+            $table->string('status', 20)->index();
+            $table->string('connection_type', 20)->default('pppoe');
+            // PPPoE customers sign in with these; DHCP customers are known by their router's MAC.
+            $table->string('pppoe_username', 32)->nullable()->unique();
+            $table->text('pppoe_password')->nullable(); // encrypted
+            $table->string('mac_address', 17)->nullable()->unique();
+            $table->text('nid')->nullable(); // encrypted
+            // KYC images: encrypted files on the private disk.
+            $table->string('nid_front')->nullable();
+            $table->string('nid_back')->nullable();
+            $table->string('photo')->nullable();
+            $table->timestamp('kyc_verified_at')->nullable();
+            $table->foreignId('kyc_verified_by')->nullable()->constrained('users')->nullOnDelete();
+            $table->timestamps();
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('customers');
+        Schema::dropIfExists('pops');
+    }
+};

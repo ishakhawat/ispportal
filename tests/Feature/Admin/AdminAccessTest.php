@@ -17,7 +17,7 @@ class AdminAccessTest extends TestCase
     {
         $agent = $this->staffWithRole('Support agent', Region::factory()->create());
 
-        $this->actingAs($agent)->get(route('admin.customers'))->assertOk();
+        $this->actingAs($agent)->get(route('admin.customers.index'))->assertOk();
         $this->get(route('admin.settings.edit', 'company'))->assertForbidden();
         $this->get(route('admin.staff.index'))->assertForbidden();
 
@@ -69,6 +69,18 @@ class AdminAccessTest extends TestCase
         $this->actingAs($owner)->get(route('dashboard'))->assertRedirect(route('security.edit'));
     }
 
+    public function test_the_two_factor_requirement_can_be_switched_off_for_local_development()
+    {
+        config(['auth.staff_two_factor' => false]);
+
+        $owner = User::factory()->owner()->create([
+            'two_factor_secret' => null,
+            'two_factor_confirmed_at' => null,
+        ]);
+
+        $this->actingAs($owner)->get(route('dashboard'))->assertOk();
+    }
+
     public function test_turned_off_staff_are_signed_out_on_their_next_request()
     {
         $owner = User::factory()->owner()->inactive()->create();
@@ -83,6 +95,6 @@ class AdminAccessTest extends TestCase
         $user = User::factory()->withTwoFactor()->create();
 
         $this->actingAs($user)->get(route('dashboard'))->assertOk();
-        $this->get(route('admin.customers'))->assertForbidden();
+        $this->get(route('admin.customers.index'))->assertForbidden();
     }
 }

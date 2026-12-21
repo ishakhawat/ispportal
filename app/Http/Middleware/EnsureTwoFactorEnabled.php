@@ -8,13 +8,14 @@ use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Staff must turn on two-factor sign-in before they can use the admin console.
+ * Staff must turn on two-factor sign-in before they can use the admin console,
+ * unless config auth.staff_two_factor is off (local development only).
  */
 class EnsureTwoFactorEnabled
 {
     public function handle(Request $request, Closure $next): Response
     {
-        if (! $request->user()?->hasEnabledTwoFactorAuthentication()) {
+        if (config('auth.staff_two_factor') && ! $request->user()?->hasEnabledTwoFactorAuthentication()) {
             Inertia::flash('toast', ['type' => 'warning', 'message' => __('Turn on two-factor sign-in to use the admin console.')]);
 
             return redirect()->route('security.edit');

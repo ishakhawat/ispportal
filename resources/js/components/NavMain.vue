@@ -17,13 +17,19 @@ import {
     SidebarMenuSubItem,
 } from '@/components/ui/sidebar';
 import { useCurrentUrl } from '@/composables/useCurrentUrl';
+import { toUrl } from '@/lib/utils';
 import type { NavGroup, NavItem } from '@/types';
 
 defineProps<{
     groups: NavGroup[];
 }>();
 
-const { isCurrentUrl } = useCurrentUrl();
+const { isCurrentUrl, isCurrentOrParentUrl } = useCurrentUrl();
+
+// A customer's page lights up "Customers"; the Dashboard only lights up itself.
+const isActive = (item: NavItem): boolean =>
+    isCurrentUrl(item.href) ||
+    (!item.exact && isCurrentOrParentUrl(`${toUrl(item.href)}/`));
 
 const hasActiveChild = (item: NavItem): boolean =>
     item.children?.some((child) => isCurrentUrl(child.href)) ?? false;
@@ -90,15 +96,13 @@ const rowClass =
                 <SidebarMenuItem v-else>
                     <SidebarMenuButton
                         as-child
-                        :is-active="isCurrentUrl(item.href)"
+                        :is-active="isActive(item)"
                         :tooltip="item.title"
                         :class="rowClass"
                     >
                         <Link
                             :href="item.href"
-                            :aria-current="
-                                isCurrentUrl(item.href) ? 'page' : undefined
-                            "
+                            :aria-current="isActive(item) ? 'page' : undefined"
                         >
                             <component :is="item.icon" aria-hidden="true" />
                             <span>{{ item.title }}</span>

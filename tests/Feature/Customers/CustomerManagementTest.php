@@ -1,0 +1,363 @@
+<?php
+
+namespace Tests\Feature\Customers;
+
+use App\Enums\AuditAction;
+use App\Enums\CustomerStatus;
+use App\Enums\PackageStatus;
+use App\Models\AuditLog;
+use App\Models\Customer;
+use App\Models\Package;
+use App\Models\Pop;
+use App\Models\Region;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Inertia\Testing\AssertableInertia as Assert;
+use Tests\TestCase;
+
+class CustomerManagementTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private Pop $pop;
+
+    private Package $package;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Storage::fake('local');
+        $this->pop = Pop::factory()->create(['code' => 'MRP']);
+        $this->package = Package::factory()->create(['price' => 100000]);
+    }
+
+    /** @return array<string, mixed> */
+    private function form(array $overrides = []): array
+    {
+        return [
+            'name' => 'Rahim Uddin',
+            'phone' => '01711-000 000',
+            'address' => 'House 12, Road 5, Mirpur 10',
+            'pop_id' => $this->pop->id,
+            'package_id' => $this->package->id,
+            'status' => 'active',
+            'connection_type' => 'pppoe',
+            'pppoe_username' => ' Rahim.MRP ',
+            'pppoe_password' => '',
+            'nid' => '',
+            ...$overrides,
+        ];
+    }
+
+    public function test_a_manager_adds_a_customer_with_a_made_up_router_password_shown_once()
+    {
+        $response = $this->actingAs($this->staffWithRole('Manager'))
+            ->post(route('admin.customers.store'), $this->form())
+            ->assertSessionHasNoErrors();
+
+        $customer = Customer::sole();
+        $response->assertRedirect(route('admin.customers.show', $customer));
+
+        $this->assertSame('MRP-'.(10000 + $customer->id), $customer->code);
+        $this->assertSame($this->pop->region_id, $customer->region_id);
+        $this->assertSame('01711000000', $customer->phone);
+        $this->assertSame('rahim.mrp', $customer->pppoe_username);
+        $this->assertSame(10, strlen($customer->pppoe_password));
+        // Flashed for the next page only, so staff can hand it over once.
+        $this->assertStringContainsString($customer->pppoe_password, (string) json_encode(session()->all()));
+
+        // Stored encrypted, and the log says only that it changed.
+        $this->assertNotSame($customer->pppoe_password, DB::table('customers')->value('pppoe_password'));
+        $log = AuditLog::where('action', AuditAction::CustomerCreated)->sole();
+        $this->assertSame(__('(changed)'), $log->after['router_password']);
+        $this->assertStringNotContainsString($customer->pppoe_password, (string) json_encode($log->after));
+    }
+
+    public function test_a_blank_username_becomes_the_customer_id()
+    {
+        $manager = $this->staffWithRole('Manager');
+        // Someone already took the name the next customer would get.
+        Customer::factory()->create(['pppoe_username' => 'mrp'.(10000 + 2)]);
+
+        $this->actingAs($manager)
+            ->post(route('admin.customers.store'), $this->form(['pppoe_username' => '']))
+            ->assertSessionHasNoErrors();
+
+        $customer = Customer::latest('id')->first();
+        $this->assertSame('mrp'.(10000 + $customer->id).'-2', $customer->pppoe_username);
+    }
+
+    public function test_dhcp_customers_are_known_by_their_routers_mac_and_have_no_pppoe_login()
+    {
+        $manager = $this->staffWithRole('Manager');
+
+        $this->actingAs($manager)
+            ->post(route('admin.customers.store'), $this->form(['connection_type' => 'dhcp']))
+            ->assertSessionHasErrors('mac_address');
+
+        $this->actingAs($manager)
+            ->post(route('admin.customers.store'), $this->form(['connection_type' => 'dhcp', 'mac_address' => 'zz-12']))
+            ->assertSessionHasErrors(['mac_address' => __('A MAC address has 12 letters and digits, e.g. 3C:84:6A:12:AB:7F.')]);
+
+        $this->actingAs($manager)
+            ->post(route('admin.customers.store'), $this->form(['connection_type' => 'dhcp', 'mac_address' => '3c84.6a12.ab7f', 'pppoe_password' => 'ignored1']))
+            ->assertSessionHasNoErrors();
+
+        $customer = Customer::sole();
+        $this->assertSame('3C:84:6A:12:AB:7F', $customer->mac_address);
+        $this->assertNull($customer->pppoe_username);
+        $this->assertNull($customer->pppoe_password);
+
+        // One router, one customer.
+        $this->actingAs($manager)
+            ->post(route('admin.customers.store'), $this->form(['connection_type' => 'dhcp', 'mac_address' => '3c-84-6a-12-ab-7f']))
+            ->assertSessionHasErrors('mac_address');
+    }
+
+    public function test_switching_a_dhcp_customer_to_pppoe_makes_up_a_login_and_drops_the_mac()
+    {
+        $customer = Customer::factory()->create([
+            'pop_id' => $this->pop->id, 'package_id' => $this->package->id, 'code' => 'MRP-10500',
+            'connection_type' => 'dhcp', 'mac_address' => '3C:84:6A:12:AB:7F', 'pppoe_username' => null, 'pppoe_password' => null,
+        ]);
+
+        $this->actingAs($this->staffWithRole('Manager'))
+            ->put(route('admin.customers.update', $customer), $this->form(['pppoe_username' => '', 'mac_address' => '3C:84:6A:12:AB:7F']))
+            ->assertSessionHasNoErrors();
+
+        $customer->refresh();
+        $this->assertSame('mrp10500', $customer->pppoe_username);
+        $this->assertSame(10, strlen((string) $customer->pppoe_password));
+        $this->assertNull($customer->mac_address);
+    }
+
+    public function test_a_blank_password_and_nid_keep_the_saved_ones()
+    {
+        $customer = Customer::factory()->create(['pop_id' => $this->pop->id, 'package_id' => $this->package->id, 'pppoe_password' => 'secret123', 'nid' => '1234567890']);
+
+        $this->actingAs($this->staffWithRole('Manager'))
+            ->put(route('admin.customers.update', $customer), $this->form(['pppoe_username' => $customer->pppoe_username]))
+            ->assertSessionHasNoErrors();
+
+        $customer->refresh();
+        $this->assertSame('secret123', $customer->pppoe_password);
+        $this->assertSame('1234567890', $customer->nid);
+        $this->assertArrayNotHasKey('router_password', AuditLog::where('action', AuditAction::CustomerUpdated)->sole()->after);
+    }
+
+    public function test_bad_details_are_refused()
+    {
+        Customer::factory()->create(['pppoe_username' => 'taken']);
+
+        $this->actingAs($this->staffWithRole('Manager'))
+            ->post(route('admin.customers.store'), $this->form([
+                'phone' => '12',
+                'pppoe_username' => 'taken',
+                'pppoe_password' => 'has space',
+                'nid' => '12345',
+                'status' => 'suspended',
+            ]))
+            ->assertSessionHasErrors(['phone', 'pppoe_username', 'pppoe_password', 'nid', 'status']);
+
+        $this->assertSame(1, Customer::count());
+    }
+
+    public function test_the_package_must_be_offered_in_the_pops_region_and_not_archived()
+    {
+        $manager = $this->staffWithRole('Manager');
+        $elsewhere = Package::factory()->create();
+        $elsewhere->regions()->attach(Region::factory()->create());
+        $archived = Package::factory()->create(['status' => PackageStatus::Archived]);
+
+        foreach ([$elsewhere, $archived] as $package) {
+            $this->actingAs($manager)
+                ->post(route('admin.customers.store'), $this->form(['package_id' => $package->id]))
+                ->assertSessionHasErrors('package_id');
+        }
+
+        $this->assertSame(0, Customer::count());
+    }
+
+    public function test_moving_to_a_cheaper_package_needs_a_reason_that_is_logged()
+    {
+        $customer = Customer::factory()->create(['pop_id' => $this->pop->id, 'package_id' => $this->package->id]);
+        $cheaper = Package::factory()->create(['name' => 'Basic 10M', 'price' => 60000]);
+        $manager = $this->staffWithRole('Manager');
+        $form = $this->form(['pppoe_username' => $customer->pppoe_username, 'package_id' => $cheaper->id]);
+
+        $this->actingAs($manager)->put(route('admin.customers.update', $customer), $form)
+            ->assertSessionHasErrors('reason');
+
+        $this->actingAs($manager)->put(route('admin.customers.update', $customer), [...$form, 'reason' => 'Asked to save money'])
+            ->assertSessionHasNoErrors();
+
+        $log = AuditLog::where('action', AuditAction::CustomerUpdated)->sole();
+        $this->assertSame('Basic 10M', $log->after['package']);
+        $this->assertSame('Asked to save money', $log->after['reason']);
+    }
+
+    public function test_only_roles_with_suspend_access_suspend_or_restore()
+    {
+        $reseller = $this->staffWithRole('Reseller', $this->pop->region);
+        $customer = Customer::factory()->create(['pop_id' => $this->pop->id, 'package_id' => $this->package->id, 'reseller_id' => $reseller->id]);
+        $form = $this->form(['pppoe_username' => $customer->pppoe_username, 'status' => 'suspended']);
+
+        $this->actingAs($reseller)->put(route('admin.customers.update', $customer), $form)
+            ->assertSessionHasErrors('status');
+
+        $this->actingAs($this->staffWithRole('Support agent', $this->pop->region))
+            ->put(route('admin.customers.update', $customer), $form)
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame(CustomerStatus::Suspended, $customer->refresh()->status);
+    }
+
+    public function test_regional_staff_only_see_and_change_their_own_regions_customers()
+    {
+        $other = Customer::factory()->create(['name' => 'Far Away']);
+        $mine = Customer::factory()->create(['name' => 'Near By', 'pop_id' => $this->pop->id]);
+        $agent = $this->staffWithRole('Support agent', $this->pop->region);
+
+        $this->actingAs($agent)->get(route('admin.customers.index'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('admin/customers/Index')
+                ->has('customers.data', 1)
+                ->where('customers.data.0.name', 'Near By')
+                ->where('total', 1)
+                ->has('pops', 1));
+
+        $this->actingAs($agent)->get(route('admin.customers.show', $mine))->assertOk();
+        $this->actingAs($agent)->get(route('admin.customers.show', $other))->assertForbidden();
+        $this->actingAs($agent)->get(route('admin.customers.edit', $other))->assertForbidden();
+        $this->actingAs($agent)->put(route('admin.customers.update', $other), $this->form())->assertForbidden();
+
+        // Nor put a new customer on another region's POP.
+        $this->actingAs($agent)
+            ->post(route('admin.customers.store'), $this->form(['pop_id' => $other->pop_id]))
+            ->assertSessionHasErrors('pop_id');
+    }
+
+    public function test_resellers_only_see_the_customers_they_sold()
+    {
+        $reseller = $this->staffWithRole('Reseller', $this->pop->region);
+        Customer::factory()->create(['pop_id' => $this->pop->id]);
+
+        $this->actingAs($reseller)
+            ->post(route('admin.customers.store'), $this->form())
+            ->assertSessionHasNoErrors();
+
+        $sold = Customer::where('pppoe_username', 'rahim.mrp')->sole();
+        $this->assertSame($reseller->id, $sold->reseller_id);
+
+        $this->actingAs($reseller)->get(route('admin.customers.index'))
+            ->assertInertia(fn (Assert $page) => $page->has('customers.data', 1)->where('customers.data.0.id', $sold->id));
+    }
+
+    public function test_view_only_staff_see_customers_but_cannot_change_them()
+    {
+        $customer = Customer::factory()->create(['pop_id' => $this->pop->id]);
+        $technician = $this->staffWithRole('Field technician', $this->pop->region);
+
+        $this->actingAs($technician)->get(route('admin.customers.show', $customer))
+            ->assertInertia(fn (Assert $page) => $page->where('canEdit', false));
+        $this->actingAs($technician)->get(route('admin.customers.create'))->assertForbidden();
+        $this->actingAs($technician)->post(route('admin.customers.store'), $this->form())->assertForbidden();
+        $this->actingAs($technician)->put(route('admin.customers.update', $customer), $this->form())->assertForbidden();
+    }
+
+    public function test_search_finds_by_mobile_written_any_way_and_by_username()
+    {
+        Customer::factory()->create(['name' => 'Rahim', 'phone' => '01711000000', 'pppoe_username' => 'rahim.mrp']);
+        Customer::factory()->create(['name' => 'Karim', 'phone' => '01819000000', 'pppoe_username' => 'karim.dhn']);
+        $manager = $this->staffWithRole('Manager');
+
+        foreach (['01711-000', 'rahim.m', 'Rah'] as $search) {
+            $this->actingAs($manager)->get(route('admin.customers.index', ['search' => $search]))
+                ->assertInertia(fn (Assert $page) => $page->has('customers.data', 1)->where('customers.data.0.name', 'Rahim'));
+        }
+
+        // Words without digits must not match every phone number.
+        $this->actingAs($manager)->get(route('admin.customers.index', ['search' => 'nobody']))
+            ->assertInertia(fn (Assert $page) => $page->has('customers.data', 0));
+    }
+
+    public function test_kyc_images_are_stored_encrypted_and_shown_only_to_allowed_staff()
+    {
+        $manager = $this->staffWithRole('Manager');
+
+        $this->actingAs($manager)
+            ->post(route('admin.customers.store'), $this->form([
+                'nid' => '1234 5678 90',
+                'nid_front' => UploadedFile::fake()->image('front.jpg', 2400, 1600),
+                'nid_back' => UploadedFile::fake()->image('back.png', 800, 500),
+            ]))
+            ->assertSessionHasNoErrors();
+
+        $customer = Customer::sole();
+        $this->assertSame('1234567890', $customer->nid);
+
+        // On disk: ciphertext, not an image; decrypted: a JPEG no larger than 1600 px.
+        $stored = (string) Storage::disk('local')->get((string) $customer->nid_front);
+        $this->assertStringNotContainsString("\xFF\xD8\xFF", $stored);
+        $size = getimagesizefromstring(Crypt::decryptString($stored));
+        $this->assertSame([1600, 1067, 'image/jpeg'], [$size[0] ?? null, $size[1] ?? null, $size['mime'] ?? null]);
+
+        $this->actingAs($manager)
+            ->get(route('admin.customers.documents.show', [$customer, 'nid_front']))
+            ->assertOk()
+            ->assertHeader('Content-Type', 'image/jpeg')
+            ->assertHeader('Cache-Control', 'no-store, private');
+
+        $this->actingAs($manager)->get(route('admin.customers.documents.show', [$customer, 'photo']))->assertNotFound();
+        $this->actingAs($this->staffWithRole('Support agent', Region::factory()->create()))
+            ->get(route('admin.customers.documents.show', [$customer, 'nid_front']))
+            ->assertForbidden();
+    }
+
+    public function test_checking_the_nid_needs_both_sides_and_a_new_image_clears_the_check()
+    {
+        $manager = $this->staffWithRole('Manager');
+        $customer = Customer::factory()->create(['pop_id' => $this->pop->id, 'package_id' => $this->package->id, 'nid' => '1234567890']);
+
+        $this->actingAs($manager)->post(route('admin.customers.kyc-verified', $customer));
+        $this->assertNull($customer->refresh()->kyc_verified_at);
+
+        $form = $this->form(['pppoe_username' => $customer->pppoe_username]);
+        $this->actingAs($manager)->put(route('admin.customers.update', $customer), [
+            ...$form,
+            'nid_front' => UploadedFile::fake()->image('front.jpg'),
+            'nid_back' => UploadedFile::fake()->image('back.jpg'),
+        ])->assertSessionHasNoErrors();
+        $oldFront = (string) $customer->refresh()->nid_front;
+
+        $this->actingAs($manager)->post(route('admin.customers.kyc-verified', $customer));
+        $this->assertNotNull($customer->refresh()->kyc_verified_at);
+        $this->assertSame($manager->id, $customer->kyc_verified_by);
+
+        // A replaced card image must be checked again, and the old file is gone.
+        $this->actingAs($manager)->put(route('admin.customers.update', $customer), [
+            ...$form,
+            'nid_front' => UploadedFile::fake()->image('again.jpg'),
+        ])->assertSessionHasNoErrors();
+
+        $this->assertNull($customer->refresh()->kyc_verified_at);
+        Storage::disk('local')->assertMissing($oldFront);
+        Storage::disk('local')->assertExists((string) $customer->nid_front);
+    }
+
+    public function test_the_packages_list_counts_customers_in_the_viewers_scope()
+    {
+        Customer::factory()->count(2)->create(['pop_id' => $this->pop->id, 'package_id' => $this->package->id]);
+        Customer::factory()->create(['package_id' => $this->package->id]);
+
+        $this->actingAs($this->staffWithRole('Manager'))->get(route('admin.packages.index'))
+            ->assertInertia(fn (Assert $page) => $page->where('packages.0.customers', 3));
+
+        $this->actingAs($this->staffWithRole('Support agent', $this->pop->region))->get(route('admin.packages.index'))
+            ->assertInertia(fn (Assert $page) => $page->where('packages.0.customers', 2));
+    }
+}

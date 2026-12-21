@@ -21,3 +21,18 @@ export type RegionOption = {
     id: number;
     name: string;
 };
+
+/** A status with its words and badge colour, as the server sends it. */
+export type StatusValue = {
+    value: string;
+    label: string;
+    tone: 'success' | 'warning' | 'info' | 'danger' | 'neutral';
+};
+
+/** A customer's KYC record: the NID is masked, images are private links. */
+export type CustomerKyc = {
+    nid: string | null;
+    documents: { key: string; label: string; url: string | null }[];
+    verified_at: string | null;
+    verified_by: string | null;
+};

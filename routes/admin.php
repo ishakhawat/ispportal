@@ -1,11 +1,14 @@
 <?php
 
 use App\Http\Controllers\Admin\ActivityLogController;
+use App\Http\Controllers\Admin\CustomerController;
 use App\Http\Controllers\Admin\PackageController;
 use App\Http\Controllers\Admin\PaymentMethodController;
+use App\Http\Controllers\Admin\PopController;
 use App\Http\Controllers\Admin\RoleController;
 use App\Http\Controllers\Admin\SettingsController;
 use App\Http\Controllers\Admin\StaffController;
+use App\Models\Customer;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Support\Facades\Route;
@@ -27,6 +30,20 @@ Route::middleware(['auth', 'verified', 'two-factor'])->prefix('admin')->group(fu
 
         Route::get('activity', [ActivityLogController::class, 'index'])->name('activity.index')->can('view-activity');
 
+        Route::get('customers', [CustomerController::class, 'index'])->name('customers.index')->can('viewAny', Customer::class);
+        Route::get('customers/create', [CustomerController::class, 'create'])->name('customers.create')->can('create', Customer::class);
+        Route::post('customers', [CustomerController::class, 'store'])->name('customers.store')->can('create', Customer::class);
+        Route::get('customers/{customer}', [CustomerController::class, 'show'])->name('customers.show')->can('view', 'customer');
+        Route::get('customers/{customer}/edit', [CustomerController::class, 'edit'])->name('customers.edit')->can('update', 'customer');
+        Route::put('customers/{customer}', [CustomerController::class, 'update'])->name('customers.update')->can('update', 'customer');
+        Route::get('customers/{customer}/documents/{document}', [CustomerController::class, 'document'])->name('customers.documents.show')->can('view', 'customer');
+        Route::post('customers/{customer}/kyc-verified', [CustomerController::class, 'verifyKyc'])->name('customers.kyc-verified')->can('update', 'customer');
+
+        // POPs are never deleted: customers and routers point at them.
+        Route::get('pops', [PopController::class, 'index'])->name('pops.index')->can('view-network');
+        Route::post('pops', [PopController::class, 'store'])->name('pops.store')->can('manage-network');
+        Route::put('pops/{pop}', [PopController::class, 'update'])->name('pops.update')->can('manage-network');
+
         // Packages are archived, never deleted: there is no destroy route.
         Route::get('packages', [PackageController::class, 'index'])->name('packages.index')->can('view-packages');
         Route::get('packages/create', [PackageController::class, 'create'])->name('packages.create')->can('manage-packages');
@@ -43,9 +60,8 @@ Route::middleware(['auth', 'verified', 'two-factor'])->prefix('admin')->group(fu
         // docs/WORKFLOW.md replaces its line here with the real controller.
         $planned = [
             'live-map' => ['Stage 2', 'network'],
-            'customers' => ['Slice 4', 'customers'],
             'network' => ['Slice 5', 'network'],
-            'static-ips' => ['Slice 4', 'network'],
+            'static-ips' => ['Slice 5', 'network'],
             'upstream' => ['Slice 5', 'upstream'],
             'billing' => ['Slice 7', 'billing'],
             'tickets' => ['Slice 9', 'customers'],

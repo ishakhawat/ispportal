@@ -95,24 +95,23 @@ resources/css/app.css      the only place colours, fonts, radius and dark mode a
 
 ## 4. Data model (Stage 1)
 
-| Table                                             | Key columns                                                                                                                                                                                | Notes                                                                 |
-| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------- |
-| `regions`                                         | name, code                                                                                                                                                                                 | Dhaka, Chattogram…                                                    |
-| `pops`                                            | region_id, name, code                                                                                                                                                                      | points of presence                                                    |
-| `roles`                                           | name, permissions (json: area → level), scope, is_locked                                                                                                                                   | Owner role is locked                                                  |
-| `users` (staff)                                   | role_id, region_id, 2FA columns, last_active_at                                                                                                                                            | Fortify                                                               |
-| `settings`                                        | group (unique), values (encrypted json)                                                                                                                                                    | one row per settings screen; read via `Settings`                      |
-| `payment_methods`                                 | gateway (unique), enabled, mode, credentials (encrypted)                                                                                                                                   |                                                                       |
-| `packages` / `package_region`                     | name, type, status, download/upload/burst kbps, burst seconds, night boost (start, end, speed, nights), price, reseller price, fair use GB, after-limit, self_upgrade · regions offered in | kbps and paisa (integers); no rows in `package_region` = every region |
-| `customers`                                       | code, name, phone, nid, address, region_id, pop_id, router_id, package_id, status, balance (paisa), lat/lng                                                                                |                                                                       |
-| `customer_logins`                                 | customer_id, pppoe_username (unique), password (encrypted)                                                                                                                                 | synced to `radcheck`                                                  |
-| `routers`                                         | name, pop_id, host, api_type (rest/api), version, credentials (encrypted), status                                                                                                          |                                                                       |
-| `ip_blocks` / `static_ips`                        | cidr, router_id, upstream, price · ip (unique), customer_id, released_at                                                                                                                   | 7-day rest after release                                              |
-| `invoices` / `invoice_lines`                      | customer_id, period, due_at, status, total (paisa) · description, amount                                                                                                                   | add-ons as lines                                                      |
-| `payments`                                        | invoice_id, method, gateway_txn_id (unique), amount, status, verified_at                                                                                                                   | idempotent                                                            |
-| `radcheck`, `radreply`, `radacct`, `radusergroup` | FreeRADIUS schema                                                                                                                                                                          | separate DB user                                                      |
-| `audit_logs`                                      | user_id, action, subject, before, after, ip                                                                                                                                                | every money/router change                                             |
-| `approvals`                                       | action, payload, requested_by, approved_by                                                                                                                                                 | two-person rules                                                      |
+| Table                                             | Key columns                                                                                                                                                                                                                                                  | Notes                                                                                                              |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
+| `regions`                                         | name, code                                                                                                                                                                                                                                                   | Dhaka, Chattogram…                                                                                                 |
+| `pops`                                            | region_id, name (unique per region), code (2–6 letters, unique)                                                                                                                                                                                              | points of presence; customer IDs start with the code                                                               |
+| `roles`                                           | name, permissions (json: area → level), scope, is_locked                                                                                                                                                                                                     | Owner role is locked                                                                                               |
+| `users` (staff)                                   | role_id, region_id, 2FA columns, last_active_at                                                                                                                                                                                                              | Fortify                                                                                                            |
+| `settings`                                        | group (unique), values (encrypted json)                                                                                                                                                                                                                      | one row per settings screen; read via `Settings`                                                                   |
+| `payment_methods`                                 | gateway (unique), enabled, mode, credentials (encrypted)                                                                                                                                                                                                     |                                                                                                                    |
+| `packages` / `package_region`                     | name, type, status, download/upload/burst kbps, burst seconds, night boost (start, end, speed, nights), price, reseller price, fair use GB, after-limit, self_upgrade · regions offered in                                                                   | kbps and paisa (integers); no rows in `package_region` = every region                                              |
+| `customers`                                       | code (POP-10000+id), name, phone, address, region_id (copied from the POP), pop_id, package_id, reseller_id, status, connection_type, pppoe_username, pppoe_password (encrypted), mac_address, nid (encrypted), nid_front/nid_back/photo, kyc_verified_at/by | one connection = one login; KYC images are encrypted files on the private disk. Later: router_id, balance, lat/lng |
+| `routers`                                         | name, pop_id, host, api_type (rest/api), version, credentials (encrypted), status                                                                                                                                                                            |                                                                                                                    |
+| `ip_blocks` / `static_ips`                        | cidr, router_id, upstream, price · ip (unique), customer_id, released_at                                                                                                                                                                                     | 7-day rest after release                                                                                           |
+| `invoices` / `invoice_lines`                      | customer_id, period, due_at, status, total (paisa) · description, amount                                                                                                                                                                                     | add-ons as lines                                                                                                   |
+| `payments`                                        | invoice_id, method, gateway_txn_id (unique), amount, status, verified_at                                                                                                                                                                                     | idempotent                                                                                                         |
+| `radcheck`, `radreply`, `radacct`, `radusergroup` | FreeRADIUS schema                                                                                                                                                                                                                                            | separate DB user                                                                                                   |
+| `audit_logs`                                      | user_id, action, subject, before, after, ip                                                                                                                                                                                                                  | every money/router change                                                                                          |
+| `approvals`                                       | action, payload, requested_by, approved_by                                                                                                                                                                                                                   | two-person rules                                                                                                   |
 
 ## 5. Permissions model
 
@@ -209,17 +208,35 @@ resources/css/app.css      the only place colours, fonts, radius and dark mode a
 - **Done when:** tests cover the rate-limit string for each case, burst above download,
   that packages cannot be deleted, and a night window that crosses midnight.
 
-#### Slice 4 — Customers, KYC, RADIUS sync, static IPs
+#### Slice 4 — Customers and KYC (part 1), RADIUS sync (part 2)
 
-- Customers list/detail, add/edit, KYC uploads, PPPoE login, `rad*` sync Action, static
-  IPs (blocks per router, assign, release with a 7-day rest, invoice add-on).
+- **Part 1:** POPs (add/edit, no delete); customers list with search, POP and status
+  filters, detail, add/edit; KYC (NID number and images encrypted, served only to staff
+  who can see the customer, "Mark NID as checked" resets when the NID or an image
+  changes); package must be offered in the POP's region; a cheaper package needs a
+  reason; suspending needs the Suspend permission.
+- **Connection type** (`ConnectionType` enum), matching the customer's router setting:
+  PPPoE (username + password; a blank username becomes the customer ID, a blank
+  password is made up and shown once), Dynamic IP / DHCP (known by the router's MAC,
+  stored as `AA:BB:CC:DD:EE:FF`, unique), Static IP (IP comes from the Static IPs
+  slice). L2TP and PPTP are not offered: they are tunnels, not ISP access.
+- **Part 2:** `rad*` sync Action (separate DB user): PPPoE → `radcheck` by username,
+  DHCP → by MAC; package speed via `BuildRateLimit` in `radreply`.
 - **Done when:** a new customer can log in from a test PPPoE client at package speed;
-  one static IP can never be on two customers; region scope is tested on every query.
+  a DHCP client gets online by MAC; region and reseller scope are tested on every query.
+
+#### Slice 5b — Static IPs (after routers)
+
+- Blocks per router, assign, release with a 7-day rest, invoice add-on line; the
+  customer sheet shows IP, gateway and DNS to type into their router.
+- **Done when:** one static IP can never be on two customers.
 
 #### Slice 5 — Router drivers and wizard
 
 - `RouterDriver` interface with REST (v7.9+) and API (v6) drivers; add-router wizard;
   health check; kick session; CoA. Router APIs only over the management VPN.
+- DNS: primary and secondary DNS per router (company default in settings), pushed to
+  the PPP profile, the DHCP network and RADIUS replies.
 - **Done when:** `Http::fake` tests pass for REST; kick and health check work against
   CHR v6 and v7; commands are built only from validated values.
 
@@ -277,7 +294,10 @@ Public partner API, advanced analytics, self-service KYC.
 2. Every router command is built by the driver from validated values; never free text.
 3. Speed changes go out as CoA where the router supports it, otherwise on reconnect.
 4. Night boost: the scheduler sends CoA in batches at the window start and end.
-5. Live customer speed is read only while their Usage page is open, at most every 2 s,
+5. DNS: customers get DNS automatically (PPP profile, DHCP or RADIUS); only static IP
+   customers type it in. Use your own caching resolvers at the core, answering only
+   your customers' ranges (never an open resolver); BTRC block lists apply there.
+6. Live customer speed is read only while their Usage page is open, at most every 2 s,
    cached so several viewers cost one read.
 
 ## 8. Payments
@@ -293,7 +313,8 @@ Public partner API, advanced analytics, self-service KYC.
 - Form Request validation everywhere; models receive only `validated()` data.
 - Policies on every controller action; region scope on every regional query.
 - Encrypted casts for gateway keys, router credentials and PPPoE passwords.
-- Staff 2FA required; customer OTP rate-limited; login throttling.
+- Staff 2FA required (`AUTH_STAFF_TWO_FACTOR`; off only on a development machine);
+  customer OTP rate-limited; login throttling.
 - CSRF (Inertia), secure cookies, HTTPS + HSTS in production.
 - Uploads: type checked by content, size limits, SVG → PNG, separate storage domain.
 - `composer audit` and `pnpm audit` in CI; Dependabot weekly.

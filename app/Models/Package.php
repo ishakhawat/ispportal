@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * A bandwidth package. Speeds are kbps, money is paisa. Packages are archived,
@@ -75,6 +76,19 @@ class Package extends Model
     public function regions(): BelongsToMany
     {
         return $this->belongsToMany(Region::class);
+    }
+
+    /** @return HasMany<Customer, $this> */
+    public function customers(): HasMany
+    {
+        return $this->hasMany(Customer::class);
+    }
+
+    /** Whether staff may put a customer in this region on it (archived packages take no one new). */
+    public function isOfferedIn(int $regionId): bool
+    {
+        return $this->status !== PackageStatus::Archived
+            && (! $this->regions()->exists() || $this->regions()->whereKey($regionId)->exists());
     }
 
     /**
