@@ -2,6 +2,7 @@
 
 namespace App\Actions\Packages;
 
+use App\Actions\Radius\SyncRadiusLogin;
 use App\Enums\AuditAction;
 use App\Models\AuditLog;
 use App\Models\Package;
@@ -9,6 +10,8 @@ use Illuminate\Support\Facades\DB;
 
 class SavePackage
 {
+    public function __construct(private SyncRadiusLogin $radius) {}
+
     /**
      * Creates a package, or updates $package when given, and logs the change.
      *
@@ -23,6 +26,10 @@ class SavePackage
 
             $package->fill($values)->save();
             $package->regions()->sync($regionIds);
+
+            if ($before) {
+                $this->radius->updateSpeed($package);
+            }
 
             AuditLog::record(
                 $before ? AuditAction::PackageUpdated : AuditAction::PackageCreated,

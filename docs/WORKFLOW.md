@@ -220,8 +220,10 @@ resources/css/app.css      the only place colours, fonts, radius and dark mode a
   password is made up and shown once), Dynamic IP / DHCP (known by the router's MAC,
   stored as `AA:BB:CC:DD:EE:FF`, unique), Static IP (IP comes from the Static IPs
   slice). L2TP and PPTP are not offered: they are tunnels, not ISP access.
-- **Part 2:** `rad*` sync Action (separate DB user): PPPoE → `radcheck` by username,
-  DHCP → by MAC; package speed via `BuildRateLimit` in `radreply`.
+- **Part 2:** `rad*` tables and `SyncRadiusLogin` (see Network integration 7–8):
+  PPPoE → `radcheck` by username, DHCP → by MAC; package speed via `BuildRateLimit` in
+  `radreply`; `radius:sync` command. Suspended customers are refused until Slice 7
+  adds the walled-garden profile.
 - **Done when:** a new customer can log in from a test PPPoE client at package speed;
   a DHCP client gets online by MAC; region and reseller scope are tested on every query.
 
@@ -299,6 +301,21 @@ Public partner API, advanced analytics, self-service KYC.
    your customers' ranges (never an open resolver); BTRC block lists apply there.
 6. Live customer speed is read only while their Usage page is open, at most every 2 s,
    cached so several viewers cost one read.
+7. FreeRADIUS reads the `rad*` tables in the app database (migration
+   `create_radius_tables`). `App\Actions\Radius\SyncRadiusLogin` is the only writer,
+   inside the same transaction as the customer or package save:
+    - active PPPoE → `radcheck` `Cleartext-Password` (CHAP/MS-CHAPv2 need it);
+      active DHCP → the router's MAC as username with `Auth-Type := Accept`;
+      anyone else → no rows, so the login is refused;
+    - `radreply` `Mikrotik-Rate-Limit` from `BuildRateLimit`; a package speed change
+      rewrites it for every customer on that package (live sessions: CoA, Slice 5);
+    - `php artisan radius:sync` rebuilds every customer's rows (first deploy, repair).
+8. FreeRADIUS server setup (`mods-available/sql`, dialect `mysql`): its own DB user
+   with `SELECT` on `radcheck, radreply, radgroupcheck, radgroupreply, radusergroup`
+   and `SELECT, INSERT, UPDATE` on `radacct, radpostauth`, nothing else. Change the
+   `post-auth` query to store `''` instead of the password. Add each router as a
+   client with its own long random secret; RADIUS traffic stays on the management
+   network.
 
 ## 8. Payments
 

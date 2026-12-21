@@ -2,6 +2,7 @@
 
 namespace App\Actions\Customers;
 
+use App\Actions\Radius\SyncRadiusLogin;
 use App\Enums\AuditAction;
 use App\Enums\ConnectionType;
 use App\Enums\KycDocument;
@@ -17,7 +18,7 @@ use Throwable;
 
 class SaveCustomer
 {
-    public function __construct(private StoreKycDocument $documents) {}
+    public function __construct(private StoreKycDocument $documents, private SyncRadiusLogin $radius) {}
 
     /**
      * Creates a customer, or updates $customer when given, and logs the change.
@@ -97,6 +98,9 @@ class SaveCustomer
         if ($customer->connection_type === ConnectionType::Pppoe && blank($customer->pppoe_username)) {
             $customer->forceFill(['pppoe_username' => $this->usernameFrom((string) $customer->code)])->save();
         }
+
+        // Same transaction: the router login never disagrees with the customer row.
+        $this->radius->handle($customer);
 
         AuditLog::record(
             $creating ? AuditAction::CustomerCreated : AuditAction::CustomerUpdated,
