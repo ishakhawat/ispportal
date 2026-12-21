@@ -67,6 +67,17 @@ abstract class RouterOsDriver implements RouterDriver
         }
     }
 
+    public function secrets(Router $router): array
+    {
+        return array_map(fn (array $secret) => [
+            'name' => (string) ($secret['name'] ?? ''),
+            'password' => (string) ($secret['password'] ?? ''),
+            'profile' => (string) ($secret['profile'] ?? 'default'),
+            'comment' => (string) ($secret['comment'] ?? ''),
+            'disabled' => ($secret['disabled'] ?? 'false') === 'true',
+        ], $this->print($router, 'ppp/secret', [], ['name', 'password', 'profile', 'comment', 'disabled']));
+    }
+
     /**
      * @param  array<string, string>  $where
      */

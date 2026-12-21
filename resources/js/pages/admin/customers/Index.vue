@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
-import { Eye, Pencil, Plus, Search } from '@lucide/vue';
+import { Eye, Pencil, Plus, Search, Upload } from '@lucide/vue';
 import { watchDebounced } from '@vueuse/core';
 import { ref, watch } from 'vue';
+import CustomerImportController from '@/actions/App/Http/Controllers/Admin/CustomerImportController';
 import Heading from '@/components/Heading.vue';
 import SelectField from '@/components/SelectField.vue';
 import SimplePagination from '@/components/SimplePagination.vue';
@@ -89,12 +90,20 @@ const countOf = (value: string) =>
             :description="`${(counts.active ?? 0).toLocaleString()} active · ${(counts.suspended ?? 0).toLocaleString()} suspended`"
             class="mb-0"
         >
-            <Button v-if="canCreate" as-child>
-                <Link :href="create()">
-                    <Plus aria-hidden="true" />
-                    Add customer
-                </Link>
-            </Button>
+            <div v-if="canCreate" class="flex flex-wrap gap-2">
+                <Button variant="outline" as-child>
+                    <Link :href="CustomerImportController.show()">
+                        <Upload aria-hidden="true" />
+                        Import
+                    </Link>
+                </Button>
+                <Button as-child>
+                    <Link :href="create()">
+                        <Plus aria-hidden="true" />
+                        Add customer
+                    </Link>
+                </Button>
+            </div>
         </Heading>
 
         <div class="grid gap-4 md:grid-cols-[minmax(0,1fr)_16rem]">

@@ -270,7 +270,20 @@ resources/css/app.css      the only place colours, fonts, radius and dark mode a
 
 #### Slice 6 — Import
 
-- From MikroTik PPP secrets and from a spreadsheet.
+- Customers → Import. Spreadsheet: CSV (UTF-8, up to 2,000 rows), columns matched
+  by heading (name, phone, address, username, password, mac, nid, package,
+  connection_type, status), with POP, package and status for rows that leave them
+  blank; a sample file to download. MikroTik: reads `/ppp/secret` through either
+  driver, each PPP profile is matched to a package, the comment gives the name and
+  phone, a disabled login comes in as Pending. Passwords need the `sensitive`
+  policy on the portal's router group; without it the login is reported, never
+  given a made-up password.
+- Every row goes through `SaveCustomerRequest` and `SaveCustomer` (same rules, audit
+  log and RADIUS login as the form). A username or MAC already here is skipped.
+  "Check only" runs everything and rolls it back. The report lists failed rows by
+  line (first 200).
+- After a MikroTik import, disable the router's own secrets: RouterOS checks them
+  before RADIUS.
 - **Done when:** importing twice creates no duplicates and bad rows are reported.
 
 #### Slice 7 — Billing cycle

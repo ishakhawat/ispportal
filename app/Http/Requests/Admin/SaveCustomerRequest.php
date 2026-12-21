@@ -34,7 +34,7 @@ class SaveCustomerRequest extends FormRequest
             'phone' => preg_replace('/(?!^\+)\D/', '', trim((string) $this->input('phone'))),
             'pppoe_username' => strtolower(trim((string) $this->input('pppoe_username'))),
             'nid' => preg_replace('/\s/', '', (string) $this->input('nid')),
-            'mac_address' => $this->macAddress(),
+            'mac_address' => self::normalizeMac((string) $this->input('mac_address')),
         ]);
     }
 
@@ -42,9 +42,9 @@ class SaveCustomerRequest extends FormRequest
      * Routers print MACs as aa-bb-cc…, AABB.CCDD… or aa:bb:cc…; store one form.
      * Anything that is not 12 hex digits is kept as typed, so validation says why.
      */
-    private function macAddress(): ?string
+    public static function normalizeMac(string $typed): ?string
     {
-        $typed = trim((string) $this->input('mac_address'));
+        $typed = trim($typed);
         $hex = strtoupper((string) preg_replace('/[^0-9a-fA-F]/', '', $typed));
 
         return match (true) {
@@ -99,6 +99,23 @@ class SaveCustomerRequest extends FormRequest
             'mac_address.required_if' => __('Type the MAC address of the customer\'s router.'),
             'mac_address.regex' => __('A MAC address has 12 letters and digits, e.g. 3C:84:6A:12:AB:7F.'),
             'mac_address.unique' => __('Another customer already has this MAC address.'),
+        ];
+    }
+
+    /**
+     * Field names in messages, also for imported rows.
+     *
+     * @return array<string, string>
+     */
+    public function attributes(): array
+    {
+        return [
+            'pop_id' => __('POP'),
+            'package_id' => __('package'),
+            'pppoe_username' => __('router username'),
+            'pppoe_password' => __('router password'),
+            'mac_address' => __('MAC address'),
+            'nid' => __('NID number'),
         ];
     }
 

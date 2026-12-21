@@ -38,4 +38,14 @@ interface RouterDriver
      * @throws RouterError
      */
     public function setDns(Router $router, array $servers): void;
+
+    /**
+     * The router's own PPP logins (secrets), for importing customers. A password
+     * is blank unless the portal's user group has the sensitive policy.
+     *
+     * @return list<array{name: string, password: string, profile: string, comment: string, disabled: bool}>
+     *
+     * @throws RouterError
+     */
+    public function secrets(Router $router): array;
 }

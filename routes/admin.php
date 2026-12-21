@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Admin\ActivityLogController;
 use App\Http\Controllers\Admin\CustomerController;
+use App\Http\Controllers\Admin\CustomerImportController;
 use App\Http\Controllers\Admin\PackageController;
 use App\Http\Controllers\Admin\PaymentMethodController;
 use App\Http\Controllers\Admin\PopController;
@@ -35,6 +36,11 @@ Route::middleware(['auth', 'verified', 'two-factor'])->prefix('admin')->group(fu
         Route::get('customers', [CustomerController::class, 'index'])->name('customers.index')->can('viewAny', Customer::class);
         Route::get('customers/create', [CustomerController::class, 'create'])->name('customers.create')->can('create', Customer::class);
         Route::post('customers', [CustomerController::class, 'store'])->name('customers.store')->can('create', Customer::class);
+        // Before customers/{customer}, which would otherwise take "import" as an id.
+        Route::get('customers/import', [CustomerImportController::class, 'show'])->name('customers.import')->can('create', Customer::class);
+        Route::get('customers/import/template', [CustomerImportController::class, 'template'])->name('customers.import.template')->can('create', Customer::class);
+        Route::post('customers/import', [CustomerImportController::class, 'csv'])->name('customers.import.csv')->can('create', Customer::class);
+        Route::post('customers/import/routers/{router}', [CustomerImportController::class, 'router'])->name('customers.import.router')->can('create', Customer::class);
         Route::get('customers/{customer}', [CustomerController::class, 'show'])->name('customers.show')->can('view', 'customer');
         Route::get('customers/{customer}/edit', [CustomerController::class, 'edit'])->name('customers.edit')->can('update', 'customer');
         Route::put('customers/{customer}', [CustomerController::class, 'update'])->name('customers.update')->can('update', 'customer');
