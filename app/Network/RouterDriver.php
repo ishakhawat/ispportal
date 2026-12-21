@@ -21,4 +21,21 @@ interface RouterDriver
      * @throws RouterError
      */
     public function kick(Router $router, string $username): bool;
+
+    /**
+     * Ends the DHCP lease of this MAC; the customer's router asks again.
+     * Returns false when the MAC had no lease on this router.
+     *
+     * @throws RouterError
+     */
+    public function endLease(Router $router, string $mac): bool;
+
+    /**
+     * Sets the DNS servers customers get, on every PPP profile and DHCP network.
+     *
+     * @param  list<string>  $servers
+     *
+     * @throws RouterError
+     */
+    public function setDns(Router $router, array $servers): void;
 }

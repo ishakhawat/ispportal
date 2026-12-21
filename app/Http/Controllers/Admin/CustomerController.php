@@ -148,7 +148,7 @@ class CustomerController extends Controller
         ]);
     }
 
-    /** Ends the customer's PPPoE session so their router dials again. */
+    /** Ends the customer's session or DHCP lease so their router connects again. */
     public function kick(Customer $customer, KickCustomer $kick): RedirectResponse
     {
         abort_unless($this->canBeKicked($customer), 422);
@@ -167,10 +167,13 @@ class CustomerController extends Controller
         return to_route('admin.customers.show', $customer);
     }
 
-    // shortcut: only PPPoE sessions can be ended; DHCP leases come with the v6/v7 driver work in Slice 5 part 2.
     private function canBeKicked(Customer $customer): bool
     {
-        return $customer->connection_type === ConnectionType::Pppoe && $customer->pppoe_username !== null;
+        return match ($customer->connection_type) {
+            ConnectionType::Pppoe => $customer->pppoe_username !== null,
+            ConnectionType::Dhcp => $customer->mac_address !== null,
+            ConnectionType::Static => false,
+        };
     }
 
     /** Staff confirm the NID number matches the card images and the person. */

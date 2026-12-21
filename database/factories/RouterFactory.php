@@ -20,6 +20,7 @@ class RouterFactory extends Factory
             // TEST-NET-1 (RFC 5737): never a real router.
             'host' => '192.0.2.'.fake()->unique()->numberBetween(1, 254),
             'port' => 443,
+            'api' => 'rest',
             'username' => 'portal',
             'password' => 'router-pass',
             'radius_secret' => Str::random(32),

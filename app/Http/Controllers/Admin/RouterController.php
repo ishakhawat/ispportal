@@ -4,11 +4,14 @@ namespace App\Http\Controllers\Admin;
 
 use App\Actions\Network\CheckRouter;
 use App\Actions\Network\SaveRouter;
+use App\Enums\RouterApi;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\SaveRouterRequest;
 use App\Models\Pop;
 use App\Models\Router;
 use App\Models\User;
+use App\Network\Drivers;
+use App\Network\RouterError;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -37,8 +40,10 @@ class RouterController extends Controller
                     'pop' => ['id' => $router->pop_id, 'name' => $router->pop->name],
                     'host' => $router->host,
                     'port' => $router->port,
+                    'api' => $router->api->value,
                     'username' => $router->username,
                     'verify_tls' => $router->verify_tls,
+                    'dns_servers' => $router->dns_servers,
                     'status' => ['value' => $router->status->value, 'label' => $router->status->label(), 'tone' => $router->status->tone()],
                     'version' => $router->version,
                     'model' => $router->model,
@@ -49,23 +54,40 @@ class RouterController extends Controller
                     'setup' => $canManage ? $this->setup($router) : null,
                 ]),
             'pops' => Pop::options($actor),
+            'apis' => array_map(fn (RouterApi $api) => ['value' => $api->value, 'label' => $api->label(), 'port' => $api->defaultPort()], RouterApi::cases()),
             'canManage' => $canManage,
         ]);
     }
 
-    public function store(SaveRouterRequest $request, SaveRouter $save, CheckRouter $check): RedirectResponse
+    public function store(SaveRouterRequest $request, SaveRouter $save, CheckRouter $check, Drivers $drivers): RedirectResponse
     {
         $router = $save->handle($request->values());
 
-        return $this->checked($router, $check, __('Router :name added.', ['name' => $router->name]));
+        return $this->checked($router, $check, __('Router :name added.', ['name' => $router->name]), $this->pushDns($router, $drivers));
     }
 
-    public function update(SaveRouterRequest $request, Router $router, SaveRouter $save, CheckRouter $check): RedirectResponse
+    public function update(SaveRouterRequest $request, Router $router, SaveRouter $save, CheckRouter $check, Drivers $drivers): RedirectResponse
     {
         $this->authorizeScope($request, $router);
         $save->handle($request->values(), $router);
 
-        return $this->checked($router, $check, __('Router :name saved.', ['name' => $router->name]));
+        return $this->checked($router, $check, __('Router :name saved.', ['name' => $router->name]), $this->pushDns($router, $drivers));
+    }
+
+    /** Sends newly saved DNS servers to the router; returns why it failed, or null. */
+    private function pushDns(Router $router, Drivers $drivers): ?string
+    {
+        if ($router->dns_servers === null || ! ($router->wasRecentlyCreated || $router->wasChanged('dns_servers'))) {
+            return null;
+        }
+
+        try {
+            $drivers->for($router)->setDns($router, explode(',', $router->dns_servers));
+
+            return null;
+        } catch (RouterError $e) {
+            return __('DNS servers were not sent (:error). Save again to retry.', ['error' => rtrim($e->getMessage(), '.')]);
+        }
     }
 
     public function check(Request $request, Router $router, CheckRouter $check): RedirectResponse
@@ -75,12 +97,13 @@ class RouterController extends Controller
         return $this->checked($router, $check, null);
     }
 
-    /** Checks the router now and says how it went. */
-    private function checked(Router $router, CheckRouter $check, ?string $saved): RedirectResponse
+    /** Checks the router now and says how it went, with any earlier problem first. */
+    private function checked(Router $router, CheckRouter $check, ?string $saved, ?string $problem = null): RedirectResponse
     {
         $error = $check->handle($router);
+        $saved = trim($saved.' '.$problem);
 
-        Inertia::flash('toast', $error === null
+        Inertia::flash('toast', $error === null && $problem === null
             ? ['type' => 'success', 'message' => trim($saved.' '.__(':name is :status: CPU :cpu%, :sessions sessions.', [
                 'name' => $router->name,
                 'status' => strtolower($router->status->label()),
@@ -103,15 +126,17 @@ class RouterController extends Controller
     {
         $radius = config('services.network.radius_address') ?: '<RADIUS server IP>';
         $portal = config('services.network.portal_address') ?: '<portal IP>';
+        // v6 has no REST API: the portal uses the API over TLS instead.
+        [$policy, $service] = $router->api === RouterApi::Rest ? ['read,write,api,rest-api', 'www-ssl'] : ['read,write,api', 'api-ssl'];
 
         return implode("\n", [
             '# API user the portal signs in with (type the password you saved here)',
-            '/user group add name=portal policy=read,write,api,rest-api',
+            "/user group add name=portal policy={$policy}",
             "/user add name={$router->username} group=portal address={$portal}/32 password=<password>",
-            '# HTTPS for the REST API, reachable only from the portal',
+            '# TLS for the API, reachable only from the portal',
             '/certificate add name=portal-api common-name=portal-api days-valid=3650',
             '/certificate sign portal-api',
-            "/ip service set www-ssl certificate=portal-api address={$portal}/32 port={$router->port} disabled=no",
+            "/ip service set {$service} certificate=portal-api address={$portal}/32 port={$router->port} disabled=no",
             '# RADIUS: logins, accounting and speed changes',
             "/radius add address={$radius} secret={$router->radius_secret} src-address={$router->host} service=ppp,dhcp timeout=3s comment=\"ISP portal\"",
             '/radius incoming set accept=yes',

@@ -13,12 +13,14 @@ use App\Enums\Currency;
 use App\Enums\CustomerStatus;
 use App\Enums\PackageStatus;
 use App\Enums\PackageType;
+use App\Enums\RouterApi;
 use App\Enums\Scope;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\Customer;
 use App\Models\Region;
 use App\Models\Role;
+use App\Models\Router;
 use App\Models\User;
 use App\Support\Money;
 use App\Support\Settings;
@@ -57,6 +59,7 @@ class ActivityLogController extends Controller
     /** Keys whose enum depends on what changed: a customer's status is not a package's. */
     private const SUBJECT_ENUM_KEYS = [
         Customer::class => ['status' => CustomerStatus::class, 'connection_type' => ConnectionType::class],
+        Router::class => ['api' => RouterApi::class],
     ];
 
     public function index(Request $request): Response
@@ -202,6 +205,8 @@ class ActivityLogController extends Controller
             'kyc_documents' => __('NID and photo images'),
             'host' => __('Address'),
             'verify_tls' => __('Trusted certificate'),
+            'api' => __('RouterOS'),
+            'dns_servers' => __('DNS servers'),
             // download_kbps reads as Download, logo_path as Logo path.
             default => ucfirst(str_replace(['_kbps', '_'], ['', ' '], $key)),
         };

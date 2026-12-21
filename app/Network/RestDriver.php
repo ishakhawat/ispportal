@@ -12,31 +12,26 @@ use Illuminate\Support\Facades\Http;
 /**
  * RouterOS v7.9+ REST API over HTTPS (service www-ssl), on the management VPN.
  */
-class RestDriver implements RouterDriver
+class RestDriver extends RouterOsDriver
 {
-    public function health(Router $router): RouterHealth
+    protected function resource(Router $router): array
     {
-        $resource = $this->send($router, fn (PendingRequest $http) => $http->get('system/resource'));
-        $sessions = $this->send($router, fn (PendingRequest $http) => $http->get('ppp/active', ['.proplist' => '.id']));
-
-        return new RouterHealth(
-            // "7.16.2 (stable)" → "7.16.2"
-            version: isset($resource['version']) ? strtok((string) $resource['version'], ' ') ?: null : null,
-            model: isset($resource['board-name']) ? (string) $resource['board-name'] : null,
-            cpuLoad: (int) ($resource['cpu-load'] ?? 0),
-            sessions: count($sessions),
-        );
+        return $this->send($router, fn (PendingRequest $http) => $http->get('system/resource'));
     }
 
-    public function kick(Router $router, string $username): bool
+    protected function print(Router $router, string $path, array $where, array $fields): array
     {
-        $sessions = $this->send($router, fn (PendingRequest $http) => $http->get('ppp/active', ['name' => $username, '.proplist' => '.id']));
+        return array_values($this->send($router, fn (PendingRequest $http) => $http->get($path, [...$where, '.proplist' => implode(',', $fields)])));
+    }
 
-        foreach ($sessions as $session) {
-            $this->send($router, fn (PendingRequest $http) => $http->post('ppp/active/remove', ['.id' => $session['.id']]));
-        }
+    protected function run(Router $router, string $path, string $command, array $args): void
+    {
+        $this->send($router, fn (PendingRequest $http) => $http->post("{$path}/{$command}", $args));
+    }
 
-        return $sessions !== [];
+    protected function count(Router $router, string $path): int
+    {
+        return count($this->print($router, $path, [], ['.id']));
     }
 
     /**

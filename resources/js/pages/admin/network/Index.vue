@@ -2,7 +2,7 @@
 import { Form, Head } from '@inertiajs/vue3';
 import { useClipboard } from '@vueuse/core';
 import { Check, Copy, Plus, RefreshCw, Terminal } from '@lucide/vue';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import RouterController from '@/actions/App/Http/Controllers/Admin/RouterController';
 import Heading from '@/components/Heading.vue';
 import SelectField from '@/components/SelectField.vue';
@@ -37,8 +37,10 @@ type RouterRow = {
     pop: { id: number; name: string };
     host: string;
     port: number;
+    api: string;
     username: string;
     verify_tls: boolean;
+    dns_servers: string | null;
     status: StatusValue;
     version: string | null;
     model: string | null;
@@ -51,6 +53,7 @@ type RouterRow = {
 const props = defineProps<{
     routers: RouterRow[];
     pops: Option[];
+    apis: (Option & { port: number })[];
     canManage: boolean;
 }>();
 
@@ -58,6 +61,18 @@ const open = ref(false);
 const editing = ref<RouterRow | null>(null);
 const popId = ref('');
 const verifyTls = ref(false);
+const api = ref('');
+const port = ref('');
+
+const defaultPort = (value: string) =>
+    String(props.apis.find((option) => option.value === value)?.port ?? '');
+
+// Moving between v6 and v7 swaps the port too, unless it was set by hand.
+watch(api, (value, previous) => {
+    if (previous && port.value === defaultPort(previous)) {
+        port.value = defaultPort(value);
+    }
+});
 
 function openDialog(router: RouterRow | null) {
     editing.value = router;
@@ -67,6 +82,8 @@ function openDialog(router: RouterRow | null) {
           ? props.pops[0].value
           : '';
     verifyTls.value = router?.verify_tls ?? false;
+    api.value = router?.api ?? props.apis[0].value;
+    port.value = router ? String(router.port) : defaultPort(api.value);
     open.value = true;
 }
 
@@ -228,8 +245,9 @@ const { copy, copied } = useClipboard();
 
         <p class="text-sm text-muted-foreground">
             The portal reaches routers only on the management VPN, through the
-            RouterOS v7 REST API. After adding a router, run its setup commands
-            on it and reload FreeRADIUS so it accepts the new router.
+            REST API on RouterOS v7 or the API over TLS on v6. After adding a
+            router, run its setup commands on it and reload FreeRADIUS so it
+            accepts the new router.
         </p>
     </div>
 
@@ -284,12 +302,20 @@ const { copy, copied } = useClipboard();
                     autocomplete="off"
                     placeholder="10.0.1.1"
                 />
+                <SelectField
+                    id="router-api"
+                    v-model="api"
+                    label="RouterOS"
+                    name="api"
+                    :options="apis"
+                    :error="errors.api"
+                />
                 <TextField
                     id="router-port"
-                    label="HTTPS port"
+                    v-model="port"
+                    label="API port"
                     name="port"
                     type="number"
-                    :default-value="String(editing?.port ?? 443)"
                     :error="errors.port"
                     required
                     min="1"
@@ -322,6 +348,21 @@ const { copy, copied } = useClipboard();
                     maxlength="128"
                     autocomplete="new-password"
                 />
+                <div class="sm:col-span-2">
+                    <TextField
+                        id="router-dns"
+                        label="DNS servers for customers"
+                        name="dns_servers"
+                        :default-value="
+                            editing?.dns_servers?.replace(',', ', ')
+                        "
+                        :error="errors.dns_servers"
+                        hint="Up to two, such as 1.1.1.1, 8.8.8.8. Saving sends them to every PPP profile and DHCP network. Leave blank to keep the router's own setting."
+                        inputmode="decimal"
+                        autocomplete="off"
+                        maxlength="40"
+                    />
+                </div>
                 <div class="sm:col-span-2">
                     <SwitchField
                         id="router-verify-tls"

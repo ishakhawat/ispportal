@@ -3,19 +3,20 @@
 namespace App\Actions\Network;
 
 use App\Enums\AuditAction;
+use App\Enums\ConnectionType;
 use App\Models\AuditLog;
 use App\Models\Customer;
 use App\Models\Router;
-use App\Network\RouterDriver;
+use App\Network\Drivers;
 use App\Network\RouterError;
 
 /**
- * Ends a PPPoE customer's session so their router dials again and picks up any
- * change (speed, suspension). Tries every router at the customer's POP.
+ * Ends a customer's connection (PPPoE session or DHCP lease) so their router
+ * connects again and picks up any change. Tries every router at their POP.
  */
 class KickCustomer
 {
-    public function __construct(private RouterDriver $driver) {}
+    public function __construct(private Drivers $drivers) {}
 
     /**
      * Returns the names of the routers the customer was disconnected from; empty
@@ -33,7 +34,12 @@ class KickCustomer
 
         foreach ($routers as $router) {
             try {
-                if ($this->driver->kick($router, (string) $customer->pppoe_username)) {
+                $driver = $this->drivers->for($router);
+                $ended = $customer->connection_type === ConnectionType::Dhcp
+                    ? $driver->endLease($router, (string) $customer->mac_address)
+                    : $driver->kick($router, (string) $customer->pppoe_username);
+
+                if ($ended) {
                     $kickedFrom[] = $router->name;
                 }
             } catch (RouterError $e) {

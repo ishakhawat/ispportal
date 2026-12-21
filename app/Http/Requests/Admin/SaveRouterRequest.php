@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Admin;
 
+use App\Enums\RouterApi;
 use App\Models\Pop;
 use App\Models\Router;
 use Closure;
@@ -10,7 +11,8 @@ use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\IpUtils;
 
 /**
- * Add or edit a router. A blank password keeps the saved one.
+ * Add or edit a router. A blank password keeps the saved one; blank DNS servers
+ * leave the router's own DNS setting alone.
  */
 class SaveRouterRequest extends FormRequest
 {
@@ -19,7 +21,13 @@ class SaveRouterRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
-        $this->merge(['host' => trim((string) $this->input('host'))]);
+        // "1.1.1.1, 8.8.8.8" or "1.1.1.1 8.8.8.8" → "1.1.1.1,8.8.8.8"
+        $dns = preg_split('/[\s,]+/', (string) $this->input('dns_servers'), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+
+        $this->merge([
+            'host' => trim((string) $this->input('host')),
+            'dns_servers' => $dns === [] ? null : implode(',', $dns),
+        ]);
     }
 
     /**
@@ -39,10 +47,18 @@ class SaveRouterRequest extends FormRequest
                         $fail(__('Use the router\'s address on the management VPN, a private address such as 10.0.1.1.'));
                     }
                 }],
+            'api' => ['required', Rule::enum(RouterApi::class)],
             'port' => ['required', 'integer', 'between:1,65535'],
             'username' => ['required', 'regex:/^[A-Za-z0-9._-]{1,64}$/'],
             'password' => [$router ? 'nullable' : 'required', 'string', 'max:128'],
             'verify_tls' => ['boolean'],
+            'dns_servers' => ['nullable', 'string', function (string $attribute, mixed $value, Closure $fail) {
+                $servers = explode(',', (string) $value);
+
+                if (count($servers) > 2 || in_array(false, array_map(fn (string $ip) => filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4), $servers), true)) {
+                    $fail(__('Up to two IPv4 addresses, such as 1.1.1.1, 8.8.8.8.'));
+                }
+            }],
         ];
     }
 

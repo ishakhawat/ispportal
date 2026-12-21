@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\RouterApi;
 use App\Enums\RouterStatus;
 use Database\Factories\RouterFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -20,10 +21,12 @@ use Illuminate\Support\Carbon;
  * @property string $name
  * @property string $host
  * @property int $port
+ * @property RouterApi $api
  * @property string $username
  * @property string $password
  * @property string $radius_secret
  * @property bool $verify_tls
+ * @property string|null $dns_servers comma separated
  * @property RouterStatus $status
  * @property string|null $version
  * @property string|null $model
@@ -32,7 +35,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $checked_at
  * @property-read Pop $pop
  */
-#[Fillable(['pop_id', 'name', 'host', 'port', 'username', 'password', 'verify_tls'])]
+#[Fillable(['pop_id', 'name', 'host', 'port', 'api', 'username', 'password', 'verify_tls', 'dns_servers'])]
 #[Hidden(['password', 'radius_secret'])]
 class Router extends Model
 {
@@ -45,6 +48,7 @@ class Router extends Model
             'password' => 'encrypted',
             'radius_secret' => 'encrypted',
             'verify_tls' => 'boolean',
+            'api' => RouterApi::class,
             'status' => RouterStatus::class,
             'checked_at' => 'datetime',
         ];

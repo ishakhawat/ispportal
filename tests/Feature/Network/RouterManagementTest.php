@@ -149,6 +149,74 @@ class RouterManagementTest extends TestCase
             ->assertForbidden();
     }
 
+    public function test_disconnecting_a_dhcp_customer_ends_their_lease()
+    {
+        Router::factory()->create(['pop_id' => $this->pop->id, 'host' => '10.0.1.1']);
+        $customer = Customer::factory()->create(['pop_id' => $this->pop->id, 'connection_type' => 'dhcp', 'pppoe_username' => null, 'mac_address' => 'AA:BB:CC:00:11:22']);
+        Http::fake([
+            '10.0.1.1/rest/ip/dhcp-server/lease/remove' => Http::response([]),
+            '10.0.1.1/rest/ip/dhcp-server/lease?*' => Http::response([['.id' => '*5']]),
+        ]);
+
+        $this->actingAs($this->staffWithRole('Support agent', $this->pop->region))
+            ->post(route('admin.customers.kick', $customer))
+            ->assertSessionHas('inertia.flash_data.toast.type', 'success');
+
+        Http::assertSent(fn (Request $request) => str_contains($request->url(), 'lease?mac-address=AA%3ABB%3ACC%3A00%3A11%3A22'));
+        Http::assertSent(fn (Request $request) => str_ends_with($request->url(), 'lease/remove') && $request['.id'] === '*5');
+    }
+
+    public function test_saved_dns_servers_go_to_every_ppp_profile_and_dhcp_network()
+    {
+        $this->fakeRouter('10.0.1.1');
+        Http::fake([
+            '10.0.1.1/rest/ppp/profile?*' => Http::response([['.id' => '*0'], ['.id' => '*3']]),
+            '10.0.1.1/rest/ip/dhcp-server/network?*' => Http::response([['.id' => '*1']]),
+            '10.0.1.1/rest/*/set' => Http::response([]),
+        ]);
+
+        $this->actingAs($this->staffWithRole('NOC engineer'))
+            ->post(route('admin.routers.store'), $this->form(['dns_servers' => ' 1.1.1.1  8.8.8.8 ']))
+            ->assertSessionHas('inertia.flash_data.toast.type', 'success');
+
+        $sets = Http::recorded(fn (Request $request) => str_ends_with($request->url(), '/set'))
+            ->map(fn (array $pair) => [str($pair[0]->url())->after('/rest/')->value(), $pair[0]['.id'], $pair[0]['dns-server']])->values()->all();
+        $this->assertSame([
+            ['ppp/profile/set', '*0', '1.1.1.1,8.8.8.8'],
+            ['ppp/profile/set', '*3', '1.1.1.1,8.8.8.8'],
+            ['ip/dhcp-server/network/set', '*1', '1.1.1.1,8.8.8.8'],
+        ], $sets);
+        $this->assertSame('1.1.1.1,8.8.8.8', Router::sole()->dns_servers);
+
+        // Saving again without changing them does not touch the router's DNS.
+        $this->actingAs($this->staffWithRole('NOC engineer'))
+            ->put(route('admin.routers.update', Router::sole()), $this->form(['dns_servers' => '1.1.1.1, 8.8.8.8', 'password' => '']));
+        $this->assertCount(3, Http::recorded(fn (Request $request) => str_ends_with($request->url(), '/set')));
+    }
+
+    public function test_dns_servers_must_be_at_most_two_ipv4_addresses()
+    {
+        Http::fake();
+
+        foreach (['1.1.1.1, 8.8.8.8, 9.9.9.9', 'dns.google', '1.1.1.1; /system reboot', '2606:4700::1111'] as $dns) {
+            $this->actingAs($this->staffWithRole('NOC engineer'))
+                ->post(route('admin.routers.store'), $this->form(['dns_servers' => $dns]))
+                ->assertSessionHasErrors('dns_servers');
+        }
+
+        Http::assertNothingSent();
+    }
+
+    public function test_v6_routers_get_api_ssl_setup_commands()
+    {
+        Router::factory()->create(['pop_id' => $this->pop->id, 'api' => 'api', 'port' => 8729]);
+
+        $this->actingAs($this->staffWithRole('NOC engineer'))
+            ->get(route('admin.network'))
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('routers.0.setup', fn (string $setup) => str_contains($setup, '/ip service set api-ssl') && ! str_contains($setup, 'rest-api')));
+    }
+
     /**
      * @param  array<string, mixed>  $overrides
      * @return array<string, mixed>
@@ -159,6 +227,7 @@ class RouterManagementTest extends TestCase
             'name' => 'NAS-01',
             'pop_id' => $this->pop->id,
             'host' => '10.0.1.1',
+            'api' => 'rest',
             'port' => 443,
             'username' => 'portal',
             'password' => 'router-secret-1',

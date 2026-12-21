@@ -105,7 +105,7 @@ resources/css/app.css      the only place colours, fonts, radius and dark mode a
 | `payment_methods`                                 | gateway (unique), enabled, mode, credentials (encrypted)                                                                                                                                                                                                     |                                                                                                                    |
 | `packages` / `package_region`                     | name, type, status, download/upload/burst kbps, burst seconds, night boost (start, end, speed, nights), price, reseller price, fair use GB, after-limit, self_upgrade · regions offered in                                                                   | kbps and paisa (integers); no rows in `package_region` = every region                                              |
 | `customers`                                       | code (POP-10000+id), name, phone, address, region_id (copied from the POP), pop_id, package_id, reseller_id, status, connection_type, pppoe_username, pppoe_password (encrypted), mac_address, nid (encrypted), nid_front/nid_back/photo, kyc_verified_at/by | one connection = one login; KYC images are encrypted files on the private disk. Later: router_id, balance, lat/lng |
-| `routers`                                         | pop_id, name, host (private IPv4, unique), port, username, password (encrypted), radius_secret (encrypted), verify_tls, last check: status, version, model, cpu_load, sessions, checked_at                                                                   | a FreeRADIUS `nas` row per router (nasname = host, secret)                                                         |
+| `routers`                                         | pop_id, name, host (private IPv4, unique), port, api (rest or api), username, password (encrypted), radius_secret (encrypted), verify_tls, dns_servers, last check: status, version, model, cpu_load, sessions, checked_at                                   | a FreeRADIUS `nas` row per router (nasname = host, secret)                                                         |
 | `ip_blocks` / `static_ips`                        | cidr, router_id, upstream, price · ip (unique), customer_id, released_at                                                                                                                                                                                     | 7-day rest after release                                                                                           |
 | `invoices` / `invoice_lines`                      | customer_id, period, due_at, status, total (paisa) · description, amount                                                                                                                                                                                     | add-ons as lines                                                                                                   |
 | `payments`                                        | invoice_id, method, gateway_txn_id (unique), amount, status, verified_at                                                                                                                                                                                     | idempotent                                                                                                         |
@@ -251,9 +251,12 @@ resources/css/app.css      the only place colours, fonts, radius and dark mode a
   router whose host matches `nasipaddress` (setup sets `src-address`). Speeds follow
   night boost: `bandwidth:night-boost` runs every minute and changes only rows that
   differ. Needs a queue worker (`php artisan queue:work`).
-- **Part 2b:** API (v6) driver chosen per router; DNS: primary and secondary DNS
-  (company default, per-router override) in RADIUS replies for PPPoE and pushed to the
-  DHCP network; ending DHCP leases.
+- **Part 2b:** each router has a RouterOS version: v7 uses `RestDriver`, v6 uses
+  `ApiDriver` (API over TLS, port 8729); both extend `RouterOsDriver`, which holds the
+  commands once (health, PPPoE kick, DHCP lease end, DNS). Disconnect works for DHCP
+  customers by ending their lease. Optional DNS servers per router (up to two IPv4);
+  saving sends them to every PPP profile and DHCP network. Blank leaves the router's
+  own setting. Setup commands follow the version (`www-ssl` or `api-ssl`).
 - **Done when:** `Http::fake` tests pass for REST; kick and health check work against
   CHR v6 and v7; commands are built only from validated values.
 

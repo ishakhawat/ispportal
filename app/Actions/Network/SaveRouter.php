@@ -56,6 +56,8 @@ class SaveRouter
             'pop' => $router->pop()->value('name'),
             'host' => $router->host,
             'port' => $router->port,
+            'api' => $router->api->value,
+            'dns_servers' => $router->dns_servers,
             'username' => $router->username,
             'verify_tls' => $router->verify_tls,
         ];

@@ -4,7 +4,7 @@ namespace App\Actions\Network;
 
 use App\Enums\RouterStatus;
 use App\Models\Router;
-use App\Network\RouterDriver;
+use App\Network\Drivers;
 use App\Network\RouterError;
 
 /**
@@ -12,13 +12,13 @@ use App\Network\RouterError;
  */
 class CheckRouter
 {
-    public function __construct(private RouterDriver $driver) {}
+    public function __construct(private Drivers $drivers) {}
 
     /** Returns why the router could not be checked, or null when it answered. */
     public function handle(Router $router): ?string
     {
         try {
-            $health = $this->driver->health($router);
+            $health = $this->drivers->for($router)->health($router);
         } catch (RouterError $e) {
             $router->forceFill([
                 'status' => RouterStatus::Unreachable,
