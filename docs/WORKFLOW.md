@@ -322,6 +322,20 @@ resources/css/app.css      the only place colours, fonts, radius and dark mode a
 
 - bKash (sandbox first) → SSLCommerz → Nagad → bKash Pay Bill. Verify every callback by
   querying the gateway, match amount and invoice, unique transaction id.
+- Part 1 (built): Quick pay at `/pay`, no sign-in: customer ID and the account's
+  mobile number find the oldest unpaid bill; every link after that is signed and
+  expires in 2 hours. Guests at `/`, and browsers the walled garden sends from other
+  sites, land there; the sign-in page links to it. bKash Tokenized Checkout and
+  SSLCommerz (cards) with sandbox/live from Settings › Payment methods. A `checkout`
+  row per attempt with our reference; the callback finds it, locks it, and asks the
+  gateway (bKash execute, then status query; SSLCommerz validation API, also via
+  IPN). Credited only when the gateway says paid, for exactly the bill's amount in
+  BDT, with a transaction id never used before (`payments.gateway_txn_id` unique);
+  a paid checkout is never checked again. Money for a bill already paid in cash is
+  marked "refund due" and listed on Billing. Paying restores a suspended customer.
+  The walled garden lets unpaid customers open the bKash and SSLCommerz pages.
+- Part 2: Nagad (RSA-signed API), bKash Pay Bill, a job that re-checks checkouts
+  still pending after a lost callback.
 - **Done when:** a forged or replayed callback credits nothing and a real one credits
   exactly once.
 

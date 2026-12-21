@@ -3,11 +3,13 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Actions\Billing\RecordPayment;
+use App\Enums\CheckoutStatus;
 use App\Enums\InvoiceStatus;
 use App\Enums\PaymentGateway;
 use App\Enums\SettingGroup;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\RecordPaymentRequest;
+use App\Models\Checkout;
 use App\Models\Customer;
 use App\Models\Invoice;
 use App\Models\InvoiceLine;
@@ -65,6 +67,22 @@ class BillingController extends Controller
                 'overdue_count' => (clone $overdue)->count(),
             ],
             'invoices' => $invoices,
+            // shortcut: listed for staff to refund at the gateway; a refund screen comes with Reports (Slice 10).
+            'refunds' => Checkout::query()
+                ->where('status', CheckoutStatus::RefundDue)
+                ->whereIn('customer_id', Customer::visibleTo($actor)->select('id'))
+                ->with('customer:id,code,name')
+                ->latest('id')
+                ->limit(20)
+                ->get()
+                ->map(fn (Checkout $checkout) => [
+                    'id' => $checkout->id,
+                    'reference' => $checkout->reference,
+                    'transaction' => $checkout->gateway_txn_id,
+                    'method' => $checkout->gateway->label(),
+                    'amount' => Money::format($checkout->amount, $checkout->currency),
+                    'customer' => ['id' => $checkout->customer->id, 'code' => $checkout->customer->code, 'name' => $checkout->customer->name],
+                ]),
             'filters' => ['search' => $filters['search'] ?? '', 'status' => $filters['status'] ?? ''],
         ]);
     }

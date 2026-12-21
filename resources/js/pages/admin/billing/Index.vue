@@ -7,6 +7,7 @@ import Heading from '@/components/Heading.vue';
 import SimplePagination from '@/components/SimplePagination.vue';
 import StatTiles from '@/components/StatTiles.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -44,6 +45,14 @@ const props = defineProps<{
         overdue_count: number;
     };
     invoices: Paginated<InvoiceRow>;
+    refunds: {
+        id: number;
+        reference: string;
+        transaction: string | null;
+        method: string;
+        amount: string;
+        customer: { id: number; code: string | null; name: string };
+    }[];
     filters: { search: string; status: string };
 }>();
 
@@ -104,6 +113,29 @@ watch(status, reload);
         />
 
         <StatTiles :tiles="tiles" />
+
+        <Alert v-if="refunds.length" variant="destructive">
+            <AlertTitle>Refund these online payments</AlertTitle>
+            <AlertDescription>
+                <p>
+                    They arrived after the bill was paid another way. Refund
+                    each from the gateway's merchant panel.
+                </p>
+                <ul class="mt-2 grid gap-1">
+                    <li v-for="refund in refunds" :key="refund.id">
+                        <Link
+                            :href="showCustomer(refund.customer.id)"
+                            class="font-medium underline underline-offset-4"
+                            >{{ refund.customer.name }}</Link
+                        >
+                        · {{ refund.amount }} by {{ refund.method }} ·
+                        <span class="font-mono select-all">{{
+                            refund.transaction
+                        }}</span>
+                    </li>
+                </ul>
+            </AlertDescription>
+        </Alert>
 
         <div class="grid gap-2 md:max-w-md">
             <Label for="invoice-search">Search</Label>

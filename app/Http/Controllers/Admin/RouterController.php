@@ -24,6 +24,16 @@ use Inertia\Response;
  */
 class RouterController extends Controller
 {
+    /**
+     * Payment pages unpaid customers may still open; RouterOS resolves the names.
+     * shortcut: a card's 3-D Secure step runs on the card bank's own site, which is
+     * not listed, so walled-in customers pay by bKash; add hosts as they turn up.
+     */
+    private const PAY_SITES = [
+        'tokenized.pay.bka.sh', 'payment.bkash.com', 'tokenized.sandbox.bka.sh', 'sandbox.payment.bkash.com',
+        'securepay.sslcommerz.com', 'sandbox.sslcommerz.com',
+    ];
+
     public function index(Request $request): Response
     {
         /** @var User $actor */
@@ -144,9 +154,12 @@ class RouterController extends Controller
             '/radius incoming set accept=yes',
             '/ppp aaa set use-radius=yes accounting=yes interim-update=5m',
             '# Unpaid customers: RADIUS puts them in this list; they reach only DNS and the portal,',
-            '# and web pages open the portal. If you have your own forward rules, move these 3 above them.',
+            '# the payment pages, and web pages open the portal. If you have your own forward rules,',
+            '# move these 4 above them.',
+            ...array_map(fn (string $host) => "/ip firewall address-list add list=pay-sites address={$host} comment=\"ISP portal: unpaid\"", self::PAY_SITES),
             "/ip firewall filter add chain=forward src-address-list={$list} protocol=udp dst-port=53 action=accept comment=\"ISP portal: unpaid\"",
             "/ip firewall filter add chain=forward src-address-list={$list} dst-address={$portal} action=accept comment=\"ISP portal: unpaid\"",
+            "/ip firewall filter add chain=forward src-address-list={$list} dst-address-list=pay-sites action=accept comment=\"ISP portal: unpaid\"",
             "/ip firewall filter add chain=forward src-address-list={$list} action=reject reject-with=icmp-admin-prohibited comment=\"ISP portal: unpaid\"",
             "/ip firewall nat add chain=dstnat src-address-list={$list} protocol=tcp dst-port=80 action=dst-nat to-addresses={$portal} to-ports=80 comment=\"ISP portal: unpaid\"",
         ]);

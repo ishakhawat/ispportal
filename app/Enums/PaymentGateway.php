@@ -67,7 +67,7 @@ enum PaymentGateway: string
     }
 
     /**
-     * Where the gateway sends payment results. The route itself is added in Slice 8.
+     * Where the gateway sends payment results (for a merchant panel that asks).
      */
     public function callbackUrl(): ?string
     {

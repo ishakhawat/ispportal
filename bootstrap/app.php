@@ -21,6 +21,9 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->alias(['two-factor' => EnsureTwoFactorEnabled::class]);
 
+        // Payment gateways post results from their own sites; CompleteCheckout verifies each with the gateway.
+        $middleware->validateCsrfTokens(except: ['payments/*']);
+
         $middleware->web(append: [
             EnsureUserIsActive::class,
             HandleAppearance::class,
