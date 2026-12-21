@@ -52,6 +52,12 @@ class BkashGateway implements Gateway
             : null;
     }
 
+    /** Executing (or the status query behind it) settles an approved payment. */
+    public function resultInput(Checkout $checkout, PaymentMethod $method): array
+    {
+        return ['status' => 'success'];
+    }
+
     public function verify(Checkout $checkout, PaymentMethod $method, array $input): ?VerifiedPayment
     {
         // A cancelled or failed approval cannot be executed; no need to ask.

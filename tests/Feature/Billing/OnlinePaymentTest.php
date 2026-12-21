@@ -171,6 +171,86 @@ class OnlinePaymentTest extends TestCase
             ->assertInertia(fn ($page) => $page->where('refunds.0.transaction', 'bkash:TRX5'));
     }
 
+    public function test_nagad_requests_are_encrypted_and_signed_and_only_a_signed_answer_is_believed()
+    {
+        [$merchantPrivate, $merchantPublic] = $this->keyPair();
+        [$nagadPrivate, $nagadPublic] = $this->keyPair();
+        PaymentMethod::for(PaymentGateway::Nagad)->fill(['enabled' => true, 'mode' => 'sandbox', 'credentials' => [
+            'merchant_id' => '683002007104225',
+            'merchant_private_key' => $merchantPrivate,
+            // Pasted without its header lines, as Nagad's panel shows it.
+            'nagad_public_key' => preg_replace('/-----[^-]+-----|\s/', '', $nagadPublic),
+        ]])->save();
+        $base = 'sandbox.mynagad.com:10080/remote-payment-gateway-1.0/api/dfs';
+        $reference = fn () => Checkout::query()->latest('id')->value('reference');
+        $answer = function (array $data, string $signer) use ($merchantPublic) {
+            openssl_public_encrypt((string) json_encode($data), $encrypted, $merchantPublic);
+            openssl_sign((string) json_encode($data), $signature, $signer, OPENSSL_ALGO_SHA256);
+
+            return Http::response(['sensitiveData' => base64_encode($encrypted), 'signature' => base64_encode($signature)]);
+        };
+        $opened = function ($request) use ($nagadPrivate, $merchantPublic): array {
+            openssl_private_decrypt(base64_decode($request['sensitiveData']), $plain, $nagadPrivate);
+            $this->assertSame(1, openssl_verify($plain, base64_decode($request['signature']), $merchantPublic, OPENSSL_ALGO_SHA256));
+
+            return json_decode($plain, true);
+        };
+        $impostor = $this->keyPair()[0];
+        $initialized = 0;
+
+        Http::fake([
+            "{$base}/check-out/initialize/*" => function ($request) use (&$initialized, $answer, $opened, $impostor, $nagadPrivate) {
+                return $initialized++ === 0
+                    ? $answer(['paymentReferenceId' => 'NREF0', 'challenge' => 'c0'], $impostor)
+                    : $answer(['paymentReferenceId' => 'NREF1', 'challenge' => 'c1', 'orderId' => $opened($request)['orderId']], $nagadPrivate);
+            },
+            "{$base}/check-out/complete/NREF1" => function ($request) use ($opened) {
+                $this->assertSame(['currencyCode' => '050', 'amount' => '1000.00', 'challenge' => 'c1'], array_intersect_key($opened($request), array_flip(['currencyCode', 'amount', 'challenge'])));
+
+                return Http::response(['status' => 'Success', 'callBackUrl' => 'https://sandbox-ssl.mynagad.com/redirect/NREF1']);
+            },
+            "{$base}/verify/payment/NREF1" => fn () => Http::response([
+                'status' => 'Success', 'paymentRefId' => 'NREF1', 'orderId' => $reference(), 'merchantId' => '683002007104225',
+                'amount' => '1000.00', 'issuerPaymentRefNo' => 'NTX1',
+            ]),
+        ]);
+
+        // An answer not signed by Nagad is refused before the customer is sent anywhere.
+        $this->start('nagad')->assertSessionHasErrors(['gateway' => "Nagad's answer was not signed by Nagad."]);
+        $this->assertSame(CheckoutStatus::Failed, Checkout::query()->sole()->status);
+
+        $this->start('nagad')->assertRedirect('https://sandbox-ssl.mynagad.com/redirect/NREF1');
+        $this->get(route('payments.callback', ['gateway' => 'nagad', 'payment_ref_id' => 'NREF1', 'status' => 'Success']))->assertRedirect();
+
+        $this->assertSame('nagad:NTX1', Payment::query()->sole()->gateway_txn_id);
+    }
+
+    public function test_payments_whose_customer_never_came_back_are_settled_by_the_recheck()
+    {
+        $this->fakeBkash(['transactionStatus' => 'Completed', 'trxID' => 'TRX7', 'amount' => '1000.00']);
+        $this->start('bkash');
+        Http::fake(['sandbox.sslcommerz.com/validator/api/merchantTransIDvalidationAPI.php*' => Http::response(['APIConnect' => 'DONE', 'no_of_trans_found' => 0, 'element' => []])]);
+        $this->start('sslcommerz');
+
+        $this->artisan('payments:recheck');
+        $this->assertSame(0, Payment::query()->count());
+
+        $this->travel(30)->minutes();
+        $this->artisan('payments:recheck');
+
+        $this->assertSame('bkash:TRX7', Payment::query()->sole()->gateway_txn_id);
+        $this->assertSame([CheckoutStatus::Paid, CheckoutStatus::Failed], Checkout::query()->orderBy('id')->pluck('status')->all());
+    }
+
+    /** @return array{0: string, 1: string} PEM private and public key */
+    private function keyPair(): array
+    {
+        $key = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
+        openssl_pkey_export($key, $private);
+
+        return [$private, openssl_pkey_get_details($key)['key']];
+    }
+
     private function start(string $gateway): TestResponse
     {
         if ($gateway === 'sslcommerz') {
@@ -186,7 +266,7 @@ class OnlinePaymentTest extends TestCase
      */
     private function fakeBkash(array $execute, array $status = []): void
     {
-        $known = fn () => ['paymentID' => 'PAY1', 'merchantInvoiceNumber' => Checkout::query()->value('reference'), 'currency' => 'BDT'];
+        $known = fn () => ['paymentID' => 'PAY1', 'merchantInvoiceNumber' => Checkout::query()->where('gateway', 'bkash')->value('reference'), 'currency' => 'BDT'];
 
         Http::fake([
             self::BKASH.'/token/grant' => Http::response(['id_token' => 'test-token', 'expires_in' => 3600]),

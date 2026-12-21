@@ -31,6 +31,7 @@ class RouterController extends Controller
      */
     private const PAY_SITES = [
         'tokenized.pay.bka.sh', 'payment.bkash.com', 'tokenized.sandbox.bka.sh', 'sandbox.payment.bkash.com',
+        'api.mynagad.com', 'sandbox.mynagad.com',
         'securepay.sslcommerz.com', 'sandbox.sslcommerz.com',
     ];
 

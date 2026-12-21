@@ -81,11 +81,11 @@ defineProps<{
                 :disabled="processing"
             >
                 <Spinner v-if="processing" />
-                <Smartphone
-                    v-else-if="method.value === 'bkash'"
+                <CreditCard
+                    v-else-if="method.value === 'sslcommerz'"
                     aria-hidden="true"
                 />
-                <CreditCard v-else aria-hidden="true" />
+                <Smartphone v-else aria-hidden="true" />
                 Pay {{ invoice.total }} with {{ method.label }}
             </Button>
             <InputError :message="errors.gateway" class="mt-2" />

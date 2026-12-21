@@ -18,9 +18,9 @@ Route::middleware('signed')->group(function () {
 
 // Gateways post back without our CSRF token (exempt in bootstrap/app.php); every result is checked with the gateway.
 Route::match(['get', 'post'], 'payments/{gateway}/callback', [PaymentCallbackController::class, 'callback'])
-    ->name('payments.callback')->whereIn('gateway', ['bkash', 'sslcommerz'])->middleware('throttle:60,1');
+    ->name('payments.callback')->whereIn('gateway', ['bkash', 'nagad', 'sslcommerz'])->middleware('throttle:60,1');
 Route::post('payments/{gateway}/ipn', [PaymentCallbackController::class, 'ipn'])
-    ->name('payments.ipn')->whereIn('gateway', ['bkash', 'sslcommerz'])->middleware('throttle:60,1');
+    ->name('payments.ipn')->whereIn('gateway', ['bkash', 'nagad', 'sslcommerz'])->middleware('throttle:60,1');
 
 // A walled-in customer's browser asked for another site and the router sent it here.
 Route::fallback(function (Request $request) {

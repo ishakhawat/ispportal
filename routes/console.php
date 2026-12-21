@@ -1,21 +1,27 @@
 <?php
 
 use App\Actions\Billing\BillingAccess;
+use App\Actions\Billing\CompleteCheckout;
 use App\Actions\Billing\IssueInvoice;
 use App\Actions\Network\CheckRouter;
 use App\Actions\Radius\SyncRadiusLogin;
 use App\Actions\Sms\SendSms;
 use App\Actions\StaticIps\ReleaseStaticIp;
+use App\Enums\CheckoutStatus;
 use App\Enums\CustomerStatus;
 use App\Enums\InvoiceStatus;
 use App\Enums\SettingGroup;
 use App\Enums\SmsEvent;
+use App\Models\Checkout;
 use App\Models\Customer;
 use App\Models\Invoice;
 use App\Models\IpBlock;
 use App\Models\Package;
+use App\Models\PaymentMethod;
 use App\Models\Router;
 use App\Models\StaticIp;
+use App\Payments\GatewayError;
+use App\Payments\Gateways;
 use App\Support\BillingCalendar;
 use App\Support\Settings;
 use Illuminate\Foundation\Inspiring;
@@ -129,3 +135,28 @@ Schedule::command('billing:invoice')->hourly()->withoutOverlapping();
 Schedule::command('billing:remind')->hourly()->withoutOverlapping();
 // The company's day starts at local midnight; at :05 past each hour, the first run of the new day suspends.
 Schedule::command('billing:suspend')->hourlyAt(5)->withoutOverlapping();
+
+// Settles online payments whose customer never came back from the gateway: the
+// gateway is asked, and CompleteCheckout credits or fails them as usual.
+Artisan::command('payments:recheck', function (Gateways $gateways, CompleteCheckout $complete) {
+    Checkout::query()
+        ->where('status', CheckoutStatus::Pending)
+        ->whereNull('gateway_payment_id')
+        ->where('created_at', '<=', now()->subHour())
+        ->update(['status' => CheckoutStatus::Failed, 'failure' => __('The payment was not started.')]);
+
+    Checkout::query()
+        ->where('status', CheckoutStatus::Pending)
+        ->whereNotNull('gateway_payment_id')
+        ->whereBetween('created_at', [now()->subDays(3), now()->subMinutes(20)])
+        ->each(function (Checkout $checkout) use ($gateways, $complete) {
+            try {
+                $input = $gateways->for($checkout->gateway)->resultInput($checkout, PaymentMethod::for($checkout->gateway));
+                $complete->handle($checkout, $input);
+            } catch (GatewayError $e) {
+                $this->warn("{$checkout->reference}: {$e->getMessage()}");
+            }
+        });
+})->purpose('Settle online payments whose callback never arrived');
+
+Schedule::command('payments:recheck')->everyTenMinutes()->withoutOverlapping();

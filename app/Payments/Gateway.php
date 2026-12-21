@@ -27,6 +27,16 @@ interface Gateway
     public function find(array $input): ?Checkout;
 
     /**
+     * The fields a lost callback would have carried, asked of the gateway, so a
+     * payment whose customer never came back can still be verified.
+     *
+     * @return array<string, mixed>
+     *
+     * @throws GatewayError
+     */
+    public function resultInput(Checkout $checkout, PaymentMethod $method): array;
+
+    /**
      * Confirms with the gateway that the checkout was paid; null when it was not.
      *
      * @param  array<string, mixed>  $input  the callback's fields

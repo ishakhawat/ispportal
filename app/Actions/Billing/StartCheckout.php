@@ -32,7 +32,8 @@ class StartCheckout
         }
 
         $checkout = Checkout::query()->create([
-            'reference' => strtolower((string) Str::ulid()),
+            // 20 characters: the shortest limit among the gateways (Nagad's order id).
+            'reference' => Str::lower(Str::random(20)),
             'invoice_id' => $invoice->id,
             'customer_id' => $invoice->customer_id,
             'gateway' => $gateway,

@@ -334,8 +334,13 @@ resources/css/app.css      the only place colours, fonts, radius and dark mode a
   a paid checkout is never checked again. Money for a bill already paid in cash is
   marked "refund due" and listed on Billing. Paying restores a suspended customer.
   The walled garden lets unpaid customers open the bKash and SSLCommerz pages.
-- Part 2: Nagad (RSA-signed API), bKash Pay Bill, a job that re-checks checkouts
-  still pending after a lost callback.
+- Part 2 (built): Nagad: requests encrypted with Nagad's public key and signed
+  with the merchant key; Nagad's answers decrypted with ours and refused unless
+  signed with Nagad's; credited only from the verify API. `payments:recheck` (every
+  10 minutes) asks the gateway about checkouts still pending after 20 minutes, up
+  to 3 days, and credits or fails them through the same `CompleteCheckout`.
+- Waiting on the business: bKash Pay Bill (bKash calls our biller API; its format
+  comes with the biller agreement, not public).
 - **Done when:** a forged or replayed callback credits nothing and a real one credits
   exactly once.
 

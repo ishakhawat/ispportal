@@ -74,6 +74,27 @@ class SslCommerzGateway implements Gateway
             : null;
     }
 
+    public function resultInput(Checkout $checkout, PaymentMethod $method): array
+    {
+        try {
+            $found = $this->http($method)->get('/validator/api/merchantTransIDvalidationAPI.php', [
+                ...$this->store($method),
+                'tran_id' => $checkout->reference,
+                'format' => 'json',
+            ])->json('element') ?? [];
+        } catch (ConnectionException) {
+            throw new GatewayError(__('The card gateway could not be reached.'));
+        }
+
+        foreach (is_array($found) ? $found : [] as $transaction) {
+            if (in_array($transaction['status'] ?? null, ['VALID', 'VALIDATED'], true) && is_string($transaction['val_id'] ?? null)) {
+                return ['tran_id' => $checkout->reference, 'val_id' => $transaction['val_id']];
+            }
+        }
+
+        return [];
+    }
+
     public function verify(Checkout $checkout, PaymentMethod $method, array $input): ?VerifiedPayment
     {
         $valId = $input['val_id'] ?? null;

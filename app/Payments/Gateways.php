@@ -15,13 +15,14 @@ class Gateways
         return match ($gateway) {
             PaymentGateway::Bkash => app(BkashGateway::class),
             PaymentGateway::SslCommerz => app(SslCommerzGateway::class),
-            default => throw new InvalidArgumentException("{$gateway->label()} is not available online yet."),
+            PaymentGateway::Nagad => app(NagadGateway::class),
+            PaymentGateway::Cash => throw new InvalidArgumentException('Cash is not paid online.'),
         };
     }
 
     /** @return list<PaymentGateway> */
     public static function online(): array
     {
-        return [PaymentGateway::Bkash, PaymentGateway::SslCommerz];
+        return [PaymentGateway::Bkash, PaymentGateway::Nagad, PaymentGateway::SslCommerz];
     }
 }
