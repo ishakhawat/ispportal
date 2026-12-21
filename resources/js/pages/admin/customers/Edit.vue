@@ -171,6 +171,15 @@ const cheaper = computed(() => {
                     :options="statuses"
                     :error="errors.status"
                 />
+                <TextField
+                    v-if="!customer"
+                    id="customer-paid-until"
+                    label="Paid until (optional)"
+                    name="paid_until"
+                    type="date"
+                    :error="errors.paid_until"
+                    hint="Only for a customer who already paid elsewhere. Their first bill starts on this day."
+                />
                 <div v-if="cheaper" class="sm:col-span-2">
                     <TextField
                         id="customer-reason"

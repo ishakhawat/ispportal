@@ -7,6 +7,7 @@ import Heading from '@/components/Heading.vue';
 import ReleaseStaticIpButton from '@/components/ReleaseStaticIpButton.vue';
 import SelectField from '@/components/SelectField.vue';
 import SimplePagination from '@/components/SimplePagination.vue';
+import StatTiles from '@/components/StatTiles.vue';
 import TextField from '@/components/TextField.vue';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -102,19 +103,7 @@ const action = computed(() =>
             </Button>
         </Heading>
 
-        <dl class="grid gap-4 sm:grid-cols-3">
-            <Card v-for="tile in tiles" :key="tile.label" class="gap-1 px-6">
-                <dt class="text-sm text-muted-foreground">{{ tile.label }}</dt>
-                <dd class="text-2xl font-semibold tabular-nums">
-                    {{ tile.value }}
-                    <span
-                        v-if="tile.of"
-                        class="text-base font-normal text-muted-foreground"
-                        >{{ tile.of }}</span
-                    >
-                </dd>
-            </Card>
-        </dl>
+        <StatTiles :tiles="tiles" />
 
         <section aria-labelledby="blocks-heading" class="grid gap-3">
             <h2 id="blocks-heading" class="text-lg font-semibold">IP blocks</h2>

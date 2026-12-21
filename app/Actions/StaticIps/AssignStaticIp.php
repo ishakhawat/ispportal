@@ -2,8 +2,10 @@
 
 namespace App\Actions\StaticIps;
 
+use App\Actions\Billing\AddProratedCharge;
 use App\Actions\Radius\SyncRadiusLogin;
 use App\Enums\AuditAction;
+use App\Enums\LineKind;
 use App\Models\AuditLog;
 use App\Models\Customer;
 use App\Models\IpBlock;
@@ -18,7 +20,7 @@ use Illuminate\Validation\ValidationException;
  */
 class AssignStaticIp
 {
-    public function __construct(private SyncRadiusLogin $radius) {}
+    public function __construct(private SyncRadiusLogin $radius, private AddProratedCharge $charge) {}
 
     /**
      * @throws ValidationException when the customer has one, the address is taken or the block is full
@@ -47,6 +49,7 @@ class AssignStaticIp
             ]);
 
             $this->radius->handle($customer);
+            $this->charge->handle($customer, LineKind::StaticIp, "Static IP {$ip}", $price);
 
             AuditLog::record(AuditAction::StaticIpAssigned, $customer, null, ['static_ip' => $ip, 'price' => $price]);
 

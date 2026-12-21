@@ -25,7 +25,7 @@ class ImportCsvRequest extends FormRequest
         'username' => 'pppoe_username', 'pppoe_username' => 'pppoe_username',
         'password' => 'pppoe_password', 'pppoe_password' => 'pppoe_password',
         'mac' => 'mac_address', 'mac_address' => 'mac_address', 'nid' => 'nid',
-        'package' => 'package', 'connection_type' => 'connection_type', 'status' => 'status',
+        'package' => 'package', 'connection_type' => 'connection_type', 'status' => 'status', 'paid_until' => 'paid_until',
     ];
 
     /** @var array<int, array<string, string>>|null line number => row */
@@ -91,7 +91,7 @@ class ImportCsvRequest extends FormRequest
             $status = strtolower(trim($row['status'] ?? ''));
 
             $rows[$line] = [
-                ...array_intersect_key($row, array_flip(['name', 'phone', 'address', 'pppoe_username', 'pppoe_password', 'mac_address', 'nid'])),
+                ...array_intersect_key($row, array_flip(['name', 'phone', 'address', 'pppoe_username', 'pppoe_password', 'mac_address', 'nid', 'paid_until'])),
                 'pop_id' => $this->integer('pop_id'),
                 // An unknown package name fails the package check with that row's line.
                 'package_id' => $package === '' ? $this->integer('package_id') : ($packages[$package] ?? 0),

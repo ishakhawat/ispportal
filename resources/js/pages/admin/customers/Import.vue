@@ -168,8 +168,9 @@ function readRouter() {
                         Save it as CSV (UTF-8), up to
                         {{ maxRows.toLocaleString() }} customers. The first row
                         holds the headings: name, phone, address, username,
-                        password, mac, nid, package, connection_type, status.
-                        Only name, phone and address are needed.
+                        password, mac, nid, package, connection_type, status,
+                        paid_until (year-month-day, for customers who already
+                        paid). Only name, phone and address are needed.
                     </CardDescription>
                 </CardHeader>
                 <CardContent>

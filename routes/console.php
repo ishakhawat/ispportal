@@ -1,10 +1,13 @@
 <?php
 
+use App\Actions\Billing\IssueInvoice;
 use App\Actions\Network\CheckRouter;
 use App\Actions\Radius\SyncRadiusLogin;
+use App\Enums\CustomerStatus;
 use App\Models\Customer;
 use App\Models\Package;
 use App\Models\Router;
+use App\Support\BillingCalendar;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -42,3 +45,23 @@ Artisan::command('bandwidth:night-boost', function (SyncRadiusLogin $radius) {
 })->purpose('Apply night boost speeds as windows open and close');
 
 Schedule::command('bandwidth:night-boost')->everyMinute()->withoutOverlapping();
+
+// Bills active customers whose paid time runs out within IssueInvoice::DAYS_BEFORE days, and new ones.
+Artisan::command('billing:invoice', function (IssueInvoice $issue, BillingCalendar $calendar) {
+    $soon = $calendar->today()->addDays(IssueInvoice::DAYS_BEFORE)->toDateString();
+    $issued = 0;
+
+    Customer::query()
+        ->where('status', CustomerStatus::Active)
+        ->where(fn ($query) => $query->whereNull('expires_at')->orWhereDate('expires_at', '<=', $soon))
+        ->with('package', 'staticIp')
+        ->chunkById(500, function ($customers) use ($issue, &$issued) {
+            foreach ($customers as $customer) {
+                $issued += $issue->handle($customer) ? 1 : 0;
+            }
+        });
+
+    $this->info("{$issued} invoices issued.");
+})->purpose('Issue bills for the next period');
+
+Schedule::command('billing:invoice')->hourly()->withoutOverlapping();

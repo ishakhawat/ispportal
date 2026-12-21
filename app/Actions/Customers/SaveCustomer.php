@@ -2,15 +2,20 @@
 
 namespace App\Actions\Customers;
 
+use App\Actions\Billing\AddProratedCharge;
 use App\Actions\Radius\SyncRadiusLogin;
 use App\Enums\AuditAction;
 use App\Enums\ConnectionType;
 use App\Enums\KycDocument;
+use App\Enums\LineKind;
 use App\Enums\Scope;
+use App\Enums\SettingGroup;
 use App\Models\AuditLog;
 use App\Models\Customer;
+use App\Models\Package;
 use App\Models\Pop;
 use App\Models\User;
+use App\Support\Settings;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -18,7 +23,12 @@ use Throwable;
 
 class SaveCustomer
 {
-    public function __construct(private StoreKycDocument $documents, private SyncRadiusLogin $radius) {}
+    public function __construct(
+        private StoreKycDocument $documents,
+        private SyncRadiusLogin $radius,
+        private AddProratedCharge $charge,
+        private Settings $settings,
+    ) {}
 
     /**
      * Creates a customer, or updates $customer when given, and logs the change.
@@ -89,7 +99,12 @@ class SaveCustomer
             $customer->forceFill(['kyc_verified_at' => null, 'kyc_verified_by' => null]);
         }
 
+        $oldPackageId = $customer->getOriginal('package_id');
         $customer->save();
+
+        if (! $creating && $customer->wasChanged('package_id')) {
+            $this->chargeUpgrade($customer, Package::query()->whereKey($oldPackageId)->firstOrFail());
+        }
 
         if ($creating) {
             $customer->forceFill(['code' => $pop->code.'-'.(10000 + $customer->id)])->save();
@@ -114,6 +129,19 @@ class SaveCustomer
         );
 
         return [$customer, $replaced];
+    }
+
+    /**
+     * A dearer package from mid-period costs the difference for the days already
+     * billed. A cheaper one gives no credit: it was paid for at the old price.
+     */
+    private function chargeUpgrade(Customer $customer, Package $old): void
+    {
+        $new = $customer->package()->firstOrFail();
+
+        if ($new->price > $old->price && $this->settings->get(SettingGroup::Billing)['prorate_upgrades']) {
+            $this->charge->handle($customer, LineKind::Upgrade, "Upgrade {$old->name} → {$new->name}", $new->price - $old->price);
+        }
     }
 
     /**

@@ -21,6 +21,7 @@ import {
 import { Spinner } from '@/components/ui/spinner';
 import { staticIps } from '@/routes/admin';
 import { edit } from '@/routes/admin/customers';
+import { show as showInvoice } from '@/routes/admin/invoices';
 import type { CustomerKyc, Option, StatusValue } from '@/types';
 
 const props = defineProps<{
@@ -57,6 +58,16 @@ const props = defineProps<{
     canManageIps: boolean;
     currency: string;
     restDays: number;
+    billing: {
+        paid_until: string | null;
+        invoices: {
+            id: number;
+            number: string | null;
+            period: string;
+            total: string;
+            status: StatusValue;
+        }[];
+    } | null;
 }>();
 
 // Assigning: the block picks the default price and the address offered.
@@ -220,6 +231,47 @@ const kycReady = computed(
                             </dd>
                         </div>
                     </dl>
+                </CardContent>
+            </Card>
+
+            <Card v-if="billing" class="lg:col-span-2">
+                <CardHeader>
+                    <CardTitle>Billing</CardTitle>
+                    <CardDescription>
+                        Paid until
+                        {{ billing.paid_until ?? '— (no payment yet)' }}
+                    </CardDescription>
+                </CardHeader>
+                <CardContent class="px-0">
+                    <ul v-if="billing.invoices.length" class="divide-y">
+                        <li
+                            v-for="invoice in billing.invoices"
+                            :key="invoice.id"
+                            class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-6 py-3 text-sm"
+                        >
+                            <Link
+                                :href="showInvoice(invoice.id)"
+                                class="font-mono font-medium underline-offset-4 hover:underline"
+                                >{{ invoice.number }}</Link
+                            >
+                            <span class="text-muted-foreground">{{
+                                invoice.period
+                            }}</span>
+                            <span class="flex items-center gap-3">
+                                <span class="font-medium tabular-nums">{{
+                                    invoice.total
+                                }}</span>
+                                <StatusBadge
+                                    :tone="invoice.status.tone"
+                                    :label="invoice.status.label"
+                                />
+                            </span>
+                        </li>
+                    </ul>
+                    <p v-else class="px-6 text-sm text-muted-foreground">
+                        No bills yet. The first goes out within the hour once
+                        the customer is active.
+                    </p>
                 </CardContent>
             </Card>
 

@@ -1,0 +1,88 @@
+<?php
+
+namespace App\Actions\Billing;
+
+use App\Enums\InvoiceStatus;
+use App\Enums\LineKind;
+use App\Enums\SettingGroup;
+use App\Models\Customer;
+use App\Models\Invoice;
+use App\Models\InvoiceLine;
+use App\Support\BillingCalendar;
+use App\Support\Settings;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Bills a customer for their next period: the package and any static IP (for
+ * the days of a short first period only), plus charges and credits waiting from
+ * mid-period changes. One bill per period, so it is safe to run again.
+ */
+class IssueInvoice
+{
+    /** Bills go out this many days before the customer's paid time runs out. */
+    public const DAYS_BEFORE = 5;
+
+    public function __construct(private BillingCalendar $calendar, private Settings $settings) {}
+
+    public function handle(Customer $customer): ?Invoice
+    {
+        [$start, $end] = $this->calendar->nextPeriod($customer);
+
+        if (Invoice::query()->where('customer_id', $customer->id)->whereDate('period_start', $start)->exists()) {
+            return null;
+        }
+
+        try {
+            return DB::transaction(function () use ($customer, $start, $end) {
+                $invoice = Invoice::query()->create([
+                    'customer_id' => $customer->id,
+                    'period_start' => $start,
+                    'period_end' => $end,
+                    // Pay before paid time runs out; a first bill is due today.
+                    'due_at' => $start,
+                    'status' => InvoiceStatus::Unpaid,
+                    'currency' => $this->settings->currency(),
+                    'subtotal' => 0,
+                    'vat' => 0,
+                    'total' => 0,
+                ]);
+
+                $period = $this->calendar->describe($start, $end);
+                $lines = [[LineKind::Package, "{$customer->package->name} · {$period}", $customer->package->price]];
+
+                if ($customer->staticIp) {
+                    $lines[] = [LineKind::StaticIp, "Static IP {$customer->staticIp->ip} · {$period}", $customer->staticIp->price];
+                }
+
+                foreach ($lines as [$kind, $description, $monthly]) {
+                    $invoice->lines()->create([
+                        'customer_id' => $customer->id,
+                        'kind' => $kind,
+                        'description' => $description,
+                        'amount' => $this->calendar->prorate($monthly, $start, $end),
+                    ]);
+                }
+
+                // Charges and credits from changes since the last bill.
+                InvoiceLine::query()->where('customer_id', $customer->id)->whereNull('invoice_id')->update(['invoice_id' => $invoice->id]);
+
+                $subtotal = (int) $invoice->lines()->sum('amount');
+                [$vat, $total] = $this->calendar->vat($subtotal);
+                $prefix = $this->settings->get(SettingGroup::Tax)['invoice_prefix'];
+
+                $invoice->update([
+                    'number' => sprintf('%s-%s-%06d', $prefix, $start->format('ym'), $invoice->id),
+                    'subtotal' => $subtotal,
+                    'vat' => $vat,
+                    'total' => $total,
+                ]);
+
+                return $invoice;
+            });
+        } catch (UniqueConstraintViolationException) {
+            // Another run billed this period at the same moment.
+            return null;
+        }
+    }
+}

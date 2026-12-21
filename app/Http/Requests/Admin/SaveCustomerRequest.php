@@ -81,6 +81,8 @@ class SaveCustomerRequest extends FormRequest
             KycDocument::NidBack->value => $image,
             KycDocument::Photo->value => $image,
             'reason' => ['nullable', 'string', 'max:255'],
+            // Only when adding: a customer moved from another system who already paid. Later it changes only by payment.
+            'paid_until' => $customer ? ['prohibited'] : ['nullable', 'date_format:Y-m-d', 'after:-1 year', 'before:+1 year'],
         ];
     }
 
@@ -99,6 +101,7 @@ class SaveCustomerRequest extends FormRequest
             'mac_address.required_if' => __('Type the MAC address of the customer\'s router.'),
             'mac_address.regex' => __('A MAC address has 12 letters and digits, e.g. 3C:84:6A:12:AB:7F.'),
             'mac_address.unique' => __('Another customer already has this MAC address.'),
+            'paid_until.date_format' => __('Write the date as year-month-day, e.g. 2027-01-31.'),
         ];
     }
 
@@ -116,6 +119,7 @@ class SaveCustomerRequest extends FormRequest
             'pppoe_password' => __('router password'),
             'mac_address' => __('MAC address'),
             'nid' => __('NID number'),
+            'paid_until' => __('paid until'),
         ];
     }
 
@@ -165,6 +169,7 @@ class SaveCustomerRequest extends FormRequest
             ->reject(fn ($value, string $key) => in_array($key, ['pppoe_username', 'pppoe_password', 'nid'], true) && blank($value))
             ->merge($type === ConnectionType::Pppoe ? [] : ['pppoe_username' => null, 'pppoe_password' => null])
             ->merge($type === ConnectionType::Dhcp ? [] : ['mac_address' => null])
+            ->merge($this->filled('paid_until') ? ['expires_at' => $this->input('paid_until')] : [])
             ->all();
     }
 

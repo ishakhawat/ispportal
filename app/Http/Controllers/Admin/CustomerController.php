@@ -15,11 +15,13 @@ use App\Http\Requests\Admin\AssignStaticIpRequest;
 use App\Http\Requests\Admin\SaveCustomerRequest;
 use App\Models\AuditLog;
 use App\Models\Customer;
+use App\Models\Invoice;
 use App\Models\IpBlock;
 use App\Models\Package;
 use App\Models\Pop;
 use App\Models\User;
 use App\Network\RouterError;
+use App\Support\BillingCalendar;
 use App\Support\Money;
 use App\Support\Settings;
 use Illuminate\Http\RedirectResponse;
@@ -32,7 +34,7 @@ use Inertia\Response;
 
 class CustomerController extends Controller
 {
-    public function __construct(private readonly Settings $settings) {}
+    public function __construct(private readonly Settings $settings, private readonly BillingCalendar $calendar) {}
 
     public function index(Request $request): Response
     {
@@ -128,7 +130,29 @@ class CustomerController extends Controller
             'canManageIps' => $canManageIps,
             'currency' => $this->settings->currency()->symbol(),
             'restDays' => IpBlock::REST_DAYS,
+            'billing' => Gate::allows('view-billing') ? $this->billing($customer) : null,
         ]);
+    }
+
+    /**
+     * Paid time and the latest bills.
+     *
+     * @return array<string, mixed>
+     */
+    private function billing(Customer $customer): array
+    {
+        $today = $this->calendar->today();
+
+        return [
+            'paid_until' => $customer->expires_at?->toFormattedDateString(),
+            'invoices' => $customer->invoices()->latest('id')->limit(6)->get()->map(fn (Invoice $invoice) => [
+                'id' => $invoice->id,
+                'number' => $invoice->number,
+                'period' => $this->calendar->describe($invoice->period_start->toImmutable(), $invoice->period_end->toImmutable()),
+                'total' => Money::format($invoice->total, $invoice->currency),
+                'status' => $invoice->state($today),
+            ]),
+        ];
     }
 
     public function edit(Request $request, Customer $customer): Response

@@ -41,7 +41,7 @@ class ActivityLogController extends Controller
     private Currency $currency = Currency::Bdt;
 
     /** Stored in paisa; shown as money. */
-    private const MONEY_KEYS = ['price', 'reseller_price', 'late_fee', 'reconnection_fee'];
+    private const MONEY_KEYS = ['price', 'reseller_price', 'late_fee', 'reconnection_fee', 'amount'];
 
     /**
      * Stored as enum values; shown as their labels.
@@ -214,6 +214,7 @@ class ActivityLogController extends Controller
             'dns_servers' => __('DNS servers'),
             'cidr' => __('Block'),
             'static_ip' => __('Static IP'),
+            'paid_until' => __('Paid until'),
             // download_kbps reads as Download, logo_path as Logo path.
             default => ucfirst(str_replace(['_kbps', '_'], ['', ' '], $key)),
         };

@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\ActivityLogController;
+use App\Http\Controllers\Admin\BillingController;
 use App\Http\Controllers\Admin\CustomerController;
 use App\Http\Controllers\Admin\CustomerImportController;
 use App\Http\Controllers\Admin\PackageController;
@@ -61,6 +62,10 @@ Route::middleware(['auth', 'verified', 'two-factor'])->prefix('admin')->group(fu
         Route::post('customers/{customer}/static-ip', [StaticIpController::class, 'assign'])->name('customers.static-ip.store')->can('view', 'customer')->middleware('can:manage-network');
         Route::delete('static-ips/{staticIp}', [StaticIpController::class, 'release'])->name('static-ips.destroy')->can('manage-network');
 
+        Route::get('billing', [BillingController::class, 'index'])->name('billing')->can('view-billing');
+        Route::get('billing/invoices/{invoice}', [BillingController::class, 'show'])->name('invoices.show')->can('view-billing');
+        Route::post('billing/invoices/{invoice}/payments', [BillingController::class, 'pay'])->name('invoices.pay')->can('manage-billing');
+
         // POPs are never deleted: customers and routers point at them.
         Route::get('pops', [PopController::class, 'index'])->name('pops.index')->can('view-network');
         Route::post('pops', [PopController::class, 'store'])->name('pops.store')->can('manage-network');
@@ -83,7 +88,6 @@ Route::middleware(['auth', 'verified', 'two-factor'])->prefix('admin')->group(fu
         $planned = [
             'live-map' => ['Stage 2', 'network'],
             'upstream' => ['Slice 5', 'upstream'],
-            'billing' => ['Slice 7', 'billing'],
             'tickets' => ['Slice 9', 'customers'],
             'reports' => ['Slice 10', 'reports'],
         ];

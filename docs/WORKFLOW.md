@@ -237,8 +237,8 @@ resources/css/app.css      the only place colours, fonts, radius and dark mode a
   (`IpBlock::REST_DAYS`). The customer page shows IP, mask, gateway and DNS.
 - Guards: the block row is locked while picking, `static_ips.ip` and
   `static_ips.customer_id` are unique.
-- Later: the invoice add-on line (Slice 7 reads `static_ips.price`), customer
-  requests from the portal (Slice 8), keeping a suspended customer's IP 30 days (Slice 7).
+- Later: customer requests from the portal (Slice 8), keeping a suspended
+  customer's IP 30 days (Slice 7, part 2). The monthly charge is billed in Slice 7.
 - **Done when:** one static IP can never be on two customers.
 
 #### Slice 5 — Router drivers and wizard
@@ -288,8 +288,21 @@ resources/css/app.css      the only place colours, fonts, radius and dark mode a
 
 #### Slice 7 — Billing cycle
 
-- Invoices, reminders, suspend at 00:05 after grace (expired profile + walled garden),
-  restore on payment, proration, add-on lines, late and reconnection fees.
+- Part 1 (built): `customers.expires_at` is paid time. `billing:invoice` runs hourly and
+  bills active customers 5 days before paid time runs out (new customers at once):
+  one bill per customer per period (unique key), package plus static IP lines,
+  a short first period prorated to the billing day, VAT added or included per
+  Settings › Tax, numbered `INV-yymm-000123`. A static IP added or released, or an
+  upgrade, from mid-period is charged or credited for the days left on the next bill;
+  moving down gives nothing back. Billing page (collected this month, unpaid,
+  overdue, search and status), bill page with "Record cash payment" (full amount
+  only, the invoice row is locked so it is never paid twice), Billing card on the
+  customer page. "Paid until" on Add customer and in the import, for customers
+  moving from another system.
+- Part 2: reminders (SMS), suspend at 00:05 after grace (expired profile + walled
+  garden), restore on payment, late and reconnection fees, keeping a suspended
+  customer's static IP 30 days.
+- Shortcuts: no part payments; no discounts or manual lines; no printable PDF yet.
 - **Done when:** an unpaid customer is suspended at 00:05 after grace and restored when
   paid; add-ons are charged only for the days used.
 

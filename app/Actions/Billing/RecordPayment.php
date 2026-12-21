@@ -1,0 +1,62 @@
+<?php
+
+namespace App\Actions\Billing;
+
+use App\Enums\AuditAction;
+use App\Enums\InvoiceStatus;
+use App\Enums\PaymentGateway;
+use App\Models\AuditLog;
+use App\Models\Invoice;
+use App\Models\Payment;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Pays an invoice in full and moves the customer's paid time to the end of its
+ * period. The invoice row is locked, so it can never be paid twice.
+ */
+class RecordPayment
+{
+    /**
+     * @throws ValidationException when the invoice is already paid
+     */
+    public function handle(Invoice $invoice, PaymentGateway $method, ?string $reference, ?User $receivedBy, ?string $gatewayTxnId = null): Payment
+    {
+        return DB::transaction(function () use ($invoice, $method, $reference, $receivedBy, $gatewayTxnId) {
+            $invoice = Invoice::query()->lockForUpdate()->findOrFail($invoice->id);
+
+            if ($invoice->status === InvoiceStatus::Paid) {
+                throw ValidationException::withMessages(['invoice' => __('Invoice :number is already paid.', ['number' => $invoice->number])]);
+            }
+
+            $payment = Payment::query()->create([
+                'invoice_id' => $invoice->id,
+                'customer_id' => $invoice->customer_id,
+                'method' => $method,
+                'amount' => $invoice->total,
+                'reference' => $reference,
+                'gateway_txn_id' => $gatewayTxnId,
+                'received_by' => $receivedBy?->id,
+                'paid_at' => now(),
+            ]);
+
+            $invoice->update(['status' => InvoiceStatus::Paid, 'paid_at' => now()]);
+
+            $customer = $invoice->customer;
+
+            if ($customer->expires_at === null || $customer->expires_at->lessThan($invoice->period_end)) {
+                $customer->forceFill(['expires_at' => $invoice->period_end])->save();
+            }
+
+            AuditLog::record(AuditAction::PaymentRecorded, $customer, null, [
+                'invoice' => $invoice->number,
+                'amount' => $invoice->total,
+                'method' => $method->value,
+                'paid_until' => $invoice->period_end->toDateString(),
+            ], $receivedBy);
+
+            return $payment;
+        });
+    }
+}

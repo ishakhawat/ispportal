@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 
@@ -29,6 +30,7 @@ use Illuminate\Support\Carbon;
  * @property int $package_id
  * @property int|null $reseller_id
  * @property CustomerStatus $status
+ * @property Carbon|null $expires_at paid time runs out at the start of this day
  * @property ConnectionType $connection_type
  * @property string|null $pppoe_username
  * @property string|null $pppoe_password
@@ -46,7 +48,7 @@ use Illuminate\Support\Carbon;
  * @property-read User|null $reseller
  * @property-read User|null $kycVerifier
  */
-#[Fillable(['name', 'phone', 'address', 'pop_id', 'package_id', 'status', 'connection_type', 'pppoe_username', 'pppoe_password', 'mac_address', 'nid'])]
+#[Fillable(['name', 'phone', 'address', 'pop_id', 'package_id', 'status', 'connection_type', 'pppoe_username', 'pppoe_password', 'mac_address', 'nid', 'expires_at'])]
 #[Hidden(['pppoe_password', 'nid'])]
 class Customer extends Model
 {
@@ -61,6 +63,7 @@ class Customer extends Model
             'pppoe_password' => 'encrypted',
             'nid' => 'encrypted',
             'kyc_verified_at' => 'datetime',
+            'expires_at' => 'date',
         ];
     }
 
@@ -80,6 +83,12 @@ class Customer extends Model
     public function package(): BelongsTo
     {
         return $this->belongsTo(Package::class);
+    }
+
+    /** @return HasMany<Invoice, $this> */
+    public function invoices(): HasMany
+    {
+        return $this->hasMany(Invoice::class);
     }
 
     /** @return HasOne<StaticIp, $this> */
