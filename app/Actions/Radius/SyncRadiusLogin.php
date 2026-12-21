@@ -5,8 +5,10 @@ namespace App\Actions\Radius;
 use App\Actions\Packages\BuildRateLimit;
 use App\Enums\ConnectionType;
 use App\Enums\CustomerStatus;
+use App\Jobs\UpdateLiveSessions;
 use App\Models\Customer;
 use App\Models\Package;
+use App\Support\Settings;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -15,19 +17,27 @@ use Illuminate\Support\Facades\DB;
  *
  * PPPoE logs in by username and password; DHCP is known by the router's MAC, which
  * MikroTik sends as the username with no password. Static IP customers do not use
- * RADIUS. Speed changes reach a connected router on its next login (CoA: Slice 5).
+ * RADIUS. Speeds follow night boost. When an online customer's speed or access
+ * changes, UpdateLiveSessions applies it to their session after the commit.
  */
 class SyncRadiusLogin
 {
-    public function __construct(private BuildRateLimit $rateLimit) {}
+    public function __construct(private BuildRateLimit $rateLimit, private Settings $settings) {}
 
     /** Call inside the transaction that saves the customer. */
     public function handle(Customer $customer): void
     {
+        $old = DB::table('radreply')->where('customer_id', $customer->id)->where('attribute', 'Mikrotik-Rate-Limit')->first(['username', 'value']);
+
         DB::table('radcheck')->where('customer_id', $customer->id)->delete();
         DB::table('radreply')->where('customer_id', $customer->id)->delete();
 
         $username = $this->username($customer);
+        $rate = $username === null ? null : $this->rate($this->package($customer));
+
+        if ($old) {
+            $this->updateLive($old->username, $old->value, $username, $rate);
+        }
 
         if ($username === null) {
             return;
@@ -48,17 +58,51 @@ class SyncRadiusLogin
             'username' => $username,
             'attribute' => 'Mikrotik-Rate-Limit',
             'op' => ':=',
-            'value' => $this->rateLimit->handle($customer->package),
+            'value' => $rate,
         ]);
     }
 
-    /** A package's speed changed: every customer on it gets the new speed. */
+    /**
+     * Gives every customer on the package its speed right now: after an edit, and
+     * each minute for night boost. Only rows that differ change, so it is cheap to repeat.
+     */
     public function updateSpeed(Package $package): void
     {
-        DB::table('radreply')
+        $rate = $this->rate($package);
+        $changed = DB::table('radreply')
             ->where('attribute', 'Mikrotik-Rate-Limit')
             ->whereIn('customer_id', $package->customers()->select('id'))
-            ->update(['value' => $this->rateLimit->handle($package)]);
+            ->where('value', '!=', $rate);
+
+        $usernames = array_map(strval(...), (clone $changed)->pluck('username')->all());
+        $changed->update(['value' => $rate]);
+
+        foreach (array_chunk($usernames, 500) as $chunk) {
+            UpdateLiveSessions::dispatch($chunk, $rate)->afterCommit();
+        }
+    }
+
+    /** The customer's package now: a relation loaded before the save still holds the old one. */
+    private function package(Customer $customer): Package
+    {
+        $package = $customer->package;
+
+        return $package->id === $customer->package_id ? $package : $customer->package()->firstOrFail();
+    }
+
+    private function rate(Package $package): string
+    {
+        return $this->rateLimit->handle($package, boosted: $package->isBoostedAt($this->settings->now()));
+    }
+
+    /** Sends an online customer the change: a new speed, or a disconnect when their login went away or was renamed. */
+    private function updateLive(string $oldUsername, string $oldRate, ?string $username, ?string $rate): void
+    {
+        if ($username !== $oldUsername) {
+            UpdateLiveSessions::dispatch([$oldUsername], null)->afterCommit();
+        } elseif ($rate !== $oldRate) {
+            UpdateLiveSessions::dispatch([$username], $rate)->afterCommit();
+        }
     }
 
     private function username(Customer $customer): ?string

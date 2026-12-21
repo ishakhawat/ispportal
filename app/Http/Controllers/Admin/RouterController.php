@@ -113,7 +113,7 @@ class RouterController extends Controller
             '/certificate sign portal-api',
             "/ip service set www-ssl certificate=portal-api address={$portal}/32 port={$router->port} disabled=no",
             '# RADIUS: logins, accounting and speed changes',
-            "/radius add address={$radius} secret={$router->radius_secret} service=ppp,dhcp timeout=3s comment=\"ISP portal\"",
+            "/radius add address={$radius} secret={$router->radius_secret} src-address={$router->host} service=ppp,dhcp timeout=3s comment=\"ISP portal\"",
             '/radius incoming set accept=yes',
             '/ppp aaa set use-radius=yes accounting=yes interim-update=5m',
         ]);

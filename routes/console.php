@@ -3,6 +3,7 @@
 use App\Actions\Network\CheckRouter;
 use App\Actions\Radius\SyncRadiusLogin;
 use App\Models\Customer;
+use App\Models\Package;
 use App\Models\Router;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
@@ -34,3 +35,10 @@ Artisan::command('routers:check', function (CheckRouter $check) {
 })->purpose('Check the health of every router');
 
 Schedule::command('routers:check')->everyThirtySeconds()->withoutOverlapping();
+
+// Opens and closes night boost windows: new logins and online sessions get the boosted speed, then the normal one.
+Artisan::command('bandwidth:night-boost', function (SyncRadiusLogin $radius) {
+    Package::query()->where('night_boost', true)->each(fn (Package $package) => $radius->updateSpeed($package));
+})->purpose('Apply night boost speeds as windows open and close');
+
+Schedule::command('bandwidth:night-boost')->everyMinute()->withoutOverlapping();

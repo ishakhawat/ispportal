@@ -4,12 +4,17 @@ namespace Tests\Feature\Customers;
 
 use App\Actions\Customers\SaveCustomer;
 use App\Actions\Packages\SavePackage;
+use App\Enums\BoostNights;
+use App\Enums\BoostSpeed;
+use App\Jobs\UpdateLiveSessions;
 use App\Models\Customer;
 use App\Models\Package;
 use App\Models\Pop;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 
 class RadiusSyncTest extends TestCase
@@ -90,6 +95,48 @@ class RadiusSyncTest extends TestCase
             DB::table('radcheck')->orderBy('customer_id')->pluck('username')->all(),
         );
         $this->assertSame(['20M/40M'], DB::table('radreply')->distinct()->pluck('value')->all());
+    }
+
+    public function test_online_customers_are_retuned_or_disconnected_when_their_login_changes()
+    {
+        $customer = $this->save();
+        Queue::fake();
+
+        $this->save(['name' => 'Rahim U.'], $customer);
+        Queue::assertNothingPushed();
+
+        $faster = Package::factory()->create(['download_kbps' => 60000, 'upload_kbps' => 30000]);
+        $this->save(['package_id' => $faster->id], $customer);
+        Queue::assertPushed(UpdateLiveSessions::class, fn (UpdateLiveSessions $job) => $job->usernames === ['rahim'] && $job->rateLimit === '30M/60M');
+
+        $this->save(['package_id' => $faster->id, 'pppoe_username' => 'rahim2'], $customer);
+        Queue::assertPushed(UpdateLiveSessions::class, fn (UpdateLiveSessions $job) => $job->usernames === ['rahim'] && $job->rateLimit === null);
+
+        $this->save(['package_id' => $faster->id, 'pppoe_username' => 'rahim2', 'status' => 'suspended'], $customer);
+        Queue::assertPushed(UpdateLiveSessions::class, fn (UpdateLiveSessions $job) => $job->usernames === ['rahim2'] && $job->rateLimit === null);
+        Queue::assertPushedTimes(UpdateLiveSessions::class, 3);
+    }
+
+    public function test_night_boost_switches_speeds_when_the_window_opens_and_closes()
+    {
+        $this->package->update(['night_boost' => true, 'night_start' => '22:00', 'night_end' => '06:00', 'night_speed' => BoostSpeed::Double, 'night_days' => BoostNights::Every]);
+        Carbon::setTestNow('2026-12-21 15:59:00'); // 21:59 in Dhaka
+        $this->save();
+        Queue::fake();
+
+        $this->artisan('bandwidth:night-boost')->assertSuccessful();
+        Queue::assertNothingPushed();
+
+        Carbon::setTestNow('2026-12-21 16:00:00'); // 22:00 in Dhaka
+        $this->artisan('bandwidth:night-boost')->assertSuccessful();
+        $this->artisan('bandwidth:night-boost')->assertSuccessful();
+        $this->assertSame('40M/80M', DB::table('radreply')->value('value'));
+        Queue::assertPushedTimes(UpdateLiveSessions::class, 1);
+
+        Carbon::setTestNow('2026-12-22 00:00:00'); // 06:00 in Dhaka
+        $this->artisan('bandwidth:night-boost')->assertSuccessful();
+        $this->assertSame('20M/40M', DB::table('radreply')->value('value'));
+        Queue::assertPushed(UpdateLiveSessions::class, fn (UpdateLiveSessions $job) => $job->rateLimit === '20M/40M');
     }
 
     /**

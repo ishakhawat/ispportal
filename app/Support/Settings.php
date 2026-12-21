@@ -7,6 +7,7 @@ use App\Enums\Currency;
 use App\Enums\SettingGroup;
 use App\Models\AuditLog;
 use App\Models\Setting;
+use Carbon\CarbonImmutable;
 
 /**
  * Typed access to the settings screens. Bound as a scoped singleton, so each
@@ -34,6 +35,12 @@ class Settings
     public function currency(): Currency
     {
         return Currency::from($this->get(SettingGroup::Region)['currency']);
+    }
+
+    /** The time now in the company's time zone (night boost windows are in it). */
+    public function now(): CarbonImmutable
+    {
+        return CarbonImmutable::now($this->get(SettingGroup::Region)['timezone']);
     }
 
     /**

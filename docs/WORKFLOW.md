@@ -105,7 +105,7 @@ resources/css/app.css      the only place colours, fonts, radius and dark mode a
 | `payment_methods`                                 | gateway (unique), enabled, mode, credentials (encrypted)                                                                                                                                                                                                     |                                                                                                                    |
 | `packages` / `package_region`                     | name, type, status, download/upload/burst kbps, burst seconds, night boost (start, end, speed, nights), price, reseller price, fair use GB, after-limit, self_upgrade · regions offered in                                                                   | kbps and paisa (integers); no rows in `package_region` = every region                                              |
 | `customers`                                       | code (POP-10000+id), name, phone, address, region_id (copied from the POP), pop_id, package_id, reseller_id, status, connection_type, pppoe_username, pppoe_password (encrypted), mac_address, nid (encrypted), nid_front/nid_back/photo, kyc_verified_at/by | one connection = one login; KYC images are encrypted files on the private disk. Later: router_id, balance, lat/lng |
-| `routers`                | pop_id, name, host (private IPv4, unique), port, username, password (encrypted), radius_secret (encrypted), verify_tls, last check: status, version, model, cpu_load, sessions, checked_at | a FreeRADIUS `nas` row per router (nasname = host, secret) |
+| `routers`                                         | pop_id, name, host (private IPv4, unique), port, username, password (encrypted), radius_secret (encrypted), verify_tls, last check: status, version, model, cpu_load, sessions, checked_at                                                                   | a FreeRADIUS `nas` row per router (nasname = host, secret)                                                         |
 | `ip_blocks` / `static_ips`                        | cidr, router_id, upstream, price · ip (unique), customer_id, released_at                                                                                                                                                                                     | 7-day rest after release                                                                                           |
 | `invoices` / `invoice_lines`                      | customer_id, period, due_at, status, total (paisa) · description, amount                                                                                                                                                                                     | add-ons as lines                                                                                                   |
 | `payments`                                        | invoice_id, method, gateway_txn_id (unique), amount, status, verified_at                                                                                                                                                                                     | idempotent                                                                                                         |
@@ -243,9 +243,17 @@ resources/css/app.css      the only place colours, fonts, radius and dark mode a
   Online / High load (CPU ≥ 85%) / Unreachable; per-router setup commands (API user and
   group, www-ssl certificate limited to the portal address, RADIUS client, PPP AAA);
   "Disconnect" on a PPPoE customer ends their session on every router at their POP.
-- **Part 2:** API (v6) driver chosen per router, CoA for speed changes and night
-  boost, DNS: primary and secondary DNS per router (company default in settings),
-  pushed to the PPP profile, the DHCP network and RADIUS replies; ending DHCP leases.
+- **Part 2a:** live changes by RADIUS (`App\Network\RadiusClient`, RFC 5176 on UDP
+  3799, signed with the router's secret): `SyncRadiusLogin` compares a customer's
+  old and new `radreply` row and queues `UpdateLiveSessions` after the commit, so a
+  package or speed change sends CoA (`Mikrotik-Rate-Limit`) and a suspension, closure
+  or renamed login sends Disconnect, only to sessions open in `radacct`, on the
+  router whose host matches `nasipaddress` (setup sets `src-address`). Speeds follow
+  night boost: `bandwidth:night-boost` runs every minute and changes only rows that
+  differ. Needs a queue worker (`php artisan queue:work`).
+- **Part 2b:** API (v6) driver chosen per router; DNS: primary and secondary DNS
+  (company default, per-router override) in RADIUS replies for PPPoE and pushed to the
+  DHCP network; ending DHCP leases.
 - **Done when:** `Http::fake` tests pass for REST; kick and health check work against
   CHR v6 and v7; commands are built only from validated values.
 
@@ -302,7 +310,8 @@ Public partner API, advanced analytics, self-service KYC.
 1. Lab first: CHR v6 and v7 + FreeRADIUS VM. Never test against production routers.
 2. Every router command is built by the driver from validated values; never free text.
 3. Speed changes go out as CoA where the router supports it, otherwise on reconnect.
-4. Night boost: the scheduler sends CoA in batches at the window start and end.
+4. Night boost: `bandwidth:night-boost` (every minute) rewrites `radreply` for packages
+   whose window opened or closed and sends CoA to their online sessions.
 5. DNS: customers get DNS automatically (PPP profile, DHCP or RADIUS); only static IP
    customers type it in. Use your own caching resolvers at the core, answering only
    your customers' ranges (never an open resolver); BTRC block lists apply there.
