@@ -5,8 +5,8 @@ namespace App\Enums;
 use App\Enums\Concerns\HasOptions;
 
 /**
- * shortcut: the provider is only stored here; sending arrives with the first
- * message (Slice 7). Add a case per provider the business signs up with.
+ * DeliverSms sends through the chosen one. Add a case (and its request there)
+ * per provider the business signs up with.
  */
 enum SmsProvider: string
 {

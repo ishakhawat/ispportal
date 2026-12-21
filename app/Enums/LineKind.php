@@ -10,4 +10,6 @@ enum LineKind: string
     case Package = 'package';
     case StaticIp = 'static_ip';
     case Upgrade = 'upgrade';
+    case LateFee = 'late_fee';
+    case Reconnection = 'reconnection';
 }

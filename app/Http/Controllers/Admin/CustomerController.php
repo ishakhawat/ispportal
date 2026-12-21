@@ -148,7 +148,7 @@ class CustomerController extends Controller
             'invoices' => $customer->invoices()->latest('id')->limit(6)->get()->map(fn (Invoice $invoice) => [
                 'id' => $invoice->id,
                 'number' => $invoice->number,
-                'period' => $this->calendar->describe($invoice->period_start->toImmutable(), $invoice->period_end->toImmutable()),
+                'period' => $this->calendar->describe($invoice->period_start, $invoice->period_end),
                 'total' => Money::format($invoice->total, $invoice->currency),
                 'status' => $invoice->state($today),
             ]),

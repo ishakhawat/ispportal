@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\ConnectionType;
 use App\Enums\CustomerStatus;
 use App\Enums\Scope;
+use Carbon\CarbonImmutable;
 use Database\Factories\CustomerFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -30,7 +31,9 @@ use Illuminate\Support\Carbon;
  * @property int $package_id
  * @property int|null $reseller_id
  * @property CustomerStatus $status
- * @property Carbon|null $expires_at paid time runs out at the start of this day
+ * @property CarbonImmutable|null $expires_at paid time runs out at the start of this day
+ * @property CarbonImmutable|null $suspended_at
+ * @property bool $suspended_unpaid suspended by the billing job, so a payment restores them
  * @property ConnectionType $connection_type
  * @property string|null $pppoe_username
  * @property string|null $pppoe_password
@@ -55,6 +58,18 @@ class Customer extends Model
     /** @use HasFactory<CustomerFactory> */
     use HasFactory;
 
+    protected static function booted(): void
+    {
+        // When the suspension started, however it happened: a static IP is kept 30 days from here.
+        static::saving(function (Customer $customer) {
+            if ($customer->isDirty('status')) {
+                $suspended = $customer->status === CustomerStatus::Suspended;
+                $customer->suspended_at = $suspended ? now() : null;
+                $customer->suspended_unpaid = $suspended && $customer->suspended_unpaid;
+            }
+        });
+    }
+
     protected function casts(): array
     {
         return [
@@ -64,6 +79,8 @@ class Customer extends Model
             'nid' => 'encrypted',
             'kyc_verified_at' => 'datetime',
             'expires_at' => 'date',
+            'suspended_at' => 'datetime',
+            'suspended_unpaid' => 'boolean',
         ];
     }
 

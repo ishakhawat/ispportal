@@ -3,9 +3,9 @@
 namespace App\Models;
 
 use App\Enums\PaymentGateway;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Support\Carbon;
 
 /**
  * Money received for an invoice (paisa).
@@ -18,7 +18,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $reference
  * @property string|null $gateway_txn_id
  * @property int|null $received_by
- * @property Carbon $paid_at
+ * @property CarbonImmutable $paid_at
  * @property-read User|null $receiver
  */
 class Payment extends Model

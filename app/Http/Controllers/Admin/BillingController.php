@@ -79,7 +79,7 @@ class BillingController extends Controller
         return Inertia::render('admin/billing/Show', [
             'invoice' => [
                 ...$row,
-                'period' => $this->calendar->describe($invoice->period_start->toImmutable(), $invoice->period_end->toImmutable()),
+                'period' => $this->calendar->describe($invoice->period_start, $invoice->period_end),
                 'issued' => $invoice->created_at->toFormattedDateString(),
                 'subtotal' => $this->money($invoice->subtotal, $invoice),
                 'vat' => $invoice->vat ? $this->money($invoice->vat, $invoice) : null,

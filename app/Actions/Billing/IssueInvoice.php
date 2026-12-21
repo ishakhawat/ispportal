@@ -2,9 +2,11 @@
 
 namespace App\Actions\Billing;
 
+use App\Actions\Sms\SendSms;
 use App\Enums\InvoiceStatus;
 use App\Enums\LineKind;
 use App\Enums\SettingGroup;
+use App\Enums\SmsEvent;
 use App\Models\Customer;
 use App\Models\Invoice;
 use App\Models\InvoiceLine;
@@ -16,17 +18,23 @@ use Illuminate\Support\Facades\DB;
 /**
  * Bills a customer for their next period: the package and any static IP (for
  * the days of a short first period only), plus charges and credits waiting from
- * mid-period changes. One bill per period, so it is safe to run again.
+ * mid-period changes. One bill per period and none while one is unpaid, so it
+ * is safe to run again.
  */
 class IssueInvoice
 {
     /** Bills go out this many days before the customer's paid time runs out. */
     public const DAYS_BEFORE = 5;
 
-    public function __construct(private BillingCalendar $calendar, private Settings $settings) {}
+    public function __construct(private BillingCalendar $calendar, private Settings $settings, private SendSms $sms) {}
 
     public function handle(Customer $customer): ?Invoice
     {
+        // One open bill at a time: the next waits until this one is paid.
+        if (Invoice::query()->where('customer_id', $customer->id)->where('status', InvoiceStatus::Unpaid)->exists()) {
+            return null;
+        }
+
         [$start, $end] = $this->calendar->nextPeriod($customer);
 
         if (Invoice::query()->where('customer_id', $customer->id)->whereDate('period_start', $start)->exists()) {
@@ -76,6 +84,11 @@ class IssueInvoice
                     'subtotal' => $subtotal,
                     'vat' => $vat,
                     'total' => $total,
+                ]);
+
+                $this->sms->handle($customer, SmsEvent::InvoiceIssued, [
+                    'amount' => SendSms::amount($total),
+                    'due_date' => $start->format('j M'),
                 ]);
 
                 return $invoice;

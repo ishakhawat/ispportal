@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Actions\Network\CheckRouter;
 use App\Actions\Network\SaveRouter;
+use App\Actions\Radius\SyncRadiusLogin;
 use App\Enums\RouterApi;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\SaveRouterRequest;
@@ -126,6 +127,7 @@ class RouterController extends Controller
     {
         $radius = config('services.network.radius_address') ?: '<RADIUS server IP>';
         $portal = config('services.network.portal_address') ?: '<portal IP>';
+        $list = SyncRadiusLogin::UNPAID_LIST;
         // v6 has no REST API: the portal uses the API over TLS instead.
         [$policy, $service] = $router->api === RouterApi::Rest ? ['read,write,api,rest-api', 'www-ssl'] : ['read,write,api', 'api-ssl'];
 
@@ -141,6 +143,12 @@ class RouterController extends Controller
             "/radius add address={$radius} secret={$router->radius_secret} src-address={$router->host} service=ppp,dhcp timeout=3s comment=\"ISP portal\"",
             '/radius incoming set accept=yes',
             '/ppp aaa set use-radius=yes accounting=yes interim-update=5m',
+            '# Unpaid customers: RADIUS puts them in this list; they reach only DNS and the portal,',
+            '# and web pages open the portal. If you have your own forward rules, move these 3 above them.',
+            "/ip firewall filter add chain=forward src-address-list={$list} protocol=udp dst-port=53 action=accept comment=\"ISP portal: unpaid\"",
+            "/ip firewall filter add chain=forward src-address-list={$list} dst-address={$portal} action=accept comment=\"ISP portal: unpaid\"",
+            "/ip firewall filter add chain=forward src-address-list={$list} action=reject reject-with=icmp-admin-prohibited comment=\"ISP portal: unpaid\"",
+            "/ip firewall nat add chain=dstnat src-address-list={$list} protocol=tcp dst-port=80 action=dst-nat to-addresses={$portal} to-ports=80 comment=\"ISP portal: unpaid\"",
         ]);
     }
 }

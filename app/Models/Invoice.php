@@ -4,12 +4,12 @@ namespace App\Models;
 
 use App\Enums\Currency;
 use App\Enums\InvoiceStatus;
+use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Support\Carbon;
 
 /**
  * A customer's bill for one period [period_start, period_end). Amounts are paisa.
@@ -17,16 +17,16 @@ use Illuminate\Support\Carbon;
  * @property int $id
  * @property string|null $number
  * @property int $customer_id
- * @property Carbon $period_start
- * @property Carbon $period_end
- * @property Carbon $due_at
+ * @property CarbonImmutable $period_start
+ * @property CarbonImmutable $period_end
+ * @property CarbonImmutable $due_at
  * @property InvoiceStatus $status
  * @property Currency $currency
  * @property int $subtotal
  * @property int $vat
  * @property int $total
- * @property Carbon|null $paid_at
- * @property Carbon $created_at
+ * @property CarbonImmutable|null $paid_at
+ * @property CarbonImmutable $created_at
  * @property-read Customer $customer
  */
 class Invoice extends Model

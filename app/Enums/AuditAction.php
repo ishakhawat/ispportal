@@ -34,6 +34,8 @@ enum AuditAction: string
     case StaticIpAssigned = 'static_ip.assigned';
     case StaticIpReleased = 'static_ip.released';
     case PaymentRecorded = 'payment.recorded';
+    case CustomerSuspendedUnpaid = 'customer.suspended_unpaid';
+    case CustomerRestoredPaid = 'customer.restored_paid';
 
     public function label(): string
     {
@@ -61,6 +63,8 @@ enum AuditAction: string
             self::StaticIpAssigned => 'Assigned static IP',
             self::StaticIpReleased => 'Released static IP',
             self::PaymentRecorded => 'Recorded payment',
+            self::CustomerSuspendedUnpaid => 'Suspended for an unpaid bill',
+            self::CustomerRestoredPaid => 'Restored after payment',
         };
     }
 }

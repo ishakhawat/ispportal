@@ -2,9 +2,11 @@
 
 namespace App\Actions\Billing;
 
+use App\Actions\Sms\SendSms;
 use App\Enums\AuditAction;
 use App\Enums\InvoiceStatus;
 use App\Enums\PaymentGateway;
+use App\Enums\SmsEvent;
 use App\Models\AuditLog;
 use App\Models\Invoice;
 use App\Models\Payment;
@@ -14,10 +16,13 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * Pays an invoice in full and moves the customer's paid time to the end of its
- * period. The invoice row is locked, so it can never be paid twice.
+ * period. The invoice row is locked, so it can never be paid twice. A customer
+ * suspended for this bill gets back online.
  */
 class RecordPayment
 {
+    public function __construct(private BillingAccess $access, private SendSms $sms) {}
+
     /**
      * @throws ValidationException when the invoice is already paid
      */
@@ -55,6 +60,9 @@ class RecordPayment
                 'method' => $method->value,
                 'paid_until' => $invoice->period_end->toDateString(),
             ], $receivedBy);
+
+            $this->sms->handle($customer, SmsEvent::PaymentReceived, ['amount' => SendSms::amount($invoice->total)]);
+            $this->access->restoreIfPaid($customer, $receivedBy);
 
             return $payment;
         });

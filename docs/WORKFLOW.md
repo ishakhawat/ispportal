@@ -299,10 +299,22 @@ resources/css/app.css      the only place colours, fonts, radius and dark mode a
   only, the invoice row is locked so it is never paid twice), Billing card on the
   customer page. "Paid until" on Add customer and in the import, for customers
   moving from another system.
-- Part 2: reminders (SMS), suspend at 00:05 after grace (expired profile + walled
-  garden), restore on payment, late and reconnection fees, keeping a suspended
-  customer's static IP 30 days.
-- Shortcuts: no part payments; no discounts or manual lines; no printable PDF yet.
+- Part 2 (built): SMS through the provider in Settings › SMS (test mode only logs;
+  SSL Wireless and BulkSMSBD follow their published APIs), each event switchable
+  with its own template, queued after commit and retried. Bills and reminders are
+  texted 9 am–9 pm only; one reminder per bill, "reminder days" before it is due.
+  `billing:suspend` runs at :05 each hour, so 00:05 local is the first run of a day:
+  a bill unpaid past its grace days suspends the customer. Suspended customers still
+  log in at 256k with `Mikrotik-Address-List=unpaid`; the router setup commands let
+  that list reach only DNS and the portal and send web pages to it. Paying the last
+  overdue bill restores them (staff suspensions stay). The late fee (at suspension)
+  and reconnection fee (at restore) go on the next bill. A suspended customer's
+  static IP is released after 30 days. A customer whose paid time ran out while
+  suspended is billed from the day they pay, never for past days. No new bill
+  while one is unpaid.
+- Shortcuts: no part payments; no discounts or manual lines; no printable PDF yet;
+  static-IP connections (no RADIUS) are not walled in; SMS providers not yet tried
+  with a live account.
 - **Done when:** an unpaid customer is suspended at 00:05 after grace and restored when
   paid; add-ons are charged only for the days used.
 

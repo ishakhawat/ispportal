@@ -56,7 +56,7 @@ class RadiusSyncTest extends TestCase
         $this->assertSame('rahim2', $this->rows('radreply')[0][0]);
     }
 
-    public function test_customers_who_may_not_get_online_have_no_login()
+    public function test_customers_who_may_not_get_online_have_no_login_and_suspended_ones_are_walled_in()
     {
         $customer = $this->save(['status' => 'pending']);
         $this->assertSame([], $this->rows('radcheck'));
@@ -64,7 +64,12 @@ class RadiusSyncTest extends TestCase
         $this->save(['status' => 'active'], $customer);
         $this->assertCount(1, $this->rows('radcheck'));
 
-        foreach ([['status' => 'suspended'], ['status' => 'closed'], ['connection_type' => 'static']] as $change) {
+        // Suspended customers still log in, slowly and walled in, so they can reach the pay page.
+        $this->save(['status' => 'suspended'], $customer);
+        $this->assertCount(1, $this->rows('radcheck'));
+        $this->assertSame([['rahim', 'Mikrotik-Rate-Limit', ':=', '256k/256k'], ['rahim', 'Mikrotik-Address-List', ':=', 'unpaid']], $this->rows('radreply'));
+
+        foreach ([['status' => 'closed'], ['connection_type' => 'static']] as $change) {
             $this->save([...$change, 'status' => $change['status'] ?? 'active'], $customer);
 
             $this->assertSame([], $this->rows('radcheck'), json_encode($change));

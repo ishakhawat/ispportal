@@ -33,6 +33,9 @@ class IpBlock extends Model
     /** Released addresses rest this long, so traffic for the old customer never reaches a new one. */
     public const REST_DAYS = 7;
 
+    /** A suspended customer keeps their static IP this long, then it is released. */
+    public const KEEP_SUSPENDED_DAYS = 30;
+
     protected function casts(): array
     {
         return ['prefix' => 'integer', 'price' => 'integer'];

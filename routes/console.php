@@ -1,13 +1,23 @@
 <?php
 
+use App\Actions\Billing\BillingAccess;
 use App\Actions\Billing\IssueInvoice;
 use App\Actions\Network\CheckRouter;
 use App\Actions\Radius\SyncRadiusLogin;
+use App\Actions\Sms\SendSms;
+use App\Actions\StaticIps\ReleaseStaticIp;
 use App\Enums\CustomerStatus;
+use App\Enums\InvoiceStatus;
+use App\Enums\SettingGroup;
+use App\Enums\SmsEvent;
 use App\Models\Customer;
+use App\Models\Invoice;
+use App\Models\IpBlock;
 use App\Models\Package;
 use App\Models\Router;
+use App\Models\StaticIp;
 use App\Support\BillingCalendar;
+use App\Support\Settings;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -48,6 +58,10 @@ Schedule::command('bandwidth:night-boost')->everyMinute()->withoutOverlapping();
 
 // Bills active customers whose paid time runs out within IssueInvoice::DAYS_BEFORE days, and new ones.
 Artisan::command('billing:invoice', function (IssueInvoice $issue, BillingCalendar $calendar) {
+    if (! $calendar->isDaytime()) {
+        return;
+    }
+
     $soon = $calendar->today()->addDays(IssueInvoice::DAYS_BEFORE)->toDateString();
     $issued = 0;
 
@@ -64,4 +78,54 @@ Artisan::command('billing:invoice', function (IssueInvoice $issue, BillingCalend
     $this->info("{$issued} invoices issued.");
 })->purpose('Issue bills for the next period');
 
+// One SMS per bill, Settings › Billing rules "reminder days" before it is due.
+Artisan::command('billing:remind', function (BillingCalendar $calendar, SendSms $sms, Settings $settings) {
+    if (! $calendar->isDaytime()) {
+        return;
+    }
+
+    $by = $calendar->today()->addDays((int) $settings->get(SettingGroup::Billing)['reminder_days'])->toDateString();
+
+    Invoice::query()
+        ->where('status', InvoiceStatus::Unpaid)
+        ->whereNull('reminded_at')
+        ->whereDate('due_at', '<=', $by)
+        ->whereHas('customer', fn ($query) => $query->where('status', CustomerStatus::Active))
+        ->with('customer.package')
+        ->chunkById(500, function ($invoices) use ($sms) {
+            foreach ($invoices as $invoice) {
+                $sms->handle($invoice->customer, SmsEvent::DueReminder, [
+                    'amount' => SendSms::amount($invoice->total),
+                    'due_date' => $invoice->due_at->format('j M'),
+                ]);
+                $invoice->forceFill(['reminded_at' => now()])->save();
+            }
+        });
+})->purpose('Remind customers of bills coming due');
+
+// Suspends customers with a bill past its grace days, and gives up the static IP
+// of anyone suspended for IpBlock::KEEP_SUSPENDED_DAYS.
+Artisan::command('billing:suspend', function (BillingAccess $access, ReleaseStaticIp $release) {
+    Invoice::query()
+        ->where('status', InvoiceStatus::Unpaid)
+        ->whereDate('due_at', '<=', $access->graceEndedFor())
+        ->whereHas('customer', fn ($query) => $query->where('status', CustomerStatus::Active))
+        ->with('customer.package')
+        ->chunkById(500, function ($invoices) use ($access) {
+            foreach ($invoices as $invoice) {
+                $access->suspend($invoice->customer, $invoice);
+            }
+        });
+
+    StaticIp::query()
+        ->whereHas('customer', fn ($query) => $query
+            ->where('status', CustomerStatus::Suspended)
+            ->where('suspended_at', '<=', now()->subDays(IpBlock::KEEP_SUSPENDED_DAYS)))
+        ->with('customer')
+        ->each(fn (StaticIp $staticIp) => $release->handle($staticIp));
+})->purpose('Suspend customers past their grace days');
+
 Schedule::command('billing:invoice')->hourly()->withoutOverlapping();
+Schedule::command('billing:remind')->hourly()->withoutOverlapping();
+// The company's day starts at local midnight; at :05 past each hour, the first run of the new day suspends.
+Schedule::command('billing:suspend')->hourlyAt(5)->withoutOverlapping();

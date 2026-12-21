@@ -22,14 +22,24 @@ class BillingCalendar
         return $this->settings->now()->startOfDay();
     }
 
+    /** Customers get bills and reminders by SMS only from 9 am to 9 pm. */
+    public function isDaytime(): bool
+    {
+        $hour = $this->settings->now()->hour;
+
+        return $hour >= 9 && $hour < 21;
+    }
+
     /**
-     * The next period to bill: from when their paid time runs out, or from today for a first bill.
+     * The next period to bill: from when their paid time runs out, or from today for a
+     * first bill or when paid time ran out while they were suspended (past days are not billed).
      *
      * @return array{0: CarbonImmutable, 1: CarbonImmutable}
      */
     public function nextPeriod(Customer $customer): array
     {
-        $start = $customer->expires_at ? $this->day($customer->expires_at->toDateString()) : $this->today();
+        $today = $this->today();
+        $start = $customer->expires_at ? max($this->day($customer->expires_at->toDateString()), $today) : $today;
 
         return [$start, $this->periodEnd($start)];
     }
