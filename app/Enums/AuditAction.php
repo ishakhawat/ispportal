@@ -37,6 +37,7 @@ enum AuditAction: string
     case CustomerSuspendedUnpaid = 'customer.suspended_unpaid';
     case CustomerRestoredPaid = 'customer.restored_paid';
     case RouterLoginChanged = 'customer.router_login_changed';
+    case PackageUpgraded = 'customer.package_upgraded';
 
     public function label(): string
     {
@@ -67,6 +68,7 @@ enum AuditAction: string
             self::CustomerSuspendedUnpaid => 'Suspended for an unpaid bill',
             self::CustomerRestoredPaid => 'Restored after payment',
             self::RouterLoginChanged => 'Changed their router login',
+            self::PackageUpgraded => 'Upgraded their package',
         };
     }
 }

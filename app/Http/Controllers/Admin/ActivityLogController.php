@@ -66,7 +66,7 @@ class ActivityLogController extends Controller
     public function index(Request $request): Response
     {
         /** @var User $actor */
-        $actor = $request->user();
+        $actor = $request->user('web');
 
         $filters = $request->validate([
             'action' => ['nullable', Rule::enum(AuditAction::class)],

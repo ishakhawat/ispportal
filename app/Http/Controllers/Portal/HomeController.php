@@ -13,6 +13,7 @@ use App\Models\Package;
 use App\Support\BillingCalendar;
 use App\Support\Money;
 use App\Support\Settings;
+use App\Support\UsageHistory;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Inertia\Inertia;
@@ -21,7 +22,7 @@ use Inertia\Response;
 /** The signed-in customer's overview and bills. Pay buttons lead to the same pay page as quick pay. */
 class HomeController extends Controller
 {
-    public function __construct(private BillingCalendar $calendar, private Settings $settings) {}
+    public function __construct(private BillingCalendar $calendar, private Settings $settings, private UsageHistory $usage) {}
 
     public function show(#[CurrentUser('customer')] Customer $customer): Response
     {
@@ -40,6 +41,7 @@ class HomeController extends Controller
             ],
             'due' => $due ? $this->row($due) : null,
             'invoices' => $customer->invoices()->latest('period_start')->limit(4)->get()->map(fn (Invoice $invoice) => $this->row($invoice)),
+            'usedThisMonth' => $this->usage->thisMonth($customer),
             'hotline' => $this->settings->get(SettingGroup::Company)['phone'],
         ]);
     }

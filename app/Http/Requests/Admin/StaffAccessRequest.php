@@ -36,7 +36,7 @@ class StaffAccessRequest extends FormRequest
             }
 
             /** @var User $actor */
-            $actor = $this->user();
+            $actor = $this->user('web');
             $role = Role::findOrFail($this->integer('role_id'));
 
             if ($actor->role === null || ! $role->isWithin($actor->role)) {

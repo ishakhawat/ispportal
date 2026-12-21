@@ -40,7 +40,7 @@ class SaveRoleRequest extends FormRequest
             }
 
             /** @var User $actor */
-            $actor = $this->user();
+            $actor = $this->user('web');
             $draft = new Role([
                 'permissions' => $this->input('permissions'),
                 'scope' => $this->enum('scope', Scope::class),

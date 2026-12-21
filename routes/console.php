@@ -7,6 +7,7 @@ use App\Actions\Network\CheckRouter;
 use App\Actions\Radius\SyncRadiusLogin;
 use App\Actions\Sms\SendSms;
 use App\Actions\StaticIps\ReleaseStaticIp;
+use App\Actions\Usage\CollectUsage;
 use App\Enums\CheckoutStatus;
 use App\Enums\CustomerStatus;
 use App\Enums\InvoiceStatus;
@@ -160,3 +161,10 @@ Artisan::command('payments:recheck', function (Gateways $gateways, CompleteCheck
 })->purpose('Settle online payments whose callback never arrived');
 
 Schedule::command('payments:recheck')->everyTenMinutes()->withoutOverlapping();
+
+// Customers' daily usage, from the 5-minute accounting updates routers send to RADIUS.
+Artisan::command('usage:collect', function (CollectUsage $collect) {
+    $this->info($collect->handle().' sessions with new traffic.');
+})->purpose('Add new traffic from RADIUS accounting to customers\' daily usage');
+
+Schedule::command('usage:collect')->everyFiveMinutes()->withoutOverlapping();

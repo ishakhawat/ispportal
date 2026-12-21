@@ -199,6 +199,6 @@ class SaveCustomerRequest extends FormRequest
     private function actor(): User
     {
         /** @var User */
-        return $this->user();
+        return $this->user('web');
     }
 }

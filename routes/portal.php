@@ -2,10 +2,12 @@
 
 use App\Http\Controllers\Portal\HomeController;
 use App\Http\Controllers\Portal\LoginController;
+use App\Http\Controllers\Portal\PackageController;
 use App\Http\Controllers\Portal\RouterLoginController;
+use App\Http\Controllers\Portal\UsageController;
 use Illuminate\Support\Facades\Route;
 
-// The customer portal: sign in with an SMS code, see bills, pay, set the router login.
+// The customer portal: sign in with an SMS code, see bills, pay, see usage, upgrade, set the router login.
 // Per-IP limits stay loose because many customers share one public IP (CGNAT);
 // SmsCode limits codes per phone and guesses per code.
 Route::prefix('my')->name('portal.')->group(function () {
@@ -22,6 +24,10 @@ Route::prefix('my')->name('portal.')->group(function () {
         Route::get('/', [HomeController::class, 'show'])->name('home');
         Route::get('bills', [HomeController::class, 'bills'])->name('bills');
         Route::get('bills/{invoice}/pay', [HomeController::class, 'pay'])->name('bills.pay');
+        // Live speed polls this page every 2 seconds while it is open.
+        Route::get('usage', UsageController::class)->name('usage');
+        Route::get('packages', [PackageController::class, 'index'])->name('packages');
+        Route::post('packages/{package}', [PackageController::class, 'upgrade'])->name('packages.upgrade')->middleware('throttle:20,1');
         Route::get('router', [RouterLoginController::class, 'show'])->name('router');
         Route::post('router/code', [RouterLoginController::class, 'code'])->name('router.code')->middleware('throttle:20,1');
         Route::put('router', [RouterLoginController::class, 'update'])->name('router.update')->middleware('throttle:30,1');

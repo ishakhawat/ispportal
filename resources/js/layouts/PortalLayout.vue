@@ -37,9 +37,10 @@ const trail = computed(() =>
                         <span class="truncate font-medium">{{
                             customer.name
                         }}</span>
-                        <span class="truncate text-xs text-muted-foreground">{{
-                            customer.code
-                        }}</span>
+                        <span
+                            class="truncate text-xs text-sidebar-foreground/70"
+                            >{{ customer.code }}</span
+                        >
                     </SidebarMenuItem>
                     <SidebarMenuItem>
                         <SidebarMenuButton

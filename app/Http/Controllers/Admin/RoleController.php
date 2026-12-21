@@ -22,7 +22,7 @@ class RoleController extends Controller
     public function index(Request $request): Response
     {
         /** @var User $actor */
-        $actor = $request->user();
+        $actor = $request->user('web');
 
         $roles = Role::withCount('users')->orderByDesc('is_owner')->orderBy('name')->get()
             ->map(fn (Role $role) => [

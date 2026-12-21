@@ -53,6 +53,20 @@ abstract class RouterOsDriver implements RouterDriver
         return $this->removeWhere($router, 'ppp/active', ['name' => $username]);
     }
 
+    public function queueRate(Router $router, string $queue): ?array
+    {
+        $rows = $this->print($router, 'queue/simple', ['name' => $queue], ['rate']);
+
+        if ($rows === []) {
+            return null;
+        }
+
+        // "1200000/18500000": the target's upload, then its download.
+        [$upload, $download] = explode('/', (string) ($rows[0]['rate'] ?? '0/0')) + [0, 0];
+
+        return ['upload' => (int) $upload, 'download' => (int) $download];
+    }
+
     public function endLease(Router $router, string $mac): bool
     {
         return $this->removeWhere($router, 'ip/dhcp-server/lease', ['mac-address' => $mac]);

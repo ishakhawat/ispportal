@@ -31,7 +31,7 @@ class SaveIpBlockRequest extends FormRequest
 
         return [
             ...$rules,
-            'router_id' => ['required', Rule::in(Router::visibleTo($this->user())->pluck('id'))],
+            'router_id' => ['required', Rule::in(Router::visibleTo($this->user('web'))->pluck('id'))],
             'cidr' => ['required', 'string', fn (string $attribute, mixed $value, Closure $fail) => $this->checkCidr((string) $value, $fail)],
         ];
     }

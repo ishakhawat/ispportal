@@ -13,7 +13,8 @@ import {
     CardHeader,
     CardTitle,
 } from '@/components/ui/card';
-import { bills, router } from '@/routes/portal';
+import { formatBytes } from '@/lib/format';
+import { bills, packages, router, usage } from '@/routes/portal';
 import { pay } from '@/routes/portal/bills';
 import type { StatusValue } from '@/types';
 
@@ -29,6 +30,7 @@ defineProps<{
     };
     due: Bill | null;
     invoices: Bill[];
+    usedThisMonth: number;
     hotline: string | null;
 }>();
 
@@ -42,7 +44,8 @@ const firstName = (name: string) => name.split(' ')[0] || name;
         <Heading :level="1" :title="`Hello, ${firstName(account.name)}`" />
 
         <div class="grid gap-4 lg:grid-cols-5">
-            <Card class="bg-sidebar text-sidebar-foreground lg:col-span-3">
+            <!-- Always a dark card, so it uses the dark theme's colours in light mode too. -->
+            <Card class="dark bg-sidebar text-sidebar-foreground lg:col-span-3">
                 <CardHeader>
                     <CardDescription
                         class="flex flex-wrap items-center justify-between gap-2 text-sidebar-foreground/80"
@@ -91,6 +94,19 @@ const firstName = (name: string) => name.split(' ')[0] || name;
                                 ? `Paid until ${account.paid_until}`
                                 : 'Nothing to pay right now'
                         }}
+                    </p>
+                    <p class="flex flex-wrap gap-x-4 gap-y-2 text-sm">
+                        <Link
+                            :href="usage()"
+                            class="underline underline-offset-4"
+                            >{{ formatBytes(usedThisMonth) }} used this
+                            month</Link
+                        >
+                        <Link
+                            :href="packages()"
+                            class="underline underline-offset-4"
+                            >Change package</Link
+                        >
                     </p>
                 </CardContent>
             </Card>

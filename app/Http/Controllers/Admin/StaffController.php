@@ -21,7 +21,7 @@ class StaffController extends Controller
     public function index(Request $request): Response
     {
         /** @var User $actor */
-        $actor = $request->user();
+        $actor = $request->user('web');
 
         // shortcut: no paging; an ISP has hundreds of staff at most. Add paging past ~1,000.
         $staff = User::visibleTo($actor)

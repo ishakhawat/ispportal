@@ -38,7 +38,7 @@ class RouterController extends Controller
     public function index(Request $request): Response
     {
         /** @var User $actor */
-        $actor = $request->user();
+        $actor = $request->user('web');
         $canManage = Gate::allows('manage-network');
 
         return Inertia::render('admin/network/Index', [
@@ -130,7 +130,7 @@ class RouterController extends Controller
     private function authorizeScope(Request $request, Router $router): void
     {
         // Staff outside the router's region may not touch it, even with the id.
-        abort_unless(Router::visibleTo($request->user())->whereKey($router->id)->exists(), 403);
+        abort_unless(Router::visibleTo($request->user('web'))->whereKey($router->id)->exists(), 403);
     }
 
     /** RouterOS commands that let the portal and FreeRADIUS work with this router. */

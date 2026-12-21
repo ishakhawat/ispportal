@@ -24,7 +24,7 @@ class PopController extends Controller
     public function index(Request $request): Response
     {
         /** @var User $actor */
-        $actor = $request->user();
+        $actor = $request->user('web');
 
         return Inertia::render('admin/pops/Index', [
             'pops' => Pop::visibleTo($actor)

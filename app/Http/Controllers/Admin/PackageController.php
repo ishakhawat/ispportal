@@ -29,7 +29,7 @@ class PackageController extends Controller
     public function index(Request $request): Response
     {
         /** @var User $actor */
-        $actor = $request->user();
+        $actor = $request->user('web');
         $currency = $this->settings->currency();
 
         // Active first, archived last; then slowest to fastest.

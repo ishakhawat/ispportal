@@ -29,7 +29,7 @@ class CustomerImportController extends Controller
     public function show(Request $request, Drivers $drivers): Response
     {
         /** @var User $actor */
-        $actor = $request->user();
+        $actor = $request->user('web');
         $router = $request->filled('router') ? Router::visibleTo($actor)->findOrFail($request->integer('router')) : null;
 
         return Inertia::render('admin/customers/Import', [
@@ -117,6 +117,6 @@ class CustomerImportController extends Controller
     private function actor(Request $request): User
     {
         /** @var User */
-        return $request->user();
+        return $request->user('web');
     }
 }

@@ -10,6 +10,7 @@ use App\Enums\PackageType;
 use Carbon\CarbonInterface;
 use Database\Factories\PackageFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -111,6 +112,22 @@ class Package extends Model
 
         // The night belongs to the evening it started on: 01:00 Friday is Thursday night.
         return $inWindow && $this->night_days->includes($at->copy()->subHours(12));
+    }
+
+    /**
+     * Packages a customer may move to themselves: dearer, of the same kind,
+     * offered in their region and open to self-upgrade. Anything else is staff's.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeUpgradesFor(Builder $query, Customer $customer): void
+    {
+        $query->where('status', PackageStatus::Active)
+            ->where('self_upgrade', true)
+            ->where('type', $customer->package->type)
+            ->where('price', '>', $customer->package->price)
+            ->where(fn (Builder $query) => $query->whereDoesntHave('regions')
+                ->orWhereHas('regions', fn (Builder $query) => $query->whereKey($customer->region_id)));
     }
 
     /** 20000 kbps as "20M", 1500 as "1.5M". */

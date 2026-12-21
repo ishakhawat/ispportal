@@ -167,6 +167,6 @@ class BillingController extends Controller
     private function actor(Request $request): User
     {
         /** @var User */
-        return $request->user();
+        return $request->user('web');
     }
 }

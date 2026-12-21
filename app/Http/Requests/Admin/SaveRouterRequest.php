@@ -39,7 +39,7 @@ class SaveRouterRequest extends FormRequest
         $router = $this->route('router');
 
         return [
-            'pop_id' => ['required', Rule::in(Pop::visibleTo($this->user())->pluck('id'))],
+            'pop_id' => ['required', Rule::in(Pop::visibleTo($this->user('web'))->pluck('id'))],
             'name' => ['required', 'string', 'max:60'],
             'host' => ['required', 'ipv4', Rule::unique('routers')->ignore($router),
                 function (string $attribute, mixed $value, Closure $fail) {

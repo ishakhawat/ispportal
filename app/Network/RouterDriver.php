@@ -23,6 +23,17 @@ interface RouterDriver
     public function kick(Router $router, string $username): bool;
 
     /**
+     * The speed a customer's queue is passing right now, in bits per second, or
+     * null when there is no such queue (the customer is not online here).
+     * RADIUS-made PPPoE queues are named "<pppoe-USERNAME>".
+     *
+     * @return array{upload: int, download: int}|null
+     *
+     * @throws RouterError
+     */
+    public function queueRate(Router $router, string $queue): ?array;
+
+    /**
      * Ends the DHCP lease of this MAC; the customer's router asks again.
      * Returns false when the MAC had no lease on this router.
      *

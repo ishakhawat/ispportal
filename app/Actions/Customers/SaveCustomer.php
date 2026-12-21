@@ -7,15 +7,12 @@ use App\Actions\Radius\SyncRadiusLogin;
 use App\Enums\AuditAction;
 use App\Enums\ConnectionType;
 use App\Enums\KycDocument;
-use App\Enums\LineKind;
 use App\Enums\Scope;
-use App\Enums\SettingGroup;
 use App\Models\AuditLog;
 use App\Models\Customer;
 use App\Models\Package;
 use App\Models\Pop;
 use App\Models\User;
-use App\Support\Settings;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -27,7 +24,6 @@ class SaveCustomer
         private StoreKycDocument $documents,
         private SyncRadiusLogin $radius,
         private AddProratedCharge $charge,
-        private Settings $settings,
     ) {}
 
     /**
@@ -103,7 +99,7 @@ class SaveCustomer
         $customer->save();
 
         if (! $creating && $customer->wasChanged('package_id')) {
-            $this->chargeUpgrade($customer, Package::query()->whereKey($oldPackageId)->firstOrFail());
+            $this->charge->upgrade($customer, Package::query()->whereKey($oldPackageId)->firstOrFail(), $customer->package()->firstOrFail());
         }
 
         if ($creating) {
@@ -129,19 +125,6 @@ class SaveCustomer
         );
 
         return [$customer, $replaced];
-    }
-
-    /**
-     * A dearer package from mid-period costs the difference for the days already
-     * billed. A cheaper one gives no credit: it was paid for at the old price.
-     */
-    private function chargeUpgrade(Customer $customer, Package $old): void
-    {
-        $new = $customer->package()->firstOrFail();
-
-        if ($new->price > $old->price && $this->settings->get(SettingGroup::Billing)['prorate_upgrades']) {
-            $this->charge->handle($customer, LineKind::Upgrade, "Upgrade {$old->name} → {$new->name}", $new->price - $old->price);
-        }
     }
 
     /**

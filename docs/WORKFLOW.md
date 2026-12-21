@@ -355,8 +355,15 @@ resources/css/app.css      the only place colours, fonts, radius and dark mode a
   one of its own). Sidebar layout shared with the admin console; overview, bills with
   Pay (the quick pay page), router login changed after an SMS code and pushed to
   RADIUS. Per-IP limits stay loose because customers share CGNAT addresses.
-- Part 2: usage and live speed, upgrades, static IP requests, support tickets, receipts,
-  Bangla.
+- Part 2 (built): `usage:collect` (every 5 minutes) adds the difference in each
+  `radacct` session's counters to `usage_daily`; the Usage page shows 30 days, 12 weeks
+  (Saturday first) and 12 months. Live speed is the `rate` of the customer's queue
+  `<pppoe-USERNAME>`, read every 2 s while the page is open (30 s after a router fails
+  to answer); PPPoE only. `UpgradePackage`: dearer, same kind, active, self-upgrade
+  and offered in the region, or refused; new speed by CoA, difference on the next bill.
+- Not enforced yet: fair use. `usage_daily` has the numbers and `BuildRateLimit` takes
+  `overFairUse`, but nothing slows a customer down.
+- Part 3: support tickets (with static IP requests), receipts, Bangla.
 - **Done when:** a customer cannot move to a cheaper package even through the API, and
   can change their PPPoE password after an SMS code and log in with it.
 
