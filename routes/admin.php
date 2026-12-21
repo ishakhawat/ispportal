@@ -9,6 +9,7 @@ use App\Http\Controllers\Admin\RoleController;
 use App\Http\Controllers\Admin\RouterController;
 use App\Http\Controllers\Admin\SettingsController;
 use App\Http\Controllers\Admin\StaffController;
+use App\Http\Controllers\Admin\StaticIpController;
 use App\Models\Customer;
 use App\Models\Role;
 use App\Models\User;
@@ -47,6 +48,13 @@ Route::middleware(['auth', 'verified', 'two-factor'])->prefix('admin')->group(fu
         Route::put('routers/{router}', [RouterController::class, 'update'])->name('routers.update')->can('manage-network');
         Route::post('routers/{router}/check', [RouterController::class, 'check'])->name('routers.check')->can('manage-network');
 
+        // Blocks are never deleted: released addresses keep their history in them.
+        Route::get('static-ips', [StaticIpController::class, 'index'])->name('static-ips')->can('view-network');
+        Route::post('ip-blocks', [StaticIpController::class, 'storeBlock'])->name('ip-blocks.store')->can('manage-network');
+        Route::put('ip-blocks/{ipBlock}', [StaticIpController::class, 'updateBlock'])->name('ip-blocks.update')->can('manage-network');
+        Route::post('customers/{customer}/static-ip', [StaticIpController::class, 'assign'])->name('customers.static-ip.store')->can('view', 'customer')->middleware('can:manage-network');
+        Route::delete('static-ips/{staticIp}', [StaticIpController::class, 'release'])->name('static-ips.destroy')->can('manage-network');
+
         // POPs are never deleted: customers and routers point at them.
         Route::get('pops', [PopController::class, 'index'])->name('pops.index')->can('view-network');
         Route::post('pops', [PopController::class, 'store'])->name('pops.store')->can('manage-network');
@@ -68,7 +76,6 @@ Route::middleware(['auth', 'verified', 'two-factor'])->prefix('admin')->group(fu
         // docs/WORKFLOW.md replaces its line here with the real controller.
         $planned = [
             'live-map' => ['Stage 2', 'network'],
-            'static-ips' => ['Slice 5b', 'network'],
             'upstream' => ['Slice 5', 'upstream'],
             'billing' => ['Slice 7', 'billing'],
             'tickets' => ['Slice 9', 'customers'],

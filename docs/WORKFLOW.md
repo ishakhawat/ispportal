@@ -106,7 +106,7 @@ resources/css/app.css      the only place colours, fonts, radius and dark mode a
 | `packages` / `package_region`                     | name, type, status, download/upload/burst kbps, burst seconds, night boost (start, end, speed, nights), price, reseller price, fair use GB, after-limit, self_upgrade · regions offered in                                                                   | kbps and paisa (integers); no rows in `package_region` = every region                                              |
 | `customers`                                       | code (POP-10000+id), name, phone, address, region_id (copied from the POP), pop_id, package_id, reseller_id, status, connection_type, pppoe_username, pppoe_password (encrypted), mac_address, nid (encrypted), nid_front/nid_back/photo, kyc_verified_at/by | one connection = one login; KYC images are encrypted files on the private disk. Later: router_id, balance, lat/lng |
 | `routers`                                         | pop_id, name, host (private IPv4, unique), port, api (rest or api), username, password (encrypted), radius_secret (encrypted), verify_tls, dns_servers, last check: status, version, model, cpu_load, sessions, checked_at                                   | a FreeRADIUS `nas` row per router (nasname = host, secret)                                                         |
-| `ip_blocks` / `static_ips`                        | cidr, router_id, upstream, price · ip (unique), customer_id, released_at                                                                                                                                                                                     | 7-day rest after release                                                                                           |
+| `ip_blocks` / `static_ips`                        | network, prefix, router_id, upstream, price · ip (unique), customer_id (unique), price, assigned_at, released_at                                                                                                                                             | 7-day rest after release                                                                                           |
 | `invoices` / `invoice_lines`                      | customer_id, period, due_at, status, total (paisa) · description, amount                                                                                                                                                                                     | add-ons as lines                                                                                                   |
 | `payments`                                        | invoice_id, method, gateway_txn_id (unique), amount, status, verified_at                                                                                                                                                                                     | idempotent                                                                                                         |
 | `radcheck`, `radreply`, `radacct`, `radusergroup` | FreeRADIUS schema                                                                                                                                                                                                                                            | separate DB user                                                                                                   |
@@ -229,8 +229,16 @@ resources/css/app.css      the only place colours, fonts, radius and dark mode a
 
 #### Slice 5b — Static IPs (after routers)
 
-- Blocks per router, assign, release with a 7-day rest, invoice add-on line; the
-  customer sheet shows IP, gateway and DNS to type into their router.
+- Public blocks (/22 to /30, aligned, no overlap, no private ranges) routed to one
+  router; edit changes only price and upstream. Assign on the customer's page from a
+  block on a router at their POP: next free or typed (never network, gateway or
+  broadcast). `Framed-IP-Address` goes in `radreply` and an online session is
+  disconnected once to pick it up. Release rests the address for 7 days
+  (`IpBlock::REST_DAYS`). The customer page shows IP, mask, gateway and DNS.
+- Guards: the block row is locked while picking, `static_ips.ip` and
+  `static_ips.customer_id` are unique.
+- Later: the invoice add-on line (Slice 7 reads `static_ips.price`), customer
+  requests from the portal (Slice 8), keeping a suspended customer's IP 30 days (Slice 7).
 - **Done when:** one static IP can never be on two customers.
 
 #### Slice 5 — Router drivers and wizard

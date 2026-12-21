@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
 /**
@@ -52,6 +53,12 @@ class Router extends Model
             'status' => RouterStatus::class,
             'checked_at' => 'datetime',
         ];
+    }
+
+    /** @return HasMany<IpBlock, $this> */
+    public function ipBlocks(): HasMany
+    {
+        return $this->hasMany(IpBlock::class);
     }
 
     /** @return BelongsTo<Pop, $this> */

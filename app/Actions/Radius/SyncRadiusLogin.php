@@ -8,6 +8,7 @@ use App\Enums\CustomerStatus;
 use App\Jobs\UpdateLiveSessions;
 use App\Models\Customer;
 use App\Models\Package;
+use App\Models\StaticIp;
 use App\Support\Settings;
 use Illuminate\Support\Facades\DB;
 
@@ -17,7 +18,7 @@ use Illuminate\Support\Facades\DB;
  *
  * PPPoE logs in by username and password; DHCP is known by the router's MAC, which
  * MikroTik sends as the username with no password. Static IP customers do not use
- * RADIUS. Speeds follow night boost. When an online customer's speed or access
+ * RADIUS. A static IP goes to the router as Framed-IP-Address. Speeds follow night boost. When an online customer's speed or access
  * changes, UpdateLiveSessions applies it to their session after the commit.
  */
 class SyncRadiusLogin
@@ -27,16 +28,18 @@ class SyncRadiusLogin
     /** Call inside the transaction that saves the customer. */
     public function handle(Customer $customer): void
     {
-        $old = DB::table('radreply')->where('customer_id', $customer->id)->where('attribute', 'Mikrotik-Rate-Limit')->first(['username', 'value']);
+        $old = DB::table('radreply')->where('customer_id', $customer->id)->get(['username', 'attribute', 'value'])->keyBy('attribute');
 
         DB::table('radcheck')->where('customer_id', $customer->id)->delete();
         DB::table('radreply')->where('customer_id', $customer->id)->delete();
 
         $username = $this->username($customer);
         $rate = $username === null ? null : $this->rate($this->package($customer));
+        // Read fresh: the relation may have been loaded before an assign or release.
+        $ip = StaticIp::query()->where('customer_id', $customer->id)->value('ip');
 
-        if ($old) {
-            $this->updateLive($old->username, $old->value, $username, $rate);
+        if ($old->has('Mikrotik-Rate-Limit')) {
+            $this->updateLive($old['Mikrotik-Rate-Limit']->username, $old['Mikrotik-Rate-Limit']->value, $old->get('Framed-IP-Address')?->value, $username, $rate, $ip);
         }
 
         if ($username === null) {
@@ -60,6 +63,16 @@ class SyncRadiusLogin
             'op' => ':=',
             'value' => $rate,
         ]);
+
+        if ($ip !== null) {
+            DB::table('radreply')->insert([
+                'customer_id' => $customer->id,
+                'username' => $username,
+                'attribute' => 'Framed-IP-Address',
+                'op' => ':=',
+                'value' => $ip,
+            ]);
+        }
     }
 
     /**
@@ -95,10 +108,13 @@ class SyncRadiusLogin
         return $this->rateLimit->handle($package, boosted: $package->isBoostedAt($this->settings->now()));
     }
 
-    /** Sends an online customer the change: a new speed, or a disconnect when their login went away or was renamed. */
-    private function updateLive(string $oldUsername, string $oldRate, ?string $username, ?string $rate): void
+    /**
+     * Sends an online customer the change: a new speed, or a disconnect when their
+     * login went away or was renamed, or their address changed (they reconnect to get it).
+     */
+    private function updateLive(string $oldUsername, string $oldRate, ?string $oldIp, ?string $username, ?string $rate, ?string $ip): void
     {
-        if ($username !== $oldUsername) {
+        if ($username !== $oldUsername || $ip !== $oldIp) {
             UpdateLiveSessions::dispatch([$oldUsername], null)->afterCommit();
         } elseif ($rate !== $oldRate) {
             UpdateLiveSessions::dispatch([$username], $rate)->afterCommit();

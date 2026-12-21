@@ -11,9 +11,11 @@ use App\Enums\CustomerStatus;
 use App\Enums\KycDocument;
 use App\Enums\PackageStatus;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\AssignStaticIpRequest;
 use App\Http\Requests\Admin\SaveCustomerRequest;
 use App\Models\AuditLog;
 use App\Models\Customer;
+use App\Models\IpBlock;
 use App\Models\Package;
 use App\Models\Pop;
 use App\Models\User;
@@ -94,7 +96,8 @@ class CustomerController extends Controller
 
     public function show(Request $request, Customer $customer): Response
     {
-        $customer->load(['package', 'pop.region', 'reseller:id,name', 'kycVerifier:id,name']);
+        $customer->load(['package', 'pop.region', 'reseller:id,name', 'kycVerifier:id,name', 'staticIp.block.router']);
+        $canManageIps = Gate::allows('manage-network');
 
         return Inertia::render('admin/customers/Show', [
             'customer' => [
@@ -120,6 +123,11 @@ class CustomerController extends Controller
             ],
             'canEdit' => $this->actor($request)->can('update', $customer),
             'canKick' => Gate::allows('manage-suspend') && $this->canBeKicked($customer),
+            'staticIp' => $this->staticIp($customer),
+            'ipBlocks' => $canManageIps && ! $customer->staticIp ? $this->ipBlocksFor($customer) : [],
+            'canManageIps' => $canManageIps,
+            'currency' => $this->settings->currency()->symbol(),
+            'restDays' => IpBlock::REST_DAYS,
         ]);
     }
 
@@ -165,6 +173,47 @@ class CustomerController extends Controller
         Inertia::flash('toast', $toast);
 
         return to_route('admin.customers.show', $customer);
+    }
+
+    /**
+     * What the customer types into their router for a static IP, or null.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function staticIp(Customer $customer): ?array
+    {
+        $staticIp = $customer->staticIp;
+
+        if (! $staticIp) {
+            return null;
+        }
+
+        return [
+            'id' => $staticIp->id,
+            'ip' => $staticIp->ip,
+            'netmask' => $staticIp->block->netmask(),
+            'prefix' => $staticIp->block->prefix,
+            'gateway' => $staticIp->block->gateway(),
+            'dns' => $staticIp->block->router->dns_servers ? str_replace(',', ', ', $staticIp->block->router->dns_servers) : null,
+            'price' => Money::format($staticIp->price, $this->settings->currency()),
+            'since' => $staticIp->assigned_at?->toFormattedDateString(),
+        ];
+    }
+
+    /**
+     * Blocks on routers at the customer's POP, with the address they would get.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function ipBlocksFor(Customer $customer): array
+    {
+        return array_values(AssignStaticIpRequest::blocksFor($customer)->with('router:id,name')->orderBy('network')->get()
+            ->map(fn (IpBlock $block) => [
+                'value' => (string) $block->id,
+                'label' => "{$block->cidr()} · {$block->router->name}",
+                'price' => Money::toDecimal($block->price),
+                'next_free' => $block->nextFree(),
+            ])->all());
     }
 
     private function canBeKicked(Customer $customer): bool

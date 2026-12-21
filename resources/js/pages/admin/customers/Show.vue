@@ -1,10 +1,14 @@
 <script setup lang="ts">
 import { Form, Head, Link, usePage } from '@inertiajs/vue3';
 import { BadgeCheck, KeyRound, Pencil, Unplug } from '@lucide/vue';
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
 import CustomerController from '@/actions/App/Http/Controllers/Admin/CustomerController';
+import StaticIpController from '@/actions/App/Http/Controllers/Admin/StaticIpController';
 import Heading from '@/components/Heading.vue';
+import ReleaseStaticIpButton from '@/components/ReleaseStaticIpButton.vue';
+import SelectField from '@/components/SelectField.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
+import TextField from '@/components/TextField.vue';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
@@ -15,8 +19,9 @@ import {
     CardTitle,
 } from '@/components/ui/card';
 import { Spinner } from '@/components/ui/spinner';
+import { staticIps } from '@/routes/admin';
 import { edit } from '@/routes/admin/customers';
-import type { CustomerKyc, StatusValue } from '@/types';
+import type { CustomerKyc, Option, StatusValue } from '@/types';
 
 const props = defineProps<{
     customer: {
@@ -38,7 +43,29 @@ const props = defineProps<{
     };
     canEdit: boolean;
     canKick: boolean;
+    staticIp: {
+        id: number;
+        ip: string;
+        netmask: string;
+        prefix: number;
+        gateway: string;
+        dns: string | null;
+        price: string;
+        since: string | null;
+    } | null;
+    ipBlocks: (Option & { price: string; next_free: string | null })[];
+    canManageIps: boolean;
+    currency: string;
+    restDays: number;
 }>();
+
+// Assigning: the block picks the default price and the address offered.
+const blockId = ref(props.ipBlocks[0]?.value ?? '');
+const block = computed(() =>
+    props.ipBlocks.find((option) => option.value === blockId.value),
+);
+const price = ref(block.value?.price ?? '');
+watch(block, (picked) => (price.value = picked?.price ?? ''));
 
 // Sent once, right after a save that set a new router password.
 const page = usePage();
@@ -193,6 +220,127 @@ const kycReady = computed(
                             </dd>
                         </div>
                     </dl>
+                </CardContent>
+            </Card>
+
+            <Card v-if="staticIp || canManageIps" class="lg:col-span-2">
+                <CardHeader>
+                    <CardTitle>Static IP</CardTitle>
+                    <CardDescription v-if="staticIp">
+                        Since {{ staticIp.since ?? '—' }} · {{ staticIp.price }}
+                        a month. A static IP connection types these into its
+                        router; PPPoE and DHCP routers get them by RADIUS.
+                    </CardDescription>
+                    <CardDescription v-else>
+                        A public address from a block on a router at
+                        {{ customer.pop }}. If they are online, their router
+                        reconnects once to get it.
+                    </CardDescription>
+                </CardHeader>
+                <CardContent>
+                    <div
+                        v-if="staticIp"
+                        class="flex flex-wrap items-end justify-between gap-4"
+                    >
+                        <dl
+                            class="grid flex-1 gap-x-6 gap-y-4 text-sm sm:grid-cols-4"
+                        >
+                            <div>
+                                <dt class="text-muted-foreground">
+                                    IP address
+                                </dt>
+                                <dd class="font-mono font-medium select-all">
+                                    {{ staticIp.ip }}
+                                </dd>
+                            </div>
+                            <div>
+                                <dt class="text-muted-foreground">
+                                    Subnet mask
+                                </dt>
+                                <dd class="font-mono font-medium">
+                                    {{ staticIp.netmask }}
+                                    <span class="text-muted-foreground"
+                                        >/{{ staticIp.prefix }}</span
+                                    >
+                                </dd>
+                            </div>
+                            <div>
+                                <dt class="text-muted-foreground">Gateway</dt>
+                                <dd class="font-mono font-medium select-all">
+                                    {{ staticIp.gateway }}
+                                </dd>
+                            </div>
+                            <div>
+                                <dt class="text-muted-foreground">DNS</dt>
+                                <dd class="font-mono font-medium">
+                                    {{ staticIp.dns ?? '—' }}
+                                </dd>
+                            </div>
+                        </dl>
+                        <ReleaseStaticIpButton
+                            v-if="canManageIps"
+                            :static-ip="staticIp"
+                            :customer="customer.name"
+                            :rest-days="restDays"
+                        />
+                    </div>
+                    <Form
+                        v-else-if="ipBlocks.length"
+                        v-bind="StaticIpController.assign.form(customer.id)"
+                        class="grid gap-4 sm:grid-cols-3"
+                        :options="{ preserveScroll: true }"
+                        v-slot="{ errors, processing }"
+                    >
+                        <SelectField
+                            id="static-ip-block"
+                            v-model="blockId"
+                            label="Block"
+                            name="ip_block_id"
+                            :options="ipBlocks"
+                            :error="errors.ip_block_id"
+                        />
+                        <TextField
+                            id="static-ip-address"
+                            label="IP address (optional)"
+                            name="ip"
+                            :error="errors.ip"
+                            :hint="
+                                block?.next_free
+                                    ? `Leave blank for the next free: ${block.next_free}.`
+                                    : 'This block has no free address.'
+                            "
+                            inputmode="decimal"
+                            autocomplete="off"
+                            spellcheck="false"
+                            :placeholder="block?.next_free ?? ''"
+                        />
+                        <TextField
+                            id="static-ip-price"
+                            v-model="price"
+                            label="Price a month"
+                            name="price"
+                            :error="errors.price"
+                            :prefix="currency"
+                            required
+                            inputmode="decimal"
+                        />
+                        <div class="sm:col-span-3">
+                            <Button type="submit" :disabled="processing">
+                                <Spinner v-if="processing" />
+                                Assign static IP
+                            </Button>
+                        </div>
+                    </Form>
+                    <p v-else class="text-sm text-muted-foreground">
+                        No IP block is routed to a router at {{ customer.pop }}
+                        yet.
+                        <Link
+                            :href="staticIps()"
+                            class="font-medium text-foreground underline underline-offset-4"
+                            >Add a block</Link
+                        >
+                        first.
+                    </p>
                 </CardContent>
             </Card>
 

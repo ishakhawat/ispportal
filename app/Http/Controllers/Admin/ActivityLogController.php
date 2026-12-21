@@ -18,6 +18,7 @@ use App\Enums\Scope;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\Customer;
+use App\Models\IpBlock;
 use App\Models\Region;
 use App\Models\Role;
 use App\Models\Router;
@@ -110,6 +111,10 @@ class ActivityLogController extends Controller
         $subject = $log->subject;
 
         // A deleted role is gone, but its name is kept in the log entry.
+        if ($subject instanceof IpBlock) {
+            return $subject->cidr();
+        }
+
         return $subject->name ?? $log->before['name'] ?? '#'.$log->getAttribute('subject_id');
     }
 
@@ -207,6 +212,8 @@ class ActivityLogController extends Controller
             'verify_tls' => __('Trusted certificate'),
             'api' => __('RouterOS'),
             'dns_servers' => __('DNS servers'),
+            'cidr' => __('Block'),
+            'static_ip' => __('Static IP'),
             // download_kbps reads as Download, logo_path as Logo path.
             default => ucfirst(str_replace(['_kbps', '_'], ['', ' '], $key)),
         };

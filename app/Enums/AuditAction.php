@@ -29,6 +29,10 @@ enum AuditAction: string
     case CustomerKicked = 'customer.kicked';
     case RouterCreated = 'router.created';
     case RouterUpdated = 'router.updated';
+    case IpBlockCreated = 'ip_block.created';
+    case IpBlockUpdated = 'ip_block.updated';
+    case StaticIpAssigned = 'static_ip.assigned';
+    case StaticIpReleased = 'static_ip.released';
 
     public function label(): string
     {
@@ -51,6 +55,10 @@ enum AuditAction: string
             self::CustomerKicked => 'Disconnected customer',
             self::RouterCreated => 'Added router',
             self::RouterUpdated => 'Edited router',
+            self::IpBlockCreated => 'Added IP block',
+            self::IpBlockUpdated => 'Edited IP block',
+            self::StaticIpAssigned => 'Assigned static IP',
+            self::StaticIpReleased => 'Released static IP',
         };
     }
 }
