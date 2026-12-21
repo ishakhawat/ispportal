@@ -10,7 +10,8 @@ use App\Support\Settings;
 
 /**
  * Fills in the event's template (Settings › SMS & notifications) and queues it
- * for the customer, after the transaction commits. Switched-off events send nothing.
+ * for the customer, after the transaction commits. Switched-off events send
+ * nothing, except the one-time code customers sign in with.
  */
 class SendSms
 {
@@ -23,7 +24,7 @@ class SendSms
     {
         $template = $this->settings->get(SettingGroup::Sms)['events'][$event->value] ?? null;
 
-        if (! ($template['enabled'] ?? false)) {
+        if (! ($template['enabled'] ?? false) && ! $event->required()) {
             return;
         }
 
@@ -33,7 +34,7 @@ class SendSms
             'package' => $customer->package->name,
             ...$values,
         ];
-        $text = strtr($template['template'], array_combine(
+        $text = strtr($template['template'] ?? $event->defaultTemplate(), array_combine(
             array_map(fn (string $key) => '{'.$key.'}', array_keys($placeholders)),
             $placeholders,
         ));

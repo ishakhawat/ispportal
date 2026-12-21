@@ -103,7 +103,7 @@ class SettingsController extends Controller
             SettingGroup::Tax => ['currencySymbol' => $currency->symbol()],
             SettingGroup::Sms => [
                 'providers' => SmsProvider::options(),
-                'events' => collect(SmsEvent::cases())->map(fn (SmsEvent $e) => ['value' => $e->value, 'label' => $e->label()]),
+                'events' => collect(SmsEvent::cases())->map(fn (SmsEvent $e) => ['value' => $e->value, 'label' => $e->label(), 'required' => $e->required()]),
             ],
             default => [],
         };

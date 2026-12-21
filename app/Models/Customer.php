@@ -7,6 +7,8 @@ use App\Enums\CustomerStatus;
 use App\Enums\Scope;
 use Carbon\CarbonImmutable;
 use Database\Factories\CustomerFactory;
+use Illuminate\Auth\Authenticatable;
+use Illuminate\Contracts\Auth\Authenticatable as AuthenticatableContract;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Builder;
@@ -20,6 +22,7 @@ use Illuminate\Support\Carbon;
 /**
  * A subscriber. Their router login lives here too: one connection, one login
  * (a PPPoE username and password, or the router's MAC address for DHCP).
+ * They sign in to the customer portal with the "customer" guard.
  *
  * @property int $id
  * @property string|null $code
@@ -53,10 +56,18 @@ use Illuminate\Support\Carbon;
  */
 #[Fillable(['name', 'phone', 'address', 'pop_id', 'package_id', 'status', 'connection_type', 'pppoe_username', 'pppoe_password', 'mac_address', 'nid', 'expires_at'])]
 #[Hidden(['pppoe_password', 'nid'])]
-class Customer extends Model
+class Customer extends Model implements AuthenticatableContract
 {
+    use Authenticatable;
+
     /** @use HasFactory<CustomerFactory> */
     use HasFactory;
+
+    /** Portal sign-in is by SMS code each time: no password and no "remember me". */
+    public function getRememberTokenName(): string
+    {
+        return '';
+    }
 
     protected static function booted(): void
     {

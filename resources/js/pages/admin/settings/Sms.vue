@@ -24,7 +24,7 @@ const props = defineProps<{
         events: Record<string, SmsTemplate>;
     };
     providers: Option[];
-    events: Option[];
+    events: (Option & { required: boolean })[];
     canManage: boolean;
 }>();
 
@@ -121,7 +121,19 @@ function length(text: string): string {
                     :key="event.value"
                     class="grid gap-3 border-b pb-6 last:border-0 last:pb-0"
                 >
+                    <template v-if="event.required">
+                        <p class="text-sm font-medium">{{ event.label }}</p>
+                        <p class="-mt-2 text-sm text-muted-foreground">
+                            Always sent: customers need it to sign in.
+                        </p>
+                        <input
+                            type="hidden"
+                            :name="`events[${event.value}][enabled]`"
+                            value="1"
+                        />
+                    </template>
                     <SwitchField
+                        v-else
                         :id="`sms-${event.value}-enabled`"
                         v-model="messages[event.value].enabled"
                         :name="`events[${event.value}][enabled]`"

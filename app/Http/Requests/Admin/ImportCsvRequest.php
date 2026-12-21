@@ -39,7 +39,7 @@ class ImportCsvRequest extends FormRequest
         return [
             // shortcut: CSV only; .xlsx needs a spreadsheet library, so staff use "Save as CSV UTF-8".
             'file' => ['required', 'file', 'mimes:csv,txt', 'max:4096'],
-            'pop_id' => ['required', 'integer', Rule::in(Pop::visibleTo($this->user())->pluck('id'))],
+            'pop_id' => ['required', 'integer', Rule::in(Pop::visibleTo($this->user('web'))->pluck('id'))],
             'package_id' => ['required', 'integer', 'exists:packages,id'],
             'status' => ['required', Rule::enum(CustomerStatus::class)->only([CustomerStatus::Pending, CustomerStatus::Active])],
             'check_only' => ['boolean'],

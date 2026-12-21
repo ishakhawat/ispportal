@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Enums\SettingGroup;
+use App\Models\Customer;
 use App\Support\Settings;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -43,11 +44,17 @@ class HandleInertiaRequests extends Middleware
             'name' => config('app.name'),
             'company' => fn () => $this->company(),
             'auth' => [
-                'user' => $request->user()?->only(['id', 'name', 'email', 'email_verified_at', 'created_at', 'updated_at']),
+                'user' => $request->user('web')?->only(['id', 'name', 'email', 'email_verified_at', 'created_at', 'updated_at']),
                 // area => none|view|manage; the menu hides what the user cannot open.
                 // Display only: every route checks its own permission on the server.
-                'access' => $request->user()?->role?->permissionMap() ?? [],
+                'access' => $request->user('web')?->role?->permissionMap() ?? [],
             ],
+            // The customer signed in to the portal, if any: their name for the sidebar.
+            'customer' => function () use ($request) {
+                $customer = $request->user('customer');
+
+                return $customer instanceof Customer ? ['name' => $customer->name, 'code' => $customer->code] : null;
+            },
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
         ];
     }

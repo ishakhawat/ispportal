@@ -21,6 +21,10 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->alias(['two-factor' => EnsureTwoFactorEnabled::class]);
 
+        // The customer portal (/my) has its own sign-in page and home.
+        $middleware->redirectGuestsTo(fn (Request $request) => route($request->is('my', 'my/*') ? 'portal.login' : 'login'));
+        $middleware->redirectUsersTo(fn (Request $request) => route($request->is('my', 'my/*') ? 'portal.home' : 'dashboard'));
+
         // Payment gateways post results from their own sites; CompleteCheckout verifies each with the gateway.
         $middleware->validateCsrfTokens(except: ['payments/*']);
 

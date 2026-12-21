@@ -3,9 +3,11 @@ import { Form, Head, usePage } from '@inertiajs/vue3';
 import { computed } from 'vue';
 import QuickPayController from '@/actions/App/Http/Controllers/Pay/QuickPayController';
 import TextField from '@/components/TextField.vue';
+import TextLink from '@/components/TextLink.vue';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
+import { login } from '@/routes/portal';
 
 defineOptions({
     layout: {
@@ -61,4 +63,9 @@ const status = computed(
             Find my bill
         </Button>
     </Form>
+
+    <p class="text-center text-sm text-muted-foreground">
+        Want to see all your bills?
+        <TextLink :href="login()">Sign in to My account</TextLink>.
+    </p>
 </template>

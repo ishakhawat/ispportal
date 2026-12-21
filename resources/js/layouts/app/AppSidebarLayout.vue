@@ -1,12 +1,15 @@
 <script setup lang="ts">
+import { usePage } from '@inertiajs/vue3';
+import { computed } from 'vue';
 import AppContent from '@/components/AppContent.vue';
 import AppShell from '@/components/AppShell.vue';
 import AppSidebar from '@/components/AppSidebar.vue';
-import { computed } from 'vue';
 import AppSidebarHeader from '@/components/AppSidebarHeader.vue';
+import NavUser from '@/components/NavUser.vue';
 import { Toaster } from '@/components/ui/sonner';
 import { useCurrentUrl } from '@/composables/useCurrentUrl';
-import { adminBreadcrumbs } from '@/navigation/admin';
+import { adminBreadcrumbs, visibleNavigation } from '@/navigation/admin';
+import { dashboard } from '@/routes';
 import type { BreadcrumbItem } from '@/types';
 
 type Props = {
@@ -18,6 +21,8 @@ const props = withDefaults(defineProps<Props>(), {
 });
 
 const { currentUrl } = useCurrentUrl();
+const page = usePage();
+const navigation = computed(() => visibleNavigation(page.props.auth.access));
 
 // Pages may pass their own trail; otherwise it comes from the admin menu.
 const trail = computed(() =>
@@ -29,7 +34,11 @@ const trail = computed(() =>
 
 <template>
     <AppShell variant="sidebar">
-        <AppSidebar />
+        <AppSidebar :groups="navigation" :home="dashboard()">
+            <template #footer>
+                <NavUser />
+            </template>
+        </AppSidebar>
         <AppContent variant="sidebar" class="min-w-0 overflow-x-clip">
             <AppSidebarHeader :breadcrumbs="trail" />
             <slot />

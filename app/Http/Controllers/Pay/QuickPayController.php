@@ -52,7 +52,7 @@ class QuickPayController extends Controller
             return back();
         }
 
-        return redirect()->to($this->invoiceLink($invoice));
+        return redirect()->to(self::invoiceLink($invoice));
     }
 
     public function invoice(Invoice $invoice): Response
@@ -95,7 +95,7 @@ class QuickPayController extends Controller
             'amount' => Money::format($checkout->amount, $checkout->currency),
             'failure' => $checkout->failure,
             'paidUntil' => $checkout->status === CheckoutStatus::Paid ? $checkout->invoice->customer->expires_at?->toFormattedDateString() : null,
-            'retry' => $checkout->invoice->status === InvoiceStatus::Unpaid ? $this->invoiceLink($checkout->invoice) : null,
+            'retry' => $checkout->invoice->status === InvoiceStatus::Unpaid ? self::invoiceLink($checkout->invoice) : null,
         ]);
     }
 
@@ -104,7 +104,8 @@ class QuickPayController extends Controller
         return URL::temporarySignedRoute('pay.result', now()->addMinutes(self::LINK_MINUTES), ['checkout' => $checkout]);
     }
 
-    private function invoiceLink(Invoice $invoice): string
+    /** The bill's pay page; the customer portal sends its Pay buttons here too. */
+    public static function invoiceLink(Invoice $invoice): string
     {
         return URL::temporarySignedRoute('pay.invoice', now()->addMinutes(self::LINK_MINUTES), ['invoice' => $invoice]);
     }

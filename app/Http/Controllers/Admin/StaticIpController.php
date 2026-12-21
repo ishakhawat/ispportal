@@ -125,6 +125,6 @@ class StaticIpController extends Controller
     private function authorizeBlock(Request $request, IpBlock $block): void
     {
         // Staff outside the router's region may not touch its blocks, even with the id.
-        abort_unless(IpBlock::visibleTo($request->user())->whereKey($block->id)->exists(), 403);
+        abort_unless(IpBlock::visibleTo($request->user('web'))->whereKey($block->id)->exists(), 403);
     }
 }

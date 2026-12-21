@@ -2,6 +2,7 @@ import { createInertiaApp } from '@inertiajs/vue3';
 import { initializeTheme } from '@/composables/useAppearance';
 import AppLayout from '@/layouts/AppLayout.vue';
 import AuthLayout from '@/layouts/AuthLayout.vue';
+import PortalLayout from '@/layouts/PortalLayout.vue';
 import SettingsLayout from '@/layouts/settings/Layout.vue';
 import { initializeFlashToast } from '@/lib/flashToast';
 
@@ -13,7 +14,10 @@ void createInertiaApp({
         switch (true) {
             case name.startsWith('auth/'):
             case name.startsWith('pay/'):
+            case name.startsWith('portal/auth/'):
                 return AuthLayout;
+            case name.startsWith('portal/'):
+                return PortalLayout;
             case name.startsWith('settings/'):
                 return [AppLayout, SettingsLayout];
             default:

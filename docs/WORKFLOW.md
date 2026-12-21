@@ -349,6 +349,14 @@ resources/css/app.css      the only place colours, fonts, radius and dark mode a
 - OTP login, overview, pay, usage (live speed + daily/weekly/monthly), packages (upgrade
   only; lower packages are staff-only and enforced on the server), router login (PPPoE
   username/password with SMS code), static IP request, support, Bangla.
+- Part 1 (built): `/my`, a `customer` guard. Sign-in by mobile number and a 6-digit
+  SMS code (`SmsCode`: 5 minutes, 5 guesses, 3 codes per number per 15 minutes; the
+  same page whether or not the number is ours; a phone on several connections picks
+  one of its own). Sidebar layout shared with the admin console; overview, bills with
+  Pay (the quick pay page), router login changed after an SMS code and pushed to
+  RADIUS. Per-IP limits stay loose because customers share CGNAT addresses.
+- Part 2: usage and live speed, upgrades, static IP requests, support tickets, receipts,
+  Bangla.
 - **Done when:** a customer cannot move to a cheaper package even through the API, and
   can change their PPPoE password after an SMS code and log in with it.
 

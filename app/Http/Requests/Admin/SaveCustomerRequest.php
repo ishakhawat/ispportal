@@ -25,7 +25,10 @@ use Illuminate\Validation\Validator;
 class SaveCustomerRequest extends FormRequest
 {
     /** MikroTik and RADIUS take printable ASCII without spaces. */
-    private const PASSWORD = 'regex:/^[\x21-\x7E]+$/';
+    /** Printable ASCII without spaces: RouterOS and RADIUS take it as it is. */
+    public const PASSWORD = 'regex:/^[\x21-\x7E]+$/';
+
+    public const USERNAME = 'regex:/^[a-z0-9][a-z0-9._-]{2,31}$/';
 
     protected function prepareForValidation(): void
     {
@@ -72,7 +75,7 @@ class SaveCustomerRequest extends FormRequest
             'status' => ['required', Rule::enum(CustomerStatus::class)
                 ->only($customer ? CustomerStatus::cases() : [CustomerStatus::Pending, CustomerStatus::Active])],
             'connection_type' => ['required', Rule::enum(ConnectionType::class)],
-            'pppoe_username' => ['nullable', 'regex:/^[a-z0-9][a-z0-9._-]{2,31}$/', Rule::unique('customers')->ignore($customer)],
+            'pppoe_username' => ['nullable', self::USERNAME, Rule::unique('customers')->ignore($customer)],
             'pppoe_password' => ['nullable', 'string', 'min:6', 'max:32', self::PASSWORD],
             'mac_address' => ['nullable', 'required_if:connection_type,'.ConnectionType::Dhcp->value,
                 'regex:/^([0-9A-F]{2}:){5}[0-9A-F]{2}$/', Rule::unique('customers')->ignore($customer)],

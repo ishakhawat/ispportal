@@ -45,8 +45,8 @@ class PackageController extends Controller
                 'name' => $package->name,
                 'type' => $package->type->label(),
                 'status' => ['label' => $package->status->label(), 'tone' => $package->status->tone()],
-                'speed' => $this->mbps($package->download_kbps).' / '.$this->mbps($package->upload_kbps),
-                'burst' => $package->burst_kbps ? __(':speed for :seconds s', ['speed' => $this->mbps($package->burst_kbps), 'seconds' => $package->burst_seconds]) : null,
+                'speed' => Package::mbps($package->download_kbps).' / '.Package::mbps($package->upload_kbps),
+                'burst' => $package->burst_kbps ? __(':speed for :seconds s', ['speed' => Package::mbps($package->burst_kbps), 'seconds' => $package->burst_seconds]) : null,
                 'price' => Money::format($package->price, $currency),
                 'customers' => (int) $package->getAttribute('customers_count'),
                 'night_boost' => $package->night_boost
@@ -132,10 +132,5 @@ class PackageController extends Controller
         Inertia::flash('toast', ['type' => 'success', 'message' => $message]);
 
         return to_route('admin.packages.edit', $package);
-    }
-
-    private function mbps(int $kbps): string
-    {
-        return $kbps % 1000 === 0 ? intdiv($kbps, 1000).'M' : round($kbps / 1000, 1).'M';
     }
 }

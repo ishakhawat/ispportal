@@ -112,4 +112,10 @@ class Package extends Model
         // The night belongs to the evening it started on: 01:00 Friday is Thursday night.
         return $inWindow && $this->night_days->includes($at->copy()->subHours(12));
     }
+
+    /** 20000 kbps as "20M", 1500 as "1.5M". */
+    public static function mbps(int $kbps): string
+    {
+        return $kbps % 1000 === 0 ? intdiv($kbps, 1000).'M' : round($kbps / 1000, 1).'M';
+    }
 }

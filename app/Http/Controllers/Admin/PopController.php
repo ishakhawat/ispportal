@@ -56,7 +56,7 @@ class PopController extends Controller
     public function update(SavePopRequest $request, Pop $pop): RedirectResponse
     {
         // Staff outside the POP's region may not touch it, even with the id.
-        abort_unless(Pop::visibleTo($request->user())->whereKey($pop->id)->exists(), 403);
+        abort_unless(Pop::visibleTo($request->user('web'))->whereKey($pop->id)->exists(), 403);
 
         $before = $this->snapshot($pop);
         $pop->update($request->validated());

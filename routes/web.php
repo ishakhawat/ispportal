@@ -5,7 +5,7 @@ use App\Http\Controllers\Pay\QuickPayController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
-// Staff sign in at /login; customers pay at /pay without signing in.
+// Staff sign in at /login; customers sign in at /my, or pay at /pay without signing in.
 Route::get('/', fn (Request $request) => redirect($request->user() ? '/admin' : '/pay'))->name('home');
 
 Route::get('pay', [QuickPayController::class, 'find'])->name('pay.find');
@@ -30,4 +30,5 @@ Route::fallback(function (Request $request) {
 });
 
 require __DIR__.'/admin.php';
+require __DIR__.'/portal.php';
 require __DIR__.'/settings.php';

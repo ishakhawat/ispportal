@@ -1,9 +1,8 @@
 <script setup lang="ts">
-import { Link, usePage } from '@inertiajs/vue3';
-import { computed } from 'vue';
+import type { InertiaLinkProps } from '@inertiajs/vue3';
+import { Link } from '@inertiajs/vue3';
 import AppLogo from '@/components/AppLogo.vue';
 import NavMain from '@/components/NavMain.vue';
-import NavUser from '@/components/NavUser.vue';
 import {
     Sidebar,
     SidebarContent,
@@ -13,11 +12,13 @@ import {
     SidebarMenuButton,
     SidebarMenuItem,
 } from '@/components/ui/sidebar';
-import { visibleNavigation } from '@/navigation/admin';
-import { dashboard } from '@/routes';
+import type { NavGroup } from '@/types';
 
-const page = usePage();
-const navigation = computed(() => visibleNavigation(page.props.auth.access));
+/** The sidebar of the admin console and of the customer portal; each passes its own menu and footer. */
+defineProps<{
+    groups: NavGroup[];
+    home: NonNullable<InertiaLinkProps['href']>;
+}>();
 </script>
 
 <template>
@@ -26,7 +27,7 @@ const navigation = computed(() => visibleNavigation(page.props.auth.access));
             <SidebarMenu>
                 <SidebarMenuItem>
                     <SidebarMenuButton size="lg" as-child>
-                        <Link :href="dashboard()">
+                        <Link :href="home">
                             <AppLogo />
                         </Link>
                     </SidebarMenuButton>
@@ -35,12 +36,11 @@ const navigation = computed(() => visibleNavigation(page.props.auth.access));
         </SidebarHeader>
 
         <SidebarContent>
-            <NavMain :groups="navigation" />
+            <NavMain :groups="groups" />
         </SidebarContent>
 
         <SidebarFooter>
-            <NavUser />
+            <slot name="footer" />
         </SidebarFooter>
     </Sidebar>
-    <slot />
 </template>

@@ -12,6 +12,7 @@ import { store } from '@/routes/login';
 import { request } from '@/routes/password';
 import PasskeyVerify from '@/components/PasskeyVerify.vue';
 import { find } from '@/routes/pay';
+import { login as portalLogin } from '@/routes/portal';
 
 defineOptions({
     layout: {
@@ -106,5 +107,7 @@ defineProps<{
     <p class="text-center text-sm text-muted-foreground">
         A customer paying a bill?
         <TextLink :href="find()">Quick pay</TextLink>, no sign-in needed.
+        Customers sign in at
+        <TextLink :href="portalLogin()">My account</TextLink>.
     </p>
 </template>

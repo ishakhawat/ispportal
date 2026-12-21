@@ -1,0 +1,80 @@
+<?php
+
+namespace App\Http\Controllers\Portal;
+
+use App\Enums\ConnectionType;
+use App\Enums\InvoiceStatus;
+use App\Enums\SettingGroup;
+use App\Http\Controllers\Controller;
+use App\Http\Controllers\Pay\QuickPayController;
+use App\Models\Customer;
+use App\Models\Invoice;
+use App\Models\Package;
+use App\Support\BillingCalendar;
+use App\Support\Money;
+use App\Support\Settings;
+use Illuminate\Container\Attributes\CurrentUser;
+use Illuminate\Http\RedirectResponse;
+use Inertia\Inertia;
+use Inertia\Response;
+
+/** The signed-in customer's overview and bills. Pay buttons lead to the same pay page as quick pay. */
+class HomeController extends Controller
+{
+    public function __construct(private BillingCalendar $calendar, private Settings $settings) {}
+
+    public function show(#[CurrentUser('customer')] Customer $customer): Response
+    {
+        $customer->load('package');
+        $due = $customer->invoices()->where('status', InvoiceStatus::Unpaid)->oldest('due_at')->first();
+
+        return Inertia::render('portal/Home', [
+            'account' => [
+                'name' => $customer->name,
+                'status' => ['value' => $customer->status->value, 'label' => $customer->status->label(), 'tone' => $customer->status->tone()],
+                'package' => $customer->package->name,
+                'speed' => Package::mbps($customer->package->download_kbps).' / '.Package::mbps($customer->package->upload_kbps),
+                'paid_until' => $customer->expires_at?->toFormattedDateString(),
+                'connection' => $customer->connection_type->label(),
+                'username' => $customer->connection_type === ConnectionType::Pppoe ? $customer->pppoe_username : null,
+            ],
+            'due' => $due ? $this->row($due) : null,
+            'invoices' => $customer->invoices()->latest('period_start')->limit(4)->get()->map(fn (Invoice $invoice) => $this->row($invoice)),
+            'hotline' => $this->settings->get(SettingGroup::Company)['phone'],
+        ]);
+    }
+
+    public function bills(#[CurrentUser('customer')] Customer $customer): Response
+    {
+        return Inertia::render('portal/Bills', [
+            'invoices' => $customer->invoices()->latest('period_start')->paginate(12)->through(fn (Invoice $invoice) => $this->row($invoice)),
+        ]);
+    }
+
+    public function pay(#[CurrentUser('customer')] Customer $customer, Invoice $invoice): RedirectResponse
+    {
+        abort_unless($invoice->customer_id === $customer->id, 404);
+
+        if ($invoice->status !== InvoiceStatus::Unpaid) {
+            return to_route('portal.bills');
+        }
+
+        return redirect()->to(QuickPayController::invoiceLink($invoice));
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function row(Invoice $invoice): array
+    {
+        return [
+            'id' => $invoice->id,
+            'number' => $invoice->number,
+            'period' => $this->calendar->describe($invoice->period_start, $invoice->period_end),
+            'total' => Money::format($invoice->total, $invoice->currency),
+            'due' => $invoice->due_at->toFormattedDateString(),
+            'paid' => $invoice->paid_at?->toFormattedDateString(),
+            'status' => $invoice->state($this->calendar->today()),
+        ];
+    }
+}

@@ -20,6 +20,8 @@ declare module '@inertiajs/core' {
             name: string;
             company: { name: string; logo_url: string | null };
             auth: Auth;
+            /** The customer signed in to the portal, if any. */
+            customer: { name: string; code: string | null } | null;
             sidebarOpen: boolean;
             [key: string]: unknown;
         };

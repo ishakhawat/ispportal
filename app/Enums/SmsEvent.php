@@ -24,7 +24,7 @@ enum SmsEvent: string
             self::PaymentReceived => 'Payment received',
             self::Suspended => 'Connection suspended',
             self::Restored => 'Connection restored',
-            self::LoginCode => 'Sign-in code',
+            self::LoginCode => 'One-time code',
         };
     }
 
@@ -36,8 +36,14 @@ enum SmsEvent: string
             self::PaymentReceived => 'Thank you {name}. We received Tk {amount}. ID: {customer_id}',
             self::Suspended => 'Dear {name}, your internet is paused for an unpaid bill of Tk {amount}. Pay to reconnect. ID: {customer_id}',
             self::Restored => 'Dear {name}, your internet is back on. Thank you. ID: {customer_id}',
-            self::LoginCode => 'Your sign-in code is {code}. It expires in 5 minutes. Never share it.',
+            self::LoginCode => 'Your code is {code}. It expires in 5 minutes. Never share it with anyone.',
         };
+    }
+
+    /** Sent even when switched off: without it customers cannot sign in. */
+    public function required(): bool
+    {
+        return $this === self::LoginCode;
     }
 
     /** @return array<string, array{enabled: bool, template: string}> */
