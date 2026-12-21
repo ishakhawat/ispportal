@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Form, Head, Link, usePage } from '@inertiajs/vue3';
-import { BadgeCheck, KeyRound, Pencil } from '@lucide/vue';
+import { BadgeCheck, KeyRound, Pencil, Unplug } from '@lucide/vue';
 import { computed } from 'vue';
 import CustomerController from '@/actions/App/Http/Controllers/Admin/CustomerController';
 import Heading from '@/components/Heading.vue';
@@ -14,6 +14,7 @@ import {
     CardHeader,
     CardTitle,
 } from '@/components/ui/card';
+import { Spinner } from '@/components/ui/spinner';
 import { edit } from '@/routes/admin/customers';
 import type { CustomerKyc, StatusValue } from '@/types';
 
@@ -36,6 +37,7 @@ const props = defineProps<{
         kyc: CustomerKyc;
     };
     canEdit: boolean;
+    canKick: boolean;
 }>();
 
 // Sent once, right after a save that set a new router password.
@@ -68,6 +70,22 @@ const kycReady = computed(
                     :tone="customer.status.tone"
                     :label="customer.status.label"
                 />
+                <Form
+                    v-if="canKick"
+                    v-bind="CustomerController.kick.form(customer.id)"
+                    :options="{ preserveScroll: true }"
+                    v-slot="{ processing }"
+                >
+                    <Button
+                        type="submit"
+                        variant="outline"
+                        :disabled="processing"
+                    >
+                        <Spinner v-if="processing" />
+                        <Unplug v-else aria-hidden="true" />
+                        Disconnect
+                    </Button>
+                </Form>
                 <Button v-if="canEdit" variant="outline" as-child>
                     <Link :href="edit(customer.id)">
                         <Pencil aria-hidden="true" />

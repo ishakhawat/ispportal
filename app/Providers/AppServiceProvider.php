@@ -5,6 +5,8 @@ namespace App\Providers;
 use App\Enums\AccessLevel;
 use App\Enums\Area;
 use App\Models\User;
+use App\Network\RestDriver;
+use App\Network\RouterDriver;
 use App\Support\Settings;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Date;
@@ -21,6 +23,8 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->scoped(Settings::class);
+        // shortcut: every router uses the RouterOS v7 REST driver; Slice 5 part 2 picks the v6 API driver per router.
+        $this->app->bind(RouterDriver::class, RestDriver::class);
     }
 
     /**

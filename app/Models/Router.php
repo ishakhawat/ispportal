@@ -1,0 +1,68 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\RouterStatus;
+use Database\Factories\RouterFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Carbon;
+
+/**
+ * A MikroTik router (a RADIUS NAS) at a POP, reached through a RouterDriver.
+ *
+ * @property int $id
+ * @property int $pop_id
+ * @property string $name
+ * @property string $host
+ * @property int $port
+ * @property string $username
+ * @property string $password
+ * @property string $radius_secret
+ * @property bool $verify_tls
+ * @property RouterStatus $status
+ * @property string|null $version
+ * @property string|null $model
+ * @property int|null $cpu_load
+ * @property int|null $sessions
+ * @property Carbon|null $checked_at
+ * @property-read Pop $pop
+ */
+#[Fillable(['pop_id', 'name', 'host', 'port', 'username', 'password', 'verify_tls'])]
+#[Hidden(['password', 'radius_secret'])]
+class Router extends Model
+{
+    /** @use HasFactory<RouterFactory> */
+    use HasFactory;
+
+    protected function casts(): array
+    {
+        return [
+            'password' => 'encrypted',
+            'radius_secret' => 'encrypted',
+            'verify_tls' => 'boolean',
+            'status' => RouterStatus::class,
+            'checked_at' => 'datetime',
+        ];
+    }
+
+    /** @return BelongsTo<Pop, $this> */
+    public function pop(): BelongsTo
+    {
+        return $this->belongsTo(Pop::class);
+    }
+
+    /**
+     * Routers at the POPs the viewer may see.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeVisibleTo(Builder $query, User $viewer): void
+    {
+        $query->whereIn('pop_id', Pop::visibleTo($viewer)->select('id'));
+    }
+}

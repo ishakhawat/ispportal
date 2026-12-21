@@ -26,6 +26,9 @@ enum AuditAction: string
     case CustomerCreated = 'customer.created';
     case CustomerUpdated = 'customer.updated';
     case KycVerified = 'customer.kyc_verified';
+    case CustomerKicked = 'customer.kicked';
+    case RouterCreated = 'router.created';
+    case RouterUpdated = 'router.updated';
 
     public function label(): string
     {
@@ -45,6 +48,9 @@ enum AuditAction: string
             self::CustomerCreated => 'Added customer',
             self::CustomerUpdated => 'Edited customer',
             self::KycVerified => 'Checked customer NID',
+            self::CustomerKicked => 'Disconnected customer',
+            self::RouterCreated => 'Added router',
+            self::RouterUpdated => 'Edited router',
         };
     }
 }

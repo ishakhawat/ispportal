@@ -1,10 +1,13 @@
 <?php
 
+use App\Actions\Network\CheckRouter;
 use App\Actions\Radius\SyncRadiusLogin;
 use App\Models\Customer;
+use App\Models\Router;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schedule;
 
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
@@ -21,3 +24,13 @@ Artisan::command('radius:sync', function (SyncRadiusLogin $radius) {
 
     $this->info("RADIUS rows rebuilt for {$count} customers.");
 })->purpose('Rebuild the RADIUS login of every customer');
+
+// shortcut: routers are checked one after another (up to ~11 s each when down); move each check to a queued job once there are more than ~20 routers.
+Artisan::command('routers:check', function (CheckRouter $check) {
+    Router::query()->orderBy('id')->each(function (Router $router) use ($check) {
+        $error = $check->handle($router);
+        $this->line("{$router->name}: ".($error ?? $router->status->label()));
+    });
+})->purpose('Check the health of every router');
+
+Schedule::command('routers:check')->everyThirtySeconds()->withoutOverlapping();

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Actions\Customers\SaveCustomer;
 use App\Actions\Customers\StoreKycDocument;
+use App\Actions\Network\KickCustomer;
 use App\Enums\AuditAction;
 use App\Enums\ConnectionType;
 use App\Enums\CustomerStatus;
@@ -16,11 +17,13 @@ use App\Models\Customer;
 use App\Models\Package;
 use App\Models\Pop;
 use App\Models\User;
+use App\Network\RouterError;
 use App\Support\Money;
 use App\Support\Settings;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -72,7 +75,7 @@ class CustomerController extends Controller
             'total' => array_sum($counts),
             'counts' => $counts,
             'statuses' => CustomerStatus::options(),
-            'pops' => $this->popOptions($actor),
+            'pops' => Pop::options($actor),
             'canCreate' => $actor->can('create', Customer::class),
         ]);
     }
@@ -116,6 +119,7 @@ class CustomerController extends Controller
                 'kyc' => $this->kyc($customer),
             ],
             'canEdit' => $this->actor($request)->can('update', $customer),
+            'canKick' => Gate::allows('manage-suspend') && $this->canBeKicked($customer),
         ]);
     }
 
@@ -142,6 +146,31 @@ class CustomerController extends Controller
             'Cache-Control' => 'private, no-store',
             'X-Content-Type-Options' => 'nosniff',
         ]);
+    }
+
+    /** Ends the customer's PPPoE session so their router dials again. */
+    public function kick(Customer $customer, KickCustomer $kick): RedirectResponse
+    {
+        abort_unless($this->canBeKicked($customer), 422);
+
+        try {
+            $routers = $kick->handle($customer);
+            $toast = $routers === []
+                ? ['type' => 'info', 'message' => __(':name is not online at :pop.', ['name' => $customer->name, 'pop' => $customer->pop->name])]
+                : ['type' => 'success', 'message' => __(':name disconnected from :routers. Their router dials again in a few seconds.', ['name' => $customer->name, 'routers' => implode(', ', $routers)])];
+        } catch (RouterError $e) {
+            $toast = ['type' => 'error', 'message' => $e->getMessage()];
+        }
+
+        Inertia::flash('toast', $toast);
+
+        return to_route('admin.customers.show', $customer);
+    }
+
+    // shortcut: only PPPoE sessions can be ended; DHCP leases come with the v6/v7 driver work in Slice 5 part 2.
+    private function canBeKicked(Customer $customer): bool
+    {
+        return $customer->connection_type === ConnectionType::Pppoe && $customer->pppoe_username !== null;
     }
 
     /** Staff confirm the NID number matches the card images and the person. */
@@ -180,7 +209,7 @@ class CustomerController extends Controller
                 'nid' => $this->maskedNid($customer),
             ] : null,
             'documents' => $this->documents($customer),
-            'pops' => $this->popOptions($actor),
+            'pops' => Pop::options($actor),
             // Archived packages take no one new, but a customer keeps the one they have.
             'packages' => Package::query()
                 ->where(fn ($query) => $query->where('status', '!=', PackageStatus::Archived)->orWhereKey($customer->package_id ?? 0))
@@ -263,16 +292,6 @@ class CustomerController extends Controller
     private function status(CustomerStatus $status): array
     {
         return ['value' => $status->value, 'label' => $status->label(), 'tone' => $status->tone()];
-    }
-
-    /**
-     * @return list<array{value: string, label: string, region: int}>
-     */
-    private function popOptions(User $actor): array
-    {
-        return array_values(Pop::visibleTo($actor)->with('region:id,name')->orderBy('name')->get()
-            ->map(fn (Pop $pop) => ['value' => (string) $pop->id, 'label' => $pop->name.' · '.$pop->region->name, 'region' => $pop->region_id])
-            ->all());
     }
 
     private function actor(Request $request): User

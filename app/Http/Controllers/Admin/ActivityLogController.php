@@ -200,6 +200,8 @@ class ActivityLogController extends Controller
             'pppoe_username' => __('Router username'),
             'mac_address' => __('MAC address'),
             'kyc_documents' => __('NID and photo images'),
+            'host' => __('Address'),
+            'verify_tls' => __('Trusted certificate'),
             // download_kbps reads as Download, logo_path as Logo path.
             default => ucfirst(str_replace(['_kbps', '_'], ['', ' '], $key)),
         };

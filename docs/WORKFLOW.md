@@ -105,7 +105,7 @@ resources/css/app.css      the only place colours, fonts, radius and dark mode a
 | `payment_methods`                                 | gateway (unique), enabled, mode, credentials (encrypted)                                                                                                                                                                                                     |                                                                                                                    |
 | `packages` / `package_region`                     | name, type, status, download/upload/burst kbps, burst seconds, night boost (start, end, speed, nights), price, reseller price, fair use GB, after-limit, self_upgrade · regions offered in                                                                   | kbps and paisa (integers); no rows in `package_region` = every region                                              |
 | `customers`                                       | code (POP-10000+id), name, phone, address, region_id (copied from the POP), pop_id, package_id, reseller_id, status, connection_type, pppoe_username, pppoe_password (encrypted), mac_address, nid (encrypted), nid_front/nid_back/photo, kyc_verified_at/by | one connection = one login; KYC images are encrypted files on the private disk. Later: router_id, balance, lat/lng |
-| `routers`                                         | name, pop_id, host, api_type (rest/api), version, credentials (encrypted), status                                                                                                                                                                            |                                                                                                                    |
+| `routers`                | pop_id, name, host (private IPv4, unique), port, username, password (encrypted), radius_secret (encrypted), verify_tls, last check: status, version, model, cpu_load, sessions, checked_at | a FreeRADIUS `nas` row per router (nasname = host, secret) |
 | `ip_blocks` / `static_ips`                        | cidr, router_id, upstream, price · ip (unique), customer_id, released_at                                                                                                                                                                                     | 7-day rest after release                                                                                           |
 | `invoices` / `invoice_lines`                      | customer_id, period, due_at, status, total (paisa) · description, amount                                                                                                                                                                                     | add-ons as lines                                                                                                   |
 | `payments`                                        | invoice_id, method, gateway_txn_id (unique), amount, status, verified_at                                                                                                                                                                                     | idempotent                                                                                                         |
@@ -235,10 +235,17 @@ resources/css/app.css      the only place colours, fonts, radius and dark mode a
 
 #### Slice 5 — Router drivers and wizard
 
-- `RouterDriver` interface with REST (v7.9+) and API (v6) drivers; add-router wizard;
-  health check; kick session; CoA. Router APIs only over the management VPN.
-- DNS: primary and secondary DNS per router (company default in settings), pushed to
-  the PPP profile, the DHCP network and RADIUS replies.
+- **Part 1:** `App\Network\RouterDriver` with `RestDriver` (RouterOS v7.9+, HTTPS,
+  Basic auth, 3 s connect / 8 s timeout); routers on the Network & bandwidth page
+  (add/edit, region scoped, host must be a private management-VPN IPv4); saving
+  registers the router in FreeRADIUS `nas` and checks it; `routers:check` every 30 s
+  (needs the scheduler: `php artisan schedule:work` locally, cron in production) marks
+  Online / High load (CPU ≥ 85%) / Unreachable; per-router setup commands (API user and
+  group, www-ssl certificate limited to the portal address, RADIUS client, PPP AAA);
+  "Disconnect" on a PPPoE customer ends their session on every router at their POP.
+- **Part 2:** API (v6) driver chosen per router, CoA for speed changes and night
+  boost, DNS: primary and secondary DNS per router (company default in settings),
+  pushed to the PPP profile, the DHCP network and RADIUS replies; ending DHCP leases.
 - **Done when:** `Http::fake` tests pass for REST; kick and health check work against
   CHR v6 and v7; commands are built only from validated values.
 

@@ -6,6 +6,7 @@ use App\Http\Controllers\Admin\PackageController;
 use App\Http\Controllers\Admin\PaymentMethodController;
 use App\Http\Controllers\Admin\PopController;
 use App\Http\Controllers\Admin\RoleController;
+use App\Http\Controllers\Admin\RouterController;
 use App\Http\Controllers\Admin\SettingsController;
 use App\Http\Controllers\Admin\StaffController;
 use App\Models\Customer;
@@ -38,6 +39,13 @@ Route::middleware(['auth', 'verified', 'two-factor'])->prefix('admin')->group(fu
         Route::put('customers/{customer}', [CustomerController::class, 'update'])->name('customers.update')->can('update', 'customer');
         Route::get('customers/{customer}/documents/{document}', [CustomerController::class, 'document'])->name('customers.documents.show')->can('view', 'customer');
         Route::post('customers/{customer}/kyc-verified', [CustomerController::class, 'verifyKyc'])->name('customers.kyc-verified')->can('update', 'customer');
+        Route::post('customers/{customer}/kick', [CustomerController::class, 'kick'])->name('customers.kick')->can('view', 'customer')->middleware('can:manage-suspend');
+
+        // Routers are never deleted from here yet: customers' sessions and the RADIUS log point at them.
+        Route::get('network', [RouterController::class, 'index'])->name('network')->can('view-network');
+        Route::post('routers', [RouterController::class, 'store'])->name('routers.store')->can('manage-network');
+        Route::put('routers/{router}', [RouterController::class, 'update'])->name('routers.update')->can('manage-network');
+        Route::post('routers/{router}/check', [RouterController::class, 'check'])->name('routers.check')->can('manage-network');
 
         // POPs are never deleted: customers and routers point at them.
         Route::get('pops', [PopController::class, 'index'])->name('pops.index')->can('view-network');
@@ -60,8 +68,7 @@ Route::middleware(['auth', 'verified', 'two-factor'])->prefix('admin')->group(fu
         // docs/WORKFLOW.md replaces its line here with the real controller.
         $planned = [
             'live-map' => ['Stage 2', 'network'],
-            'network' => ['Slice 5', 'network'],
-            'static-ips' => ['Slice 5', 'network'],
+            'static-ips' => ['Slice 5b', 'network'],
             'upstream' => ['Slice 5', 'upstream'],
             'billing' => ['Slice 7', 'billing'],
             'tickets' => ['Slice 9', 'customers'],

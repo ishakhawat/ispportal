@@ -35,4 +35,10 @@ return [
         ],
     ],
 
+    // Addresses on the management VPN, used in the setup commands shown for each router.
+    'network' => [
+        'radius_address' => env('NETWORK_RADIUS_ADDRESS'),
+        'portal_address' => env('NETWORK_PORTAL_ADDRESS'),
+    ],
+
 ];

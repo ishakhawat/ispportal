@@ -50,4 +50,16 @@ class Pop extends Model
             $query->where('region_id', $viewer->region_id ?? 0);
         }
     }
+
+    /**
+     * Choices for a POP select: "Mirpur · Dhaka", with the region for filtering.
+     *
+     * @return list<array{value: string, label: string, region: int}>
+     */
+    public static function options(User $viewer): array
+    {
+        return array_values(self::visibleTo($viewer)->with('region:id,name')->orderBy('name')->get()
+            ->map(fn (self $pop) => ['value' => (string) $pop->id, 'label' => $pop->name.' · '.$pop->region->name, 'region' => $pop->region_id])
+            ->all());
+    }
 }
