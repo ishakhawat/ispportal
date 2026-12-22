@@ -24,6 +24,7 @@ use App\Support\Settings;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -123,6 +124,39 @@ class SuspensionTest extends TestCase
 
         $this->assertSame(CustomerStatus::Active, $this->customer->refresh()->status);
         $this->assertSame(0, InvoiceLine::query()->whereNull('invoice_id')->count());
+    }
+
+    public function test_one_customers_error_stops_nobody_elses_bill_reminder_or_suspension()
+    {
+        Exceptions::fake();
+        [$broken, $other] = Customer::factory()->count(2)->create([
+            'pop_id' => $this->customer->pop_id, 'package_id' => $this->customer->package_id, 'expires_at' => '2027-02-01',
+        ])->all();
+        $fails = true;
+        Invoice::saving(function (Invoice $invoice) use (&$fails, $broken) {
+            throw_if($fails && $invoice->customer_id === $broken->id, RuntimeException::class, 'broken');
+        });
+        Customer::saving(function (Customer $customer) use ($broken) {
+            throw_if($customer->id === $broken->id, RuntimeException::class, 'broken');
+        });
+
+        $this->artisan('billing:invoice')->assertSuccessful();
+        $this->assertSame([0, 1], [$broken->invoices()->count(), $other->invoices()->count()]);
+
+        $fails = false;
+        $this->artisan('billing:invoice');
+        $fails = true;
+        $this->at('2027-01-31 10:00');
+        $this->artisan('billing:remind')->assertSuccessful();
+        $this->assertNull($broken->invoices()->sole()->reminded_at);
+        $this->assertNotNull($other->invoices()->sole()->reminded_at);
+
+        $this->at('2027-02-06 00:05');
+        $this->artisan('billing:suspend')->assertSuccessful();
+        $this->assertSame([CustomerStatus::Active, CustomerStatus::Suspended], [$broken->refresh()->status, $other->refresh()->status]);
+
+        // Each one is in the log for staff to fix.
+        Exceptions::assertReportedCount(3);
     }
 
     public function test_staff_suspensions_are_not_undone_by_a_payment()

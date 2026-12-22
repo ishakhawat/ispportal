@@ -19,10 +19,12 @@ use App\Models\PaymentMethod;
 use App\Models\Pop;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Testing\TestResponse;
+use RuntimeException;
 use Tests\TestCase;
 
 /**
@@ -260,6 +262,26 @@ class OnlinePaymentTest extends TestCase
 
         $this->assertSame('bkash:TRX7', Payment::query()->sole()->gateway_txn_id);
         $this->assertSame([CheckoutStatus::Paid, CheckoutStatus::Failed], Checkout::query()->orderBy('id')->pluck('status')->all());
+    }
+
+    public function test_one_payments_error_does_not_stop_the_recheck_of_the_others()
+    {
+        Exceptions::fake();
+        $this->fakeBkash(['transactionStatus' => 'Completed', 'trxID' => 'TRX8', 'amount' => '1000.00', 'merchantInvoiceNumber' => null]);
+        $this->start('bkash');
+        $broken = Checkout::query()->sole();
+        $this->start('bkash');
+        Checkout::updating(function (Checkout $checkout) use ($broken) {
+            throw_if($checkout->id === $broken->id, RuntimeException::class, 'broken');
+        });
+
+        $this->travel(30)->minutes();
+        $this->artisan('payments:recheck')->assertSuccessful();
+
+        // The broken one rolled back whole, so the money can still be credited on the next run.
+        $this->assertSame([CheckoutStatus::Pending, CheckoutStatus::Paid], Checkout::query()->orderBy('id')->pluck('status')->all());
+        $this->assertSame(1, Payment::query()->count());
+        Exceptions::assertReportedCount(1);
     }
 
     public function test_a_gateway_that_gives_no_clear_answer_leaves_the_payment_pending_until_it_does()

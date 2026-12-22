@@ -19,6 +19,7 @@ nginx, Node (build only), and the `mysqldump`, `mysql` and `tar` commands.
 | `LOG_LEVEL`                                        | `warning`                                                 |
 | `MAIL_*`                                           | a real mail server: sign-in codes and staff resets use it |
 | `NETWORK_RADIUS_ADDRESS`, `NETWORK_PORTAL_ADDRESS` | the management VPN addresses                              |
+| `RADIUS_KEEP_DAYS`                                 | days to keep connection records: what BTRC asks of you    |
 | `BACKUP_KEY`, `BACKUP_DISK`                        | see Backups                                               |
 
 Each release:
@@ -101,7 +102,9 @@ server, is what closes that gap.
 - The dashboard warns those who manage settings when the scheduler stops or a day has
   no backup, and network staff when a router or upstream port is down.
 - `php artisan queue:failed` lists SMS and emails that were not sent.
-- `storage/logs/laravel.log`: watch it for `ERROR`.
+- `storage/logs/laravel.log`: watch it for `ERROR`. A customer whose bill, reminder,
+  suspension or payment check fails is skipped until the next run; the entry ends with
+  the record, such as `{"record":"customers 47"}`.
 - Disk space, MySQL and FreeRADIUS: Zabbix or LibreNMS, together with the routers.
 
 ## 4. Go-live checklist

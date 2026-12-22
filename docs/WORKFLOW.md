@@ -461,6 +461,9 @@ Public partner API, advanced analytics, self-service KYC.
     - `radreply` `Mikrotik-Rate-Limit` from `BuildRateLimit`; a package speed change
       rewrites it for every customer on that package (live sessions: CoA, Slice 5);
     - `php artisan radius:sync` rebuilds every customer's rows (first deploy, repair).
+    - `php artisan radius:clean` (nightly, 03:30) deletes sessions and sign-in attempts
+      older than `RADIUS_KEEP_DAYS` (400; never under 90). BTRC's licence sets how long
+      they must be kept: confirm it. Daily usage is kept.
 8. FreeRADIUS server setup (`mods-available/sql`, dialect `mysql`): its own DB user
    with `SELECT` on `radcheck, radreply, radgroupcheck, radgroupreply, radusergroup`
    and `SELECT, INSERT, UPDATE` on `radacct, radpostauth`, nothing else. Change the

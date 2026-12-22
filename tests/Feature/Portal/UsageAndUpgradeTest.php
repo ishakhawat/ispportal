@@ -86,6 +86,25 @@ class UsageAndUpgradeTest extends TestCase
         $this->assertSame([['2027-01-17', 1000, 100]], $this->daily());
     }
 
+    public function test_old_connection_records_are_deleted_and_live_or_recent_ones_kept()
+    {
+        config(['services.network.keep_records_days' => 400]);
+        $session = fn (string $name, array $values) => DB::table('radacct')->where('radacctid', $this->accounting($name, 1, 1))->update($values);
+        $session('old', ['acctstarttime' => now()->subDays(402), 'acctstoptime' => now()->subDays(401)]);
+        $session('recent', ['acctstarttime' => now()->subDays(402), 'acctstoptime' => now()->subDays(399)]);
+        $session('lost', ['acctstarttime' => now()->subDays(500), 'acctupdatetime' => now()->subDays(401)]);
+        $session('live', ['acctstarttime' => now()->subDays(500), 'acctupdatetime' => now()]);
+        $this->artisan('usage:collect');
+        $this->assertSame(2, DB::table('radacct_seen')->count());
+        DB::table('radpostauth')->insert([['username' => 'old', 'authdate' => now()->subDays(401)], ['username' => 'recent', 'authdate' => now()->subDays(399)]]);
+
+        $this->artisan('radius:clean')->assertSuccessful();
+
+        $this->assertSame(['recent', 'live'], DB::table('radacct')->orderBy('radacctid')->pluck('username')->all());
+        $this->assertSame(['recent'], DB::table('radpostauth')->pluck('username')->all());
+        $this->assertSame(1, DB::table('radacct_seen')->count());
+    }
+
     public function test_usage_is_shown_per_day_week_and_month()
     {
         // Saturday 16 January 2027 starts this week; the 15th belongs to the one before.

@@ -7,6 +7,7 @@ use App\Actions\Billing\CompleteCheckout;
 use App\Actions\Billing\IssueInvoice;
 use App\Actions\Network\CheckRouter;
 use App\Actions\Network\CheckUpstreamLinks;
+use App\Actions\Radius\DeleteOldRecords;
 use App\Actions\Radius\SyncRadiusLogin;
 use App\Actions\Sms\SendSms;
 use App\Actions\StaticIps\ReleaseStaticIp;
@@ -28,6 +29,7 @@ use App\Models\StaticIp;
 use App\Payments\GatewayError;
 use App\Payments\Gateways;
 use App\Support\BillingCalendar;
+use App\Support\Isolated;
 use App\Support\Settings;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
@@ -84,7 +86,7 @@ Artisan::command('billing:invoice', function (IssueInvoice $issue, BillingCalend
         ->with('package', 'staticIp')
         ->chunkById(500, function ($customers) use ($issue, &$issued) {
             foreach ($customers as $customer) {
-                $issued += $issue->handle($customer) ? 1 : 0;
+                $issued += Isolated::run($customer, fn () => $issue->handle($customer)) ? 1 : 0;
             }
         });
 
@@ -107,11 +109,14 @@ Artisan::command('billing:remind', function (BillingCalendar $calendar, SendSms 
         ->with('customer.package')
         ->chunkById(500, function ($invoices) use ($sms) {
             foreach ($invoices as $invoice) {
-                $sms->handle($invoice->customer, SmsEvent::DueReminder, [
-                    'amount' => SendSms::amount($invoice->total),
-                    'due_date' => $invoice->due_at->format('j M'),
-                ]);
-                $invoice->forceFill(['reminded_at' => now()])->save();
+                // The SMS leaves after the commit, so a reminder that could not be marked as sent is not sent every hour.
+                Isolated::run($invoice, fn () => DB::transaction(function () use ($invoice, $sms) {
+                    $sms->handle($invoice->customer, SmsEvent::DueReminder, [
+                        'amount' => SendSms::amount($invoice->total),
+                        'due_date' => $invoice->due_at->format('j M'),
+                    ]);
+                    $invoice->forceFill(['reminded_at' => now()])->save();
+                }));
             }
         });
 })->purpose('Remind customers of bills coming due');
@@ -126,7 +131,7 @@ Artisan::command('billing:suspend', function (BillingAccess $access, ReleaseStat
         ->with('customer.package')
         ->chunkById(500, function ($invoices) use ($access) {
             foreach ($invoices as $invoice) {
-                $access->suspend($invoice->customer, $invoice);
+                Isolated::run($invoice, fn () => $access->suspend($invoice->customer, $invoice));
             }
         });
 
@@ -135,7 +140,9 @@ Artisan::command('billing:suspend', function (BillingAccess $access, ReleaseStat
             ->where('status', CustomerStatus::Suspended)
             ->where('suspended_at', '<=', now()->subDays(IpBlock::KEEP_SUSPENDED_DAYS)))
         ->with('customer')
-        ->each(fn (StaticIp $staticIp) => $release->handle($staticIp));
+        ->each(function (StaticIp $staticIp) use ($release) {
+            Isolated::run($staticIp, fn () => $release->handle($staticIp));
+        });
 })->purpose('Suspend customers past their grace days');
 
 Schedule::command('billing:invoice')->hourly()->withoutOverlapping();
@@ -157,12 +164,14 @@ Artisan::command('payments:recheck', function (Gateways $gateways, CompleteCheck
         ->whereNotNull('gateway_payment_id')
         ->whereBetween('created_at', [now()->subDays(3), now()->subMinutes(20)])
         ->each(function (Checkout $checkout) use ($gateways, $complete) {
-            try {
-                $input = $gateways->for($checkout->gateway)->resultInput($checkout, PaymentMethod::for($checkout->gateway));
-                $complete->handle($checkout, $input);
-            } catch (GatewayError $e) {
-                $this->warn("{$checkout->reference}: {$e->getMessage()}");
-            }
+            Isolated::run($checkout, function () use ($checkout, $gateways, $complete) {
+                try {
+                    $input = $gateways->for($checkout->gateway)->resultInput($checkout, PaymentMethod::for($checkout->gateway));
+                    $complete->handle($checkout, $input);
+                } catch (GatewayError $e) {
+                    $this->warn("{$checkout->reference}: {$e->getMessage()}");
+                }
+            });
         });
 })->purpose('Settle online payments whose callback never arrived');
 
@@ -175,6 +184,13 @@ Artisan::command('usage:collect', function (CollectUsage $collect, ApplyFairUse 
 })->purpose('Add new traffic from RADIUS accounting to customers\' daily usage and apply fair use');
 
 Schedule::command('usage:collect')->everyFiveMinutes()->withoutOverlapping();
+
+Artisan::command('radius:clean', function (DeleteOldRecords $delete) {
+    $this->info($delete->handle().' old connection records deleted.');
+})->purpose('Delete connection records older than RADIUS_KEEP_DAYS');
+
+// After the nightly backup, so the last copy of a deleted record is in it.
+Schedule::command('radius:clean')->dailyAt('03:30')->timezone('Asia/Dhaka')->onOneServer()->withoutOverlapping();
 
 Artisan::command('backup:run', function (CreateBackup $backup) {
     $this->info('Stored backup '.$backup->handle().'.');

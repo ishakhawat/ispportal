@@ -39,6 +39,8 @@ return [
     'network' => [
         'radius_address' => env('NETWORK_RADIUS_ADDRESS'),
         'portal_address' => env('NETWORK_PORTAL_ADDRESS'),
+        // Who was online when, on which IP: police and BTRC ask for it, so never less than 90 days, whatever .env says.
+        'keep_records_days' => max(90, (int) env('RADIUS_KEEP_DAYS', 400)),
     ],
 
 ];
