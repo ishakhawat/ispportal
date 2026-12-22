@@ -8,6 +8,7 @@ use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\PackageController;
 use App\Http\Controllers\Admin\PaymentMethodController;
 use App\Http\Controllers\Admin\PopController;
+use App\Http\Controllers\Admin\ReportController;
 use App\Http\Controllers\Admin\RoleController;
 use App\Http\Controllers\Admin\RouterController;
 use App\Http\Controllers\Admin\SettingsController;
@@ -69,6 +70,12 @@ Route::middleware(['auth', 'verified', 'two-factor'])->prefix('admin')->group(fu
         Route::post('billing/invoices/{invoice}/payments', [BillingController::class, 'pay'])->name('invoices.pay')->can('manage-billing');
         Route::post('billing/checkouts/{checkout}/refund', [BillingController::class, 'refund'])->name('checkouts.refund')->can('manage-refunds');
 
+        Route::get('reports', [ReportController::class, 'index'])->name('reports')->can('view-reports');
+        Route::middleware(['can:view-reports', 'can:view-billing'])->group(function () {
+            Route::get('reports/{month}/bills.csv', [ReportController::class, 'bills'])->name('reports.bills');
+            Route::get('reports/{month}/payments.csv', [ReportController::class, 'payments'])->name('reports.payments');
+        });
+
         // Staff see the tickets of customers in their scope; the controller checks each customer.
         Route::get('tickets', [TicketController::class, 'index'])->name('tickets')->can('viewAny', Customer::class);
         Route::get('tickets/{ticket}', [TicketController::class, 'show'])->name('tickets.show')->can('viewAny', Customer::class);
@@ -97,7 +104,6 @@ Route::middleware(['auth', 'verified', 'two-factor'])->prefix('admin')->group(fu
         $planned = [
             'live-map' => ['Stage 2', 'network'],
             'upstream' => ['Slice 5', 'upstream'],
-            'reports' => ['Slice 10', 'reports'],
         ];
 
         foreach ($planned as $path => [$slice, $area]) {

@@ -36,6 +36,8 @@ return new class extends Migration
             $table->foreignId('package_id')->constrained()->restrictOnDelete();
             $table->foreignId('reseller_id')->nullable()->constrained('users')->nullOnDelete();
             $table->string('status', 20)->index();
+            // When they were disconnected, for the monthly report; null while they are a customer.
+            $table->timestamp('closed_at')->nullable()->index();
             // Used up this month's fair use, so on the slower speed (ApplyFairUse).
             $table->boolean('over_fair_use')->default(false);
             $table->string('connection_type', 20)->default('pppoe');

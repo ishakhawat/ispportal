@@ -38,6 +38,7 @@ use Illuminate\Support\Carbon;
  * @property CustomerStatus $status
  * @property CarbonImmutable|null $expires_at paid time runs out at the start of this day
  * @property CarbonImmutable|null $suspended_at
+ * @property CarbonImmutable|null $closed_at
  * @property bool $suspended_unpaid suspended by the billing job, so a payment restores them
  * @property bool $over_fair_use used up this month's fair use, so on the slower speed
  * @property ConnectionType $connection_type
@@ -83,6 +84,7 @@ class Customer extends Model implements AuthenticatableContract
             if ($customer->isDirty('status')) {
                 $suspended = $customer->status === CustomerStatus::Suspended;
                 $customer->suspended_at = $suspended ? now() : null;
+                $customer->closed_at = $customer->status === CustomerStatus::Closed ? now() : null;
                 $customer->suspended_unpaid = $suspended && $customer->suspended_unpaid;
             }
 
@@ -104,6 +106,7 @@ class Customer extends Model implements AuthenticatableContract
             'kyc_verified_at' => 'datetime',
             'expires_at' => 'date',
             'suspended_at' => 'datetime',
+            'closed_at' => 'datetime',
             'suspended_unpaid' => 'boolean',
             'over_fair_use' => 'boolean',
         ];

@@ -396,6 +396,13 @@ resources/css/app.css      the only place colours, fonts, radius and dark mode a
   `radacct` sessions), collected and billed this month, paid time ending in 3 days,
   30 days of traffic, latest payments, router health and what needs attention.
   Refreshes every 30 seconds.
+- Reports (built): one calendar month (company time zone) of the last 12, for the
+  viewer's scope: active, joined and left (`customers.closed_at`), billed and how much
+  of it is paid, collected by method, monthly value of active customers and the average
+  each, unpaid bills by age, all per POP. CSV of bills with VAT and of payments with
+  transaction ids. Amounts and CSV also need Invoices & payments "view".
+- Shortcuts: no charts over several months; BTRC's monthly form and Mushak 6.3 are not
+  laid out (their current formats must come from the regulator and your accountant).
 - **Done when:** a restore from last night's backup works on a clean server.
 
 ### Stage 2 — network depth (months 6–8)
