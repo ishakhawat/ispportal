@@ -29,10 +29,17 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '22'
+          node-version: '24'
 
+      - name: Setup pnpm
+        run: npm install --global pnpm@12.9.1
+
+      # Only this step needs a database file: the tests use their own in-memory one.
       - name: Setup Application
         run: composer setup
+        env:
+          DB_CONNECTION: sqlite
+          DB_DATABASE: ${{ github.workspace }}/database/database.sqlite
 
       - name: Run CI Checks
         run: composer ci:check
