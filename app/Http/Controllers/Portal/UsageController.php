@@ -18,7 +18,7 @@ class UsageController extends Controller
         return Inertia::render('portal/Usage', [
             'periods' => fn () => $usage->periods($customer),
             'usedThisMonth' => fn () => $usage->thisMonth($customer),
-            'fairUseGb' => fn () => $customer->package->fair_use_gb,
+            'fairUse' => fn () => $usage->fairUse($customer),
             // Asked for by the page once it is open, so a slow router never delays it.
             'live' => Inertia::optional(fn () => $live->handle($customer)),
         ]);

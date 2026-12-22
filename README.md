@@ -23,7 +23,7 @@ php artisan db:seed               # adds it to a new, empty database
 php artisan migrate:fresh --seed  # wipes the local database and starts again
 ```
 
-A made-up ISP with 47 customers and about three months of bills, payments, usage and
+A made-up ISP with 48 customers and about three months of bills, payments, usage and
 tickets. It only runs with `APP_ENV=local`. Every password is in `DemoSeeder::PASSWORD`.
 
 **Staff**, at `/login`:
@@ -49,6 +49,7 @@ tickets. It only runs with `APP_ENV=local`. Every password is in `DemoSeeder::PA
 | `01700000004` | No password yet: signs in with a code, then sets one                      |
 | `01700000005` | A bill past its due date, still in the grace days                         |
 | `01700000006` | Upgraded their package in the middle of a period                          |
+| `01700000011` | Used up this month's fair use, so on half speed                           |
 
 SMS and email codes are not sent locally: read them in `storage/logs/laravel.log`.
 The demo routers do not exist, so checking or disconnecting on them fails.

@@ -7,6 +7,7 @@ use App\Actions\Network\CheckRouter;
 use App\Actions\Radius\SyncRadiusLogin;
 use App\Actions\Sms\SendSms;
 use App\Actions\StaticIps\ReleaseStaticIp;
+use App\Actions\Usage\ApplyFairUse;
 use App\Actions\Usage\CollectUsage;
 use App\Enums\CheckoutStatus;
 use App\Enums\CustomerStatus;
@@ -162,9 +163,10 @@ Artisan::command('payments:recheck', function (Gateways $gateways, CompleteCheck
 
 Schedule::command('payments:recheck')->everyTenMinutes()->withoutOverlapping();
 
-// Customers' daily usage, from the 5-minute accounting updates routers send to RADIUS.
-Artisan::command('usage:collect', function (CollectUsage $collect) {
+// Customers' daily usage, from the 5-minute accounting updates routers send to RADIUS, and the speed it leaves them.
+Artisan::command('usage:collect', function (CollectUsage $collect, ApplyFairUse $fairUse) {
     $this->info($collect->handle().' sessions with new traffic.');
-})->purpose('Add new traffic from RADIUS accounting to customers\' daily usage');
+    $this->info($fairUse->handle().' customers reached or got back their fair use.');
+})->purpose('Add new traffic from RADIUS accounting to customers\' daily usage and apply fair use');
 
 Schedule::command('usage:collect')->everyFiveMinutes()->withoutOverlapping();

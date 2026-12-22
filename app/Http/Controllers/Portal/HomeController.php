@@ -43,6 +43,7 @@ class HomeController extends Controller
             'due' => $due ? $this->row($due) : null,
             'invoices' => $customer->invoices()->latest('period_start')->limit(4)->get()->map(fn (Invoice $invoice) => $this->row($invoice)),
             'usedThisMonth' => $this->usage->thisMonth($customer),
+            'fairUse' => $this->usage->fairUse($customer),
             'hotline' => $this->settings->get(SettingGroup::Company)['phone'],
         ]);
     }

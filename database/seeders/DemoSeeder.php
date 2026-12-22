@@ -11,6 +11,7 @@ use App\Actions\StaticIps\AssignStaticIp;
 use App\Actions\StaticIps\SaveIpBlock;
 use App\Actions\Support\OpenTicket;
 use App\Actions\Support\ReplyToTicket;
+use App\Actions\Usage\ApplyFairUse;
 use App\Enums\AfterLimit;
 use App\Enums\BillingCycle;
 use App\Enums\BoostNights;
@@ -59,6 +60,9 @@ class DemoSeeder extends Seeder
 
     /** The customer with a bill to pay, usage, tickets and a password. */
     public const PHONE = '01700000001';
+
+    /** The customer who used up this month's fair use. */
+    public const HEAVY_PHONE = '01700000011';
 
     private const FIRST_NAMES = ['Rahim', 'Nusrat', 'Kamal', 'Farzana', 'Tanvir', 'Sadia', 'Imran', 'Mitu', 'Shafiq', 'Rumana', 'Arif', 'Lamia'];
 
@@ -160,7 +164,7 @@ class DemoSeeder extends Seeder
         foreach ([
             ['Home 10M', PackageType::Home, 10, 500, []],
             ['Home 20M', PackageType::Home, 20, 800, ['burst_kbps' => 30000, 'burst_seconds' => 10, ...$nightBoost]],
-            ['Home 40M', PackageType::Home, 40, 1200, ['fair_use_gb' => 1000, 'after_limit' => AfterLimit::HalfSpeed, ...$nightBoost]],
+            ['Home 40M', PackageType::Home, 40, 1200, ['fair_use_gb' => 400, 'after_limit' => AfterLimit::HalfSpeed, ...$nightBoost]],
             ['Home 15M Sylhet', PackageType::Home, 15, 600, []],
             ['Business 50M', PackageType::Business, 50, 3500, []],
             ['Business 100M', PackageType::Business, 100, 6000, []],
@@ -280,6 +284,7 @@ class DemoSeeder extends Seeder
             ['phone' => '01700000008', 'name' => 'Held Habib', 'package' => 'Home 10M', 'joined' => $due(10)],
             ['phone' => '01700000009', 'name' => 'Pending Parvin', 'package' => 'Home 20M', 'joined' => $today->subDay(), 'status' => CustomerStatus::Pending],
             ['phone' => '01700000010', 'name' => 'City Clinic', 'package' => 'Dedicated 100M', 'joined' => $due(14), 'connection' => ConnectionType::Static, 'static_ip' => true],
+            ['phone' => self::HEAVY_PHONE, 'name' => 'Heavy Hasan', 'package' => 'Home 40M', 'joined' => $due(16), 'password' => true],
         ];
 
         for ($i = 0; $i < 36; $i++) {
@@ -425,8 +430,14 @@ class DemoSeeder extends Seeder
                 ];
             }
 
+            if ($customer->phone === self::HEAVY_PHONE) {
+                $rows[array_key_last($rows)]['download'] = 420 * Package::GB;
+            }
+
             DB::table('usage_daily')->insert($rows);
         }
+
+        app(ApplyFairUse::class)->handle();
     }
 
     /** Someone paid the same bill twice, so the Billing page has a refund to look at. */

@@ -121,6 +121,8 @@ return [
     'Updated every few minutes.' => 'কয়েক মিনিট পরপর আপডেট হয়।',
     'of :gb GB fair use' => '/ :gb GB ফেয়ার ইউজ',
     'Fair use this month' => 'এ মাসের ফেয়ার ইউজ',
+    'You used up your fair use for this month. Your speed is :speed until :date.' => 'এ মাসের ফেয়ার ইউজ শেষ। :date পর্যন্ত আপনার স্পিড :speed।',
+    'After :gb GB your speed is :speed until :date.' => ':gb GB ব্যবহারের পর :date পর্যন্ত আপনার স্পিড হবে :speed।',
     'Data used' => 'ব্যবহৃত ডেটা',
     'Show usage' => 'ব্যবহার দেখুন',
     'Move to a faster package any time. For a smaller one, call us.' => 'যেকোনো সময় দ্রুততর প্যাকেজ নিন। ছোট প্যাকেজের জন্য আমাদের কল করুন।',

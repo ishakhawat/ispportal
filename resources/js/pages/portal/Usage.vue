@@ -16,13 +16,14 @@ import {
 } from '@/components/ui/card';
 import { formatBytes, formatMbps } from '@/lib/format';
 import { t } from '@/lib/i18n';
+import type { FairUse } from '@/types';
 
 type Period = 'daily' | 'weekly' | 'monthly';
 
 const props = defineProps<{
     periods: Record<Period, UsageBar[]>;
     usedThisMonth: number;
-    fairUseGb: number | null;
+    fairUse: FairUse | null;
     live?: {
         state: 'online' | 'offline' | 'unknown';
         upload?: number;
@@ -38,10 +39,12 @@ const tabs: { value: Period; label: string; unit: string }[] = [
 const tab = ref(tabs[0]);
 
 const fairUsePercent = computed(() =>
-    props.fairUseGb
+    props.fairUse
         ? Math.min(
               100,
-              Math.round((props.usedThisMonth / (props.fairUseGb * 1e9)) * 100),
+              Math.round(
+                  (props.usedThisMonth / (props.fairUse.gb * 1e9)) * 100,
+              ),
           )
         : null,
 );
@@ -166,13 +169,13 @@ watch(visibility, (now) => {
                     </CardDescription>
                 </CardHeader>
                 <CardContent class="grid gap-3">
-                    <p>
+                    <p class="flex flex-wrap items-baseline gap-x-2">
                         <span class="text-3xl font-semibold tabular-nums">{{
                             formatBytes(usedThisMonth)
                         }}</span>
-                        <span v-if="fairUseGb" class="text-muted-foreground">
+                        <span v-if="fairUse" class="text-muted-foreground">
                             {{
-                                t('of :gb GB fair use', { gb: fairUseGb })
+                                t('of :gb GB fair use', { gb: fairUse.gb })
                             }}</span
                         >
                     </p>
@@ -190,6 +193,26 @@ watch(visibility, (now) => {
                             :style="{ width: `${fairUsePercent}%` }"
                         />
                     </div>
+                    <p v-if="fairUse?.speed" class="text-sm">
+                        {{
+                            fairUse.over
+                                ? t(
+                                      'You used up your fair use for this month. Your speed is :speed until :date.',
+                                      {
+                                          speed: fairUse.speed,
+                                          date: fairUse.resets,
+                                      },
+                                  )
+                                : t(
+                                      'After :gb GB your speed is :speed until :date.',
+                                      {
+                                          gb: fairUse.gb,
+                                          speed: fairUse.speed,
+                                          date: fairUse.resets,
+                                      },
+                                  )
+                        }}
+                    </p>
                 </CardContent>
             </Card>
         </div>

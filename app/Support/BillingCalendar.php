@@ -22,6 +22,12 @@ class BillingCalendar
         return $this->settings->now()->startOfDay();
     }
 
+    /** Fair use counts a calendar month: the day it starts again. */
+    public function fairUseResets(): CarbonImmutable
+    {
+        return $this->today()->startOfMonth()->addMonth();
+    }
+
     /** Customers get bills and reminders by SMS only from 9 am to 9 pm. */
     public function isDaytime(): bool
     {

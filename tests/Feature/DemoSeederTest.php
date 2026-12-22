@@ -26,6 +26,8 @@ class DemoSeederTest extends TestCase
         $this->assertSame(CustomerStatus::Suspended, Customer::query()->where('phone', '01700000003')->sole()->status);
         $this->assertTrue(Customer::query()->where('phone', '01700000003')->sole()->suspended_unpaid);
 
+        $this->assertTrue(Customer::query()->where('phone', DemoSeeder::HEAVY_PHONE)->sole()->over_fair_use);
+
         $payer = Customer::query()->where('phone', DemoSeeder::PHONE)->sole();
         $this->assertSame(CustomerStatus::Active, $payer->status);
         $this->assertSame(1, $payer->invoices()->where('status', InvoiceStatus::Unpaid)->count());

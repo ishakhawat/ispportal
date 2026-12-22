@@ -361,8 +361,11 @@ resources/css/app.css      the only place colours, fonts, radius and dark mode a
   `<pppoe-USERNAME>`, read every 2 s while the page is open (30 s after a router fails
   to answer); PPPoE only. `UpgradePackage`: dearer, same kind, active, self-upgrade
   and offered in the region, or refused; new speed by CoA, difference on the next bill.
-- Not enforced yet: fair use. `usage_daily` has the numbers and `BuildRateLimit` takes
-  `overFairUse`, but nothing slows a customer down.
+- Fair use (built): counts a calendar month, download and upload together. After each
+  `usage:collect`, `ApplyFairUse` flags customers over their package's limit
+  (`customers.over_fair_use`), changes their speed by CoA and texts them once; on the
+  1st, or when the limit is raised, full speed comes back. A package change decides
+  again at once (`SyncRadiusLogin`). Fair use beats night boost.
 - Part 3 (built): support tickets (`OpenTicket`, `ReplyToTicket`): at most 5 open per
   customer; a static IP request is a ticket category, asked once, and staff assign it
   from the customer's page. Staff need "manage" on Customers to answer; each answer

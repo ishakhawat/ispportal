@@ -10,6 +10,7 @@ use App\Models\Customer;
 use App\Models\Package;
 use App\Models\StaticIp;
 use App\Support\Settings;
+use App\Support\UsageHistory;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -31,7 +32,7 @@ class SyncRadiusLogin
     /** Enough to open the pay page. */
     private const UNPAID_RATE = '256k/256k';
 
-    public function __construct(private BuildRateLimit $rateLimit, private Settings $settings) {}
+    public function __construct(private BuildRateLimit $rateLimit, private Settings $settings, private UsageHistory $usage) {}
 
     /** Call inside the transaction that saves the customer. */
     public function handle(Customer $customer): void
@@ -41,12 +42,16 @@ class SyncRadiusLogin
         DB::table('radcheck')->where('customer_id', $customer->id)->delete();
         DB::table('radreply')->where('customer_id', $customer->id)->delete();
 
+        // Another package has another limit: decide again now, not at the next usage run.
+        $package = $this->package($customer);
+        $customer->forceFill(['over_fair_use' => $this->usage->isOverFairUse($customer, $package)])->save();
+
         $username = $this->username($customer);
         $walled = $customer->status === CustomerStatus::Suspended;
         $rate = match (true) {
             $username === null => null,
             $walled => self::UNPAID_RATE,
-            default => $this->rate($this->package($customer)),
+            default => $this->rate($package, $customer->over_fair_use),
         };
         // Read fresh: the relation may have been loaded before an assign or release.
         $ip = StaticIp::query()->where('customer_id', $customer->id)->value('ip');
@@ -105,16 +110,22 @@ class SyncRadiusLogin
     }
 
     /**
-     * Gives every customer on the package its speed right now: after an edit, and
-     * each minute for night boost. Only rows that differ change, so it is cheap to repeat.
+     * Gives every customer on the package its speed right now: after an edit, when
+     * fair use is reached or starts again, and each minute for night boost. Only rows that differ change, so it is cheap to repeat.
      */
     public function updateSpeed(Package $package): void
     {
-        $rate = $this->rate($package);
+        $this->updateSpeedOf($package, overFairUse: false);
+        $this->updateSpeedOf($package, overFairUse: true);
+    }
+
+    private function updateSpeedOf(Package $package, bool $overFairUse): void
+    {
+        $rate = $this->rate($package, $overFairUse);
         $changed = DB::table('radreply')
             ->where('attribute', 'Mikrotik-Rate-Limit')
             // Suspended customers keep the slow walled-garden speed.
-            ->whereIn('customer_id', $package->customers()->where('status', CustomerStatus::Active)->select('id'))
+            ->whereIn('customer_id', $package->customers()->where('status', CustomerStatus::Active)->where('over_fair_use', $overFairUse)->select('id'))
             ->where('value', '!=', $rate);
 
         $usernames = array_map(strval(...), (clone $changed)->pluck('username')->all());
@@ -133,9 +144,9 @@ class SyncRadiusLogin
         return $package->id === $customer->package_id ? $package : $customer->package()->firstOrFail();
     }
 
-    private function rate(Package $package): string
+    private function rate(Package $package, bool $overFairUse): string
     {
-        return $this->rateLimit->handle($package, boosted: $package->isBoostedAt($this->settings->now()));
+        return $this->rateLimit->handle($package, $package->isBoostedAt($this->settings->now()), $overFairUse);
     }
 
     /**

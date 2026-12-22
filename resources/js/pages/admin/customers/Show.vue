@@ -22,7 +22,8 @@ import { Spinner } from '@/components/ui/spinner';
 import { staticIps } from '@/routes/admin';
 import { edit } from '@/routes/admin/customers';
 import { show as showInvoice } from '@/routes/admin/invoices';
-import type { CustomerKyc, Option, StatusValue } from '@/types';
+import type { CustomerKyc, FairUse, Option, StatusValue } from '@/types';
+import { formatBytes } from '@/lib/format';
 
 const props = defineProps<{
     customer: {
@@ -37,6 +38,8 @@ const props = defineProps<{
         pppoe_username: string | null;
         mac_address: string | null;
         package: { name: string; speed: string; price: string };
+        used_this_month: number;
+        fair_use: FairUse | null;
         pop: string;
         region: string;
         reseller: string | null;
@@ -190,6 +193,27 @@ const kycReady = computed(
                             <dd class="text-muted-foreground">
                                 {{ customer.package.speed }} ·
                                 {{ customer.package.price }} a month
+                            </dd>
+                        </div>
+                        <div>
+                            <dt class="text-muted-foreground">
+                                Data this month
+                            </dt>
+                            <dd class="font-medium">
+                                {{ formatBytes(customer.used_this_month) }}
+                                <template v-if="customer.fair_use">
+                                    of {{ customer.fair_use.gb }} GB fair use
+                                </template>
+                            </dd>
+                            <dd
+                                v-if="
+                                    customer.fair_use?.over &&
+                                    customer.fair_use.speed
+                                "
+                                class="text-muted-foreground"
+                            >
+                                Slowed to {{ customer.fair_use.speed }} until
+                                {{ customer.fair_use.resets }}
                             </dd>
                         </div>
                         <div>

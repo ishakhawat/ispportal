@@ -49,6 +49,9 @@ class Package extends Model
     /** @use HasFactory<PackageFactory> */
     use HasFactory;
 
+    /** Bytes in the GB of a fair-use limit. */
+    public const GB = 1_000_000_000;
+
     protected function casts(): array
     {
         return [
@@ -128,6 +131,12 @@ class Package extends Model
             ->where('price', '>', $customer->package->price)
             ->where(fn (Builder $query) => $query->whereDoesntHave('regions')
                 ->orWhereHas('regions', fn (Builder $query) => $query->whereKey($customer->region_id)));
+    }
+
+    /** A speed of this package once the customer has used up the fair use. */
+    public function speedOverFairUse(int $kbps): int
+    {
+        return intdiv($kbps * ($this->after_limit?->percent() ?? 100), 100);
     }
 
     /** 20000 kbps as "20M", 1500 as "1.5M". */

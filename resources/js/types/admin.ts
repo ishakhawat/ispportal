@@ -37,6 +37,15 @@ export type CustomerKyc = {
     verified_by: string | null;
 };
 
+/** The package's monthly fair use (App\Support\UsageHistory). */
+export type FairUse = {
+    gb: number;
+    over: boolean;
+    /** What they get over the limit; null when the package only notifies. */
+    speed: string | null;
+    resets: string;
+};
+
 /** A bill as staff and the customer see and print it (App\Support\BillDocument). */
 export type BillDocument = {
     id: number;

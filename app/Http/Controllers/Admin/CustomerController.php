@@ -24,6 +24,7 @@ use App\Network\RouterError;
 use App\Support\BillingCalendar;
 use App\Support\Money;
 use App\Support\Settings;
+use App\Support\UsageHistory;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
@@ -34,7 +35,7 @@ use Inertia\Response;
 
 class CustomerController extends Controller
 {
-    public function __construct(private readonly Settings $settings, private readonly BillingCalendar $calendar) {}
+    public function __construct(private readonly Settings $settings, private readonly BillingCalendar $calendar, private readonly UsageHistory $usage) {}
 
     public function index(Request $request): Response
     {
@@ -118,6 +119,8 @@ class CustomerController extends Controller
                     'speed' => round($customer->package->download_kbps / 1000, 1).'M / '.round($customer->package->upload_kbps / 1000, 1).'M',
                     'price' => Money::format($customer->package->price, $this->settings->currency()),
                 ],
+                'used_this_month' => $this->usage->thisMonth($customer),
+                'fair_use' => $this->usage->fairUse($customer),
                 'pop' => $customer->pop->name,
                 'region' => $customer->pop->region->name,
                 'reseller' => $customer->reseller?->name,

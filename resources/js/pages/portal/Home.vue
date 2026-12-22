@@ -16,7 +16,7 @@ import {
 import { formatBytes } from '@/lib/format';
 import { bills, packages, router, support, usage } from '@/routes/portal';
 import { pay } from '@/routes/portal/bills';
-import type { StatusValue } from '@/types';
+import type { FairUse, StatusValue } from '@/types';
 import { t } from '@/lib/i18n';
 
 defineProps<{
@@ -32,6 +32,7 @@ defineProps<{
     due: Bill | null;
     invoices: Bill[];
     usedThisMonth: number;
+    fairUse: FairUse | null;
     hotline: string | null;
 }>();
 
@@ -98,6 +99,14 @@ const firstName = (name: string) => name.split(' ')[0] || name;
                                       date: account.paid_until,
                                   })
                                 : t('Nothing to pay right now')
+                        }}
+                    </p>
+                    <p v-if="fairUse?.over && fairUse.speed" class="text-sm">
+                        {{
+                            t(
+                                'You used up your fair use for this month. Your speed is :speed until :date.',
+                                { speed: fairUse.speed, date: fairUse.resets },
+                            )
                         }}
                     </p>
                     <p class="flex flex-wrap gap-x-4 gap-y-2 text-sm">

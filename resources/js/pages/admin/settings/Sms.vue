@@ -111,8 +111,9 @@ function length(text: string): string {
                 <CardTitle>Messages</CardTitle>
                 <CardDescription>
                     You can use {name}, {amount}, {due_date}, {package},
-                    {customer_id} and {code}. Lengths are before these are
-                    filled in.
+                    {customer_id}, {code}, {ticket}, {limit}, {speed} and
+                    {reset} where the message below already has them. Lengths
+                    are before these are filled in.
                 </CardDescription>
             </CardHeader>
             <CardContent class="grid gap-6">

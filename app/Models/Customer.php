@@ -39,6 +39,7 @@ use Illuminate\Support\Carbon;
  * @property CarbonImmutable|null $expires_at paid time runs out at the start of this day
  * @property CarbonImmutable|null $suspended_at
  * @property bool $suspended_unpaid suspended by the billing job, so a payment restores them
+ * @property bool $over_fair_use used up this month's fair use, so on the slower speed
  * @property ConnectionType $connection_type
  * @property string|null $pppoe_username
  * @property string|null $pppoe_password
@@ -64,6 +65,10 @@ class Customer extends Model implements AuthenticatableContract
 
     /** @use HasFactory<CustomerFactory> */
     use HasFactory;
+
+    protected $attributes = [
+        'over_fair_use' => false,
+    ];
 
     /** No "remember me" on the portal. */
     public function getRememberTokenName(): string
@@ -100,6 +105,7 @@ class Customer extends Model implements AuthenticatableContract
             'expires_at' => 'date',
             'suspended_at' => 'datetime',
             'suspended_unpaid' => 'boolean',
+            'over_fair_use' => 'boolean',
         ];
     }
 

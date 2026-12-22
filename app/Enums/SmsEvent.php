@@ -16,6 +16,7 @@ enum SmsEvent: string
     case Restored = 'restored';
     case LoginCode = 'login_code';
     case TicketAnswered = 'ticket_answered';
+    case FairUseReached = 'fair_use_reached';
 
     public function label(): string
     {
@@ -27,6 +28,7 @@ enum SmsEvent: string
             self::Restored => 'Connection restored',
             self::LoginCode => 'One-time code',
             self::TicketAnswered => 'Support answer',
+            self::FairUseReached => 'Fair use reached',
         };
     }
 
@@ -40,6 +42,7 @@ enum SmsEvent: string
             self::Restored => 'Dear {name}, your internet is back on. Thank you. ID: {customer_id}',
             self::LoginCode => 'Your code is {code}. It expires in 5 minutes. Never share it with anyone.',
             self::TicketAnswered => 'Dear {name}, we answered your support request #{ticket}. Sign in to My account to read it. ID: {customer_id}',
+            self::FairUseReached => 'Dear {name}, you used the {limit} GB fair use of {package} for this month. Your speed until {reset}: {speed}. ID: {customer_id}',
         };
     }
 

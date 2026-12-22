@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\Customer;
+use App\Models\Package;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
@@ -16,6 +17,36 @@ class UsageHistory
     public function thisMonth(Customer $customer): int
     {
         return (int) $this->since($customer, $this->calendar->today()->startOfMonth())->sum(fn (object $row) => $row->download + $row->upload);
+    }
+
+    /** Whether they used up the fair use of $package this month. */
+    public function isOverFairUse(Customer $customer, Package $package): bool
+    {
+        return $package->fair_use_gb !== null && $this->thisMonth($customer) >= $package->fair_use_gb * Package::GB;
+    }
+
+    /**
+     * The fair use of their package for the screens, or null when it has none.
+     * "speed" is what they get over the limit; null when the package only notifies.
+     *
+     * @return array{gb: int, over: bool, speed: string|null, resets: string}|null
+     */
+    public function fairUse(Customer $customer): ?array
+    {
+        $package = $customer->package;
+
+        if ($package->fair_use_gb === null) {
+            return null;
+        }
+
+        $down = $package->speedOverFairUse($package->download_kbps);
+
+        return [
+            'gb' => $package->fair_use_gb,
+            'over' => $customer->over_fair_use,
+            'speed' => $down < $package->download_kbps ? Package::mbps($down).' / '.Package::mbps($package->speedOverFairUse($package->upload_kbps)) : null,
+            'resets' => $this->calendar->fairUseResets()->translatedFormat('j M'),
+        ];
     }
 
     /**
