@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\CheckoutStatus;
 use App\Enums\Currency;
 use App\Enums\PaymentGateway;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -49,5 +50,15 @@ class Checkout extends Model
     public function customer(): BelongsTo
     {
         return $this->belongsTo(Customer::class);
+    }
+
+    /**
+     * Online payments of customers the viewer may see.
+     *
+     * @param  Builder<Checkout>  $query
+     */
+    public function scopeVisibleTo(Builder $query, User $viewer): void
+    {
+        $query->whereIn('customer_id', Customer::visibleTo($viewer)->select('id'));
     }
 }

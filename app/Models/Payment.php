@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\PaymentGateway;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -34,5 +35,27 @@ class Payment extends Model
     public function receiver(): BelongsTo
     {
         return $this->belongsTo(User::class, 'received_by');
+    }
+
+    /** @return BelongsTo<Customer, $this> */
+    public function customer(): BelongsTo
+    {
+        return $this->belongsTo(Customer::class);
+    }
+
+    /** @return BelongsTo<Invoice, $this> */
+    public function invoice(): BelongsTo
+    {
+        return $this->belongsTo(Invoice::class);
+    }
+
+    /**
+     * Payments of customers the viewer may see.
+     *
+     * @param  Builder<Payment>  $query
+     */
+    public function scopeVisibleTo(Builder $query, User $viewer): void
+    {
+        $query->whereIn('customer_id', Customer::visibleTo($viewer)->select('id'));
     }
 }

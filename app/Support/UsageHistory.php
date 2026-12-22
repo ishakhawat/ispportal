@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\Customer;
 use App\Models\Package;
+use App\Models\User;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
@@ -67,6 +68,26 @@ class UsageHistory
             'weekly' => $this->sum($rows, 12, fn (int $ago) => $week->subWeeks($ago), 'j M'),
             'monthly' => $this->sum($rows, 12, fn (int $ago) => $month->subMonths($ago), 'M Y'),
         ];
+    }
+
+    /**
+     * Everyone the viewer may see together, for the last 30 days.
+     *
+     * @return list<array{label: string, download: int, upload: int}>
+     */
+    public function network(User $viewer): array
+    {
+        $today = $this->calendar->today();
+
+        // shortcut: adds up every customer's days on each visit; keep one total per day and region above ~20,000 customers.
+        $rows = DB::table('usage_daily')
+            ->whereIn('customer_id', Customer::visibleTo($viewer)->select('id'))
+            ->where('day', '>=', $today->subDays(29)->toDateString())
+            ->groupBy('day')
+            ->selectRaw('day, sum(download) as download, sum(upload) as upload')
+            ->get();
+
+        return $this->sum($rows, 30, fn (int $ago) => $today->subDays($ago), 'j M');
     }
 
     /** @return Collection<int, \stdClass> */

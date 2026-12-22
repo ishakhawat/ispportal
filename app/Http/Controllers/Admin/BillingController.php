@@ -41,8 +41,7 @@ class BillingController extends Controller
         $today = $this->calendar->today()->toDateString();
         $unpaid = Invoice::visibleTo($actor)->where('status', InvoiceStatus::Unpaid);
         $overdue = (clone $unpaid)->whereDate('due_at', '<', $today);
-        $collected = Payment::query()
-            ->whereIn('customer_id', Customer::visibleTo($actor)->select('id'))
+        $collected = Payment::visibleTo($actor)
             ->where('paid_at', '>=', $this->calendar->today()->startOfMonth()->utc());
 
         $invoices = Invoice::visibleTo($actor)
@@ -67,9 +66,8 @@ class BillingController extends Controller
             ],
             'invoices' => $invoices,
             // shortcut: listed for staff to refund at the gateway; a refund screen comes with Reports (Slice 10).
-            'refunds' => Checkout::query()
+            'refunds' => Checkout::visibleTo($actor)
                 ->where('status', CheckoutStatus::RefundDue)
-                ->whereIn('customer_id', Customer::visibleTo($actor)->select('id'))
                 ->with('customer:id,code,name')
                 ->latest('id')
                 ->limit(20)

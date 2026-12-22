@@ -4,6 +4,7 @@ use App\Http\Controllers\Admin\ActivityLogController;
 use App\Http\Controllers\Admin\BillingController;
 use App\Http\Controllers\Admin\CustomerController;
 use App\Http\Controllers\Admin\CustomerImportController;
+use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\PackageController;
 use App\Http\Controllers\Admin\PaymentMethodController;
 use App\Http\Controllers\Admin\PopController;
@@ -19,7 +20,7 @@ use App\Models\User;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth', 'verified', 'two-factor'])->prefix('admin')->group(function () {
-    Route::inertia('/', 'admin/Planned', ['slice' => 'Slice 4'])->name('dashboard');
+    Route::get('/', DashboardController::class)->name('dashboard');
 
     Route::name('admin.')->group(function () {
         Route::get('staff', [StaffController::class, 'index'])->name('staff.index')->can('viewAny', User::class);

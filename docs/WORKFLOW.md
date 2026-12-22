@@ -388,6 +388,11 @@ resources/css/app.css      the only place colours, fonts, radius and dark mode a
 
 - Reports, encrypted off-site backups with a tested restore,
   monitoring, go-live checklist.
+- Dashboard (built): `/admin` for everyone; each part is sent only to staff with that
+  area and counts only the customers in their scope: active, online now (open
+  `radacct` sessions), collected and billed this month, paid time ending in 3 days,
+  30 days of traffic, latest payments, router health and what needs attention.
+  Refreshes every 30 seconds.
 - **Done when:** a restore from last night's backup works on a clean server.
 
 ### Stage 2 — network depth (months 6–8)

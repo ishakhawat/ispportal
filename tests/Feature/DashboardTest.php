@@ -2,9 +2,21 @@
 
 namespace Tests\Feature;
 
+use App\Enums\Currency;
+use App\Enums\CustomerStatus;
+use App\Enums\PaymentGateway;
+use App\Enums\RouterStatus;
+use App\Models\Customer;
+use App\Models\Invoice;
+use App\Models\Payment;
+use App\Models\Pop;
+use App\Models\Router;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
+use Inertia\Testing\AssertableInertia;
 use Tests\TestCase;
 
 class DashboardTest extends TestCase
@@ -24,6 +36,43 @@ class DashboardTest extends TestCase
 
         $response = $this->get(route('dashboard'));
         $response->assertOk();
+    }
+
+    public function test_each_part_goes_only_to_staff_with_access_and_counts_only_their_customers()
+    {
+        $this->travelTo(CarbonImmutable::parse('2027-01-22 10:00', 'Asia/Dhaka'));
+        [$here, $away] = Pop::factory()->count(2)->create();
+        $mine = Customer::factory()->for($here)->create(['region_id' => $here->region_id, 'status' => CustomerStatus::Active, 'pppoe_username' => 'mine', 'expires_at' => '2027-01-25']);
+        $other = Customer::factory()->for($away)->create(['region_id' => $away->region_id, 'status' => CustomerStatus::Active, 'pppoe_username' => 'other', 'expires_at' => '2027-01-26']);
+        Router::factory()->for($away)->create(['name' => 'Far router'])->forceFill(['status' => RouterStatus::Unreachable, 'checked_at' => now()])->save();
+
+        foreach ([$mine, $other] as $customer) {
+            $invoice = Invoice::query()->create(['customer_id' => $customer->id, 'period_start' => '2027-01-01', 'period_end' => '2027-02-01', 'due_at' => '2027-01-20', 'currency' => Currency::Bdt, 'subtotal' => 50000, 'vat' => 0, 'total' => 50000]);
+            Payment::query()->create(['invoice_id' => $invoice->id, 'customer_id' => $customer->id, 'method' => PaymentGateway::Cash, 'amount' => 50000, 'paid_at' => now()]);
+            DB::table('radacct')->insert(['acctuniqueid' => $customer->pppoe_username, 'username' => $customer->pppoe_username]);
+            DB::table('usage_daily')->insert(['customer_id' => $customer->id, 'day' => '2027-01-22', 'download' => 3000, 'upload' => 200]);
+        }
+        DB::table('radacct')->insert(['acctuniqueid' => 'again', 'username' => 'mine']);
+
+        $this->actingAs($this->staffWithRole('Support agent', $here->region))->get(route('dashboard'))
+            ->assertInertia(fn (AssertableInertia $page) => $page->component('admin/Dashboard')
+                ->where('customers', ['active' => 1, 'new' => 1, 'online' => 1, 'expiring' => 1])
+                ->where('money', ['collected' => '৳500.00', 'billed' => '৳500.00'])
+                ->has('payments', 1)
+                ->has('routers', 0)
+                ->where('attention.0.title', '1 overdue bill')
+                ->has('attention', 1)
+                ->loadDeferredProps(fn (AssertableInertia $page) => $page->has('traffic', 30)->where('traffic.29', ['label' => '22 Jan', 'download' => 3000, 'upload' => 200])));
+
+        $this->actingAs($this->staffWithRole('NOC engineer'))->get(route('dashboard'))
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('customers.active', 2)
+                ->where('customers.expiring', 1)
+                ->where('money', null)
+                ->where('payments', null)
+                ->where('canCreate', false)
+                ->where('attention.0.title', 'Far router is unreachable')
+                ->has('attention', 1));
     }
 
     public function test_every_admin_menu_screen_opens_for_staff()

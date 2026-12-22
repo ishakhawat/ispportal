@@ -99,6 +99,7 @@ class DemoSeeder extends Seeder
                 $this->history($staff, $packages);
                 $this->tickets($staff['Support agent']);
                 $this->usage();
+                $this->sessions();
                 $this->refundDue();
             });
         } finally {
@@ -438,6 +439,21 @@ class DemoSeeder extends Seeder
         }
 
         app(ApplyFairUse::class)->handle();
+    }
+
+    /** Two in three active customers are online now; the demo routers send no accounting of their own. */
+    private function sessions(): void
+    {
+        $online = Customer::query()->where('status', CustomerStatus::Active)->whereNotNull('pppoe_username')->orderBy('id')->get()
+            ->reject(fn (Customer $customer) => $customer->id % 3 === 0);
+
+        DB::table('radacct')->insert($online->map(fn (Customer $customer) => [
+            'acctsessionid' => "demo-{$customer->id}",
+            'acctuniqueid' => "demo-{$customer->id}",
+            'username' => $customer->pppoe_username,
+            'acctstarttime' => now()->subHours($customer->id % 48 + 1),
+            'acctupdatetime' => now(),
+        ])->all());
     }
 
     /** Someone paid the same bill twice, so the Billing page has a refund to look at. */

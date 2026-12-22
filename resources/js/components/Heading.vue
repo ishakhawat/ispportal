@@ -1,13 +1,18 @@
 <script setup lang="ts">
+import type { HTMLAttributes } from 'vue';
+import { cn } from '@/lib/utils';
+
 type Props = {
     title: string;
     description?: string;
     variant?: 'default' | 'small';
     /** 1 for the page title, 2 (default) for a section. */
     level?: 1 | 2;
+    /** Merged, so a page's "mb-0" replaces the margin here. */
+    class?: HTMLAttributes['class'];
 };
 
-withDefaults(defineProps<Props>(), {
+const props = withDefaults(defineProps<Props>(), {
     variant: 'default',
     level: 2,
 });
@@ -16,9 +21,11 @@ withDefaults(defineProps<Props>(), {
 <template>
     <header
         :class="
-            variant === 'small'
-                ? 'flex flex-wrap items-start justify-between gap-4'
-                : 'mb-8 flex flex-wrap items-start justify-between gap-4'
+            cn(
+                'flex flex-wrap items-start justify-between gap-4',
+                variant !== 'small' && 'mb-8',
+                props.class,
+            )
         "
     >
         <div class="space-y-0.5">
