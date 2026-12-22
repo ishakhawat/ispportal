@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Enums\SettingGroup;
 use App\Enums\SmsProvider;
+use App\Models\Customer;
 use App\Support\Settings;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -32,8 +33,8 @@ class DeliverSms implements ShouldQueue
     public function handle(Settings $settings): void
     {
         $sms = $settings->get(SettingGroup::Sms);
-        // Customers' phones are 01XXXXXXXXX; providers want the country code.
-        $number = '88'.$this->phone;
+        // Providers want 01XXXXXXXXX with the country code.
+        $number = '88'.Customer::localPhone($this->phone);
 
         match (SmsProvider::from($sms['provider'])) {
             SmsProvider::Log => Log::info('SMS (test mode, not sent)', ['to' => $number, 'text' => $this->text]),

@@ -2,8 +2,11 @@
 
 namespace Tests\Feature\Billing;
 
+use App\Actions\Billing\BillingAccess;
+use App\Actions\Billing\RecordPayment;
 use App\Actions\Radius\SyncRadiusLogin;
 use App\Enums\CustomerStatus;
+use App\Enums\PaymentGateway;
 use App\Enums\SettingGroup;
 use App\Enums\SmsEvent;
 use App\Enums\SmsProvider;
@@ -23,6 +26,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -108,6 +112,19 @@ class SuspensionTest extends TestCase
         $this->assertSame(70968 + 5000 + 10000, $next->total);
     }
 
+    public function test_a_payment_made_while_the_suspension_job_runs_keeps_the_customer_online()
+    {
+        $this->at('2027-02-06 00:05');
+        // What the job read before the payment.
+        $invoice = Invoice::query()->with('customer')->sole();
+        app(RecordPayment::class)->handle($invoice, PaymentGateway::Cash, null, null);
+
+        app(BillingAccess::class)->suspend($invoice->customer, $invoice);
+
+        $this->assertSame(CustomerStatus::Active, $this->customer->refresh()->status);
+        $this->assertSame(0, InvoiceLine::query()->whereNull('invoice_id')->count());
+    }
+
     public function test_staff_suspensions_are_not_undone_by_a_payment()
     {
         $this->customer->forceFill(['status' => CustomerStatus::Suspended])->save();
@@ -156,6 +173,19 @@ class SuspensionTest extends TestCase
 
         $this->expectException(RuntimeException::class);
         $job->handle($settings);
+    }
+
+    #[TestWith(['+8801711000000'])]
+    #[TestWith(['8801711000000'])]
+    #[TestWith(['1711000000'])]
+    public function test_a_number_saved_another_way_still_gets_its_sms(string $phone)
+    {
+        app(Settings::class)->put(SettingGroup::Sms, ['provider' => SmsProvider::BulkSmsBd->value, 'api_key' => 'test-key', 'sender_id' => '8809600000000']);
+        Http::fake(['bulksmsbd.net/*' => Http::response(['response_code' => 202])]);
+
+        (new DeliverSms($phone, 'Hello'))->handle(app(Settings::class));
+
+        Http::assertSent(fn ($request) => $request['number'] === '8801711000000');
     }
 
     private function at(string $time): void

@@ -16,10 +16,12 @@ use App\Models\Region;
 use App\Models\Router;
 use App\Support\UsageHistory;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 class UsageAndUpgradeTest extends TestCase
@@ -71,6 +73,17 @@ class UsageAndUpgradeTest extends TestCase
         $this->artisan('usage:collect');
         $this->artisan('usage:collect');
         $this->assertSame([['2027-01-17', 1000, 100], ['2027-01-18', 720, 60]], $this->daily());
+    }
+
+    public function test_a_username_typed_with_capitals_still_counts()
+    {
+        // MySQL compares usernames without case, as FreeRADIUS sees them; SQLite has to be told.
+        Schema::table('radacct', fn (Blueprint $table) => $table->string('username', 64)->collation('nocase')->change());
+        $this->accounting('Rahim', input: 100, output: 1000);
+
+        $this->artisan('usage:collect');
+
+        $this->assertSame([['2027-01-17', 1000, 100]], $this->daily());
     }
 
     public function test_usage_is_shown_per_day_week_and_month()

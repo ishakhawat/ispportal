@@ -6,13 +6,13 @@ import { computed, ref, watch } from 'vue';
 import CustomerImportController from '@/actions/App/Http/Controllers/Admin/CustomerImportController';
 import Heading from '@/components/Heading.vue';
 import ListFilters from '@/components/ListFilters.vue';
+import ListTable from '@/components/ListTable.vue';
 import SelectField from '@/components/SelectField.vue';
 import SimplePagination from '@/components/SimplePagination.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import {
-    Table,
     TableBody,
     TableCell,
     TableEmpty,
@@ -122,9 +122,7 @@ const chips = computed(() => [
         </ListFilters>
 
         <Card class="overflow-hidden py-0">
-            <Table
-                class="min-w-[52rem] [&_td:first-child]:pl-4 [&_td:last-child]:pr-4 [&_th:first-child]:pl-4"
-            >
+            <ListTable class="min-w-[52rem]">
                 <TableHeader>
                     <TableRow>
                         <TableHead>Customer</TableHead>
@@ -145,7 +143,7 @@ const chips = computed(() => [
                         <TableCell>
                             <Link
                                 :href="show(customer.id)"
-                                class="font-medium underline-offset-4 hover:underline"
+                                class="row-link font-medium underline-offset-4 hover:underline"
                                 >{{ customer.name }}</Link
                             >
                             <div class="text-muted-foreground">
@@ -153,18 +151,23 @@ const chips = computed(() => [
                                 {{ customer.login }}
                             </div>
                         </TableCell>
-                        <TableCell class="tabular-nums">{{
-                            customer.phone
-                        }}</TableCell>
+                        <TableCell class="tabular-nums">
+                            <a
+                                :href="`tel:${customer.phone}`"
+                                class="underline-offset-4 hover:underline max-md:underline"
+                                >{{ customer.phone }}</a
+                            >
+                        </TableCell>
                         <TableCell>{{ customer.package }}</TableCell>
                         <TableCell>{{ customer.pop }}</TableCell>
-                        <TableCell>
+                        <TableCell data-top>
                             <StatusBadge
                                 :tone="customer.status.tone"
                                 :label="customer.status.label"
                             />
                         </TableCell>
-                        <TableCell>
+                        <!-- On phones the whole row opens the customer, and Edit is there. -->
+                        <TableCell class="max-md:hidden">
                             <div class="flex justify-end gap-2">
                                 <Button variant="outline" size="sm" as-child>
                                     <Link :href="show(customer.id)">
@@ -200,7 +203,7 @@ const chips = computed(() => [
                         }}
                     </TableEmpty>
                 </TableBody>
-            </Table>
+            </ListTable>
         </Card>
 
         <SimplePagination :page="customers" />

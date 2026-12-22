@@ -3,12 +3,12 @@ import { Head } from '@inertiajs/vue3';
 import { UserPlus } from '@lucide/vue';
 import { ref } from 'vue';
 import Heading from '@/components/Heading.vue';
+import ListTable from '@/components/ListTable.vue';
 import StaffAccessDialog from '@/components/StaffAccessDialog.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import {
-    Table,
     TableBody,
     TableCell,
     TableEmpty,
@@ -53,9 +53,7 @@ function openDialog(row: StaffRow | null): void {
         </Heading>
 
         <Card class="overflow-hidden py-0">
-            <Table
-                class="min-w-[44rem] [&_td:first-child]:pl-4 [&_td:last-child]:pr-4 [&_th:first-child]:pl-4"
-            >
+            <ListTable class="min-w-[44rem]">
                 <TableHeader>
                     <TableRow>
                         <TableHead>Name</TableHead>
@@ -82,7 +80,7 @@ function openDialog(row: StaffRow | null): void {
                         <TableCell>{{
                             person.region?.name ?? 'All regions'
                         }}</TableCell>
-                        <TableCell>
+                        <TableCell data-label="Two-factor">
                             <StatusBadge
                                 :tone="
                                     person.two_factor ? 'success' : 'warning'
@@ -90,7 +88,7 @@ function openDialog(row: StaffRow | null): void {
                                 :label="person.two_factor ? 'On' : 'Not set up'"
                             />
                         </TableCell>
-                        <TableCell>
+                        <TableCell data-top>
                             <StatusBadge
                                 :tone="person.is_active ? 'success' : 'neutral'"
                                 :label="
@@ -116,7 +114,7 @@ function openDialog(row: StaffRow | null): void {
                         No staff yet.
                     </TableEmpty>
                 </TableBody>
-            </Table>
+            </ListTable>
         </Card>
 
         <StaffAccessDialog

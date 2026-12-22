@@ -6,7 +6,6 @@ import RouterLoginController from '@/actions/App/Http/Controllers/Portal/RouterL
 import CodeStep from '@/components/CodeStep.vue';
 import Heading from '@/components/Heading.vue';
 import NewPasswordField from '@/components/NewPasswordField.vue';
-import TextField from '@/components/TextField.vue';
 import { Button } from '@/components/ui/button';
 import {
     Card,
@@ -19,7 +18,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { home } from '@/routes/portal';
 import { t } from '@/lib/i18n';
 
-const props = defineProps<{
+defineProps<{
     connection: {
         pppoe: boolean;
         type: string;
@@ -31,7 +30,6 @@ const props = defineProps<{
 }>();
 
 const step = ref<'form' | 'code' | 'done'>('form');
-const username = ref(props.connection.username ?? '');
 const password = ref('');
 </script>
 
@@ -40,6 +38,7 @@ const password = ref('');
 
     <div class="flex flex-1 flex-col gap-4 p-4 md:p-6">
         <Heading
+            class="mb-0"
             :level="1"
             :title="t('Router login')"
             :description="
@@ -78,23 +77,17 @@ const password = ref('');
                     @success="step = 'code'"
                     v-slot="{ errors, processing }"
                 >
-                    <TextField
-                        id="router-username"
-                        v-model="username"
-                        :label="t('Username')"
-                        name="username"
-                        autocomplete="username"
-                        autocapitalize="none"
-                        spellcheck="false"
-                        required
-                        maxlength="32"
-                        :hint="
+                    <div class="grid gap-1 text-sm">
+                        <span class="font-medium">{{ t('Username') }}</span>
+                        <span class="font-mono text-base break-all">{{
+                            connection.username
+                        }}</span>
+                        <span class="text-muted-foreground">{{
                             t(
-                                '3–32 small letters, digits, dots, dashes or underscores.',
+                                'Only we can change your username. Call us if you need a new one.',
                             )
-                        "
-                        :error="errors.username"
-                    />
+                        }}</span>
+                    </div>
                     <NewPasswordField
                         id="router-password"
                         v-model="password"
@@ -125,7 +118,7 @@ const password = ref('');
         <CodeStep
             v-else-if="step === 'code'"
             :action="RouterLoginController.update.form()"
-            :values="{ username, password }"
+            :values="{ password }"
             :ending="ending"
             :minutes="minutes"
             @saved="
@@ -148,7 +141,7 @@ const password = ref('');
                     <CardDescription>
                         {{
                             t(
-                                'Your old login no longer works. Put the new one in your router and it connects within seconds.',
+                                'Put the new password in your router now. The old one stops working the next time your router connects.',
                             )
                         }}
                     </CardDescription>
@@ -165,7 +158,7 @@ const password = ref('');
                             {{ t('Username') }}
                         </dt>
                         <dd class="font-mono font-medium break-all">
-                            {{ username }}
+                            {{ connection.username }}
                         </dd>
                         <dt class="text-muted-foreground">
                             {{ t('Password') }}

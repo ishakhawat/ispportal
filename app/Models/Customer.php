@@ -89,7 +89,7 @@ class Customer extends Model implements AuthenticatableContract
             }
 
             // A new number may be a new person: the password of the old one must not open the account.
-            if ($customer->exists && $customer->isDirty('phone')) {
+            if ($customer->exists && self::localPhone($customer->phone) !== self::localPhone((string) $customer->getOriginal('phone'))) {
                 $customer->password = null;
             }
         });
@@ -158,6 +158,15 @@ class Customer extends Model implements AuthenticatableContract
     public function kycVerifier(): BelongsTo
     {
         return $this->belongsTo(User::class, 'kyc_verified_by');
+    }
+
+    /**
+     * A Bangladesh mobile however it was typed (+880…, 880…, or without the 0 that
+     * spreadsheets drop) as 01XXXXXXXXX; any other number unchanged.
+     */
+    public static function localPhone(string $digits): string
+    {
+        return (string) preg_replace('/^(?:\+?88)?0?(1[3-9]\d{8})$/', '0$1', $digits);
     }
 
     /**

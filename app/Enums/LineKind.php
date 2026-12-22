@@ -12,4 +12,6 @@ enum LineKind: string
     case Upgrade = 'upgrade';
     case LateFee = 'late_fee';
     case Reconnection = 'reconnection';
+    // Credit larger than the bill, moved to the next one.
+    case Credit = 'credit';
 }

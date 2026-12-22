@@ -17,9 +17,10 @@ use Illuminate\Support\Facades\DB;
  * Writes what FreeRADIUS checks when a customer's router connects. A customer who
  * may not get online has no rows, so FreeRADIUS rejects them.
  *
- * PPPoE logs in by username and password; DHCP is known by the router's MAC, which
- * MikroTik sends as the username with no password. Static IP customers do not use
- * RADIUS. A static IP goes to the router as Framed-IP-Address. Speeds follow night boost.
+ * PPPoE logs in by username and password, from one router at a time; DHCP is known by
+ * the router's MAC, which MikroTik sends as the username with no password, so that
+ * login is refused to PPPoE. Static IP customers do not use RADIUS. A static IP goes
+ * to the router as Framed-IP-Address. Speeds follow night boost.
  * A suspended customer still logs in, slowly and in the UNPAID_LIST address list, which
  * the router lets reach only DNS and the portal, so they can pay. When an online
  * customer's speed or access changes, UpdateLiveSessions applies it after the commit.
@@ -37,7 +38,8 @@ class SyncRadiusLogin
     /** Call inside the transaction that saves the customer. */
     public function handle(Customer $customer): void
     {
-        $old = DB::table('radreply')->where('customer_id', $customer->id)->get(['username', 'attribute', 'value'])->keyBy('attribute');
+        // Locked, so it is what the router was last told, even when another change has just been saved.
+        $old = DB::table('radreply')->where('customer_id', $customer->id)->lockForUpdate()->get(['username', 'attribute', 'value'])->keyBy('attribute');
 
         DB::table('radcheck')->where('customer_id', $customer->id)->delete();
         DB::table('radreply')->where('customer_id', $customer->id)->delete();
@@ -70,15 +72,23 @@ class SyncRadiusLogin
             return;
         }
 
-        DB::table('radcheck')->insert([
-            'customer_id' => $customer->id,
-            'username' => $username,
-            ...($customer->connection_type === ConnectionType::Pppoe
+        $checks = $customer->connection_type === ConnectionType::Pppoe
+            ? [
                 // CHAP and MS-CHAPv2 need the password itself, not a hash.
-                ? ['attribute' => 'Cleartext-Password', 'value' => (string) $customer->pppoe_password]
-                : ['attribute' => 'Auth-Type', 'value' => 'Accept']),
-            'op' => ':=',
-        ]);
+                ['attribute' => 'Cleartext-Password', 'op' => ':=', 'value' => (string) $customer->pppoe_password],
+                // Counted by FreeRADIUS (docs/WORKFLOW.md section 7): RouterOS ignores its own limit with RADIUS.
+                ['attribute' => 'Simultaneous-Use', 'op' => ':=', 'value' => '1'],
+            ]
+            : [
+                // "Not in the request": only PPP sends it, so nobody dials in with a MAC and any password.
+                ['attribute' => 'Framed-Protocol', 'op' => '!*', 'value' => 'PPP'],
+                ['attribute' => 'Auth-Type', 'op' => ':=', 'value' => 'Accept'],
+            ];
+
+        DB::table('radcheck')->insert(array_map(
+            fn (array $check) => ['customer_id' => $customer->id, 'username' => $username, ...$check],
+            $checks,
+        ));
 
         DB::table('radreply')->insert([
             'customer_id' => $customer->id,

@@ -51,7 +51,7 @@ class UpstreamController extends Controller
                 'price' => Money::toDecimal($link->price),
                 'cost' => Money::format($link->monthlyCost(), $currency),
                 'contract_ends_at' => $link->contract_ends_at?->toDateString(),
-                'contract_ends' => $link->contract_ends_at?->toFormattedDateString(),
+                'contract_ends' => $link->contract_ends_at?->format('j M Y'),
                 'renew' => $link->in_use && $link->contract_ends_at !== null && $link->contract_ends_at->toDateString() <= $soon,
                 'in_use' => $link->in_use,
                 'status' => $link->in_use

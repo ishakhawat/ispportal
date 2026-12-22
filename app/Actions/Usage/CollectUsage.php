@@ -2,7 +2,6 @@
 
 namespace App\Actions\Usage;
 
-use App\Models\Customer;
 use App\Support\Settings;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -26,11 +25,12 @@ class CollectUsage
 
         DB::table('radacct')
             ->leftJoin('radacct_seen', 'radacct_seen.radacctid', '=', 'radacct.radacctid')
+            // Matched by the database, as FreeRADIUS does: "Rahim" signs in as rahim, so it must count as rahim.
+            ->leftJoin('customers as by_name', 'radacct.username', '=', 'by_name.pppoe_username')
+            ->leftJoin('customers as by_mac', 'radacct.username', '=', 'by_mac.mac_address')
             ->where(fn ($query) => $query->whereNull('radacct.acctstoptime')->orWhere('radacct.acctstoptime', '>=', now()->subDay()))
-            ->select(['radacct.radacctid', 'radacct.username', 'radacct.acctinputoctets', 'radacct.acctoutputoctets', 'radacct_seen.input_octets as seen_in', 'radacct_seen.output_octets as seen_out'])
+            ->select(['radacct.radacctid', 'by_name.id as by_name_id', 'by_mac.id as by_mac_id', 'radacct.acctinputoctets', 'radacct.acctoutputoctets', 'radacct_seen.input_octets as seen_in', 'radacct_seen.output_octets as seen_out'])
             ->chunkById(1000, function (Collection $rows) use (&$totals, &$seen) {
-                $owners = $this->owners(array_values(array_unique(array_map(strval(...), $rows->pluck('username')->all()))));
-
                 foreach ($rows as $row) {
                     $in = (int) $row->acctinputoctets;
                     $out = (int) $row->acctoutputoctets;
@@ -43,7 +43,7 @@ class CollectUsage
 
                     $seen[] = ['radacctid' => $row->radacctid, 'input_octets' => $in, 'output_octets' => $out];
 
-                    if ($id = $owners[$row->username] ?? null) {
+                    if ($id = $row->by_name_id ?? $row->by_mac_id) {
                         $totals[$id] = [($totals[$id][0] ?? 0) + $down, ($totals[$id][1] ?? 0) + $up];
                     }
                 }
@@ -81,26 +81,5 @@ class CollectUsage
     private function since(int $now, mixed $before): int
     {
         return $before === null || $now < (int) $before ? $now : $now - (int) $before;
-    }
-
-    /**
-     * Customer ids by RADIUS username: the PPPoE username, or the MAC address for DHCP.
-     *
-     * @param  list<string>  $usernames
-     * @return array<string, int>
-     */
-    private function owners(array $usernames): array
-    {
-        $owners = [];
-
-        foreach (Customer::query()->whereIn('pppoe_username', $usernames)->orWhereIn('mac_address', $usernames)->get(['id', 'pppoe_username', 'mac_address']) as $customer) {
-            foreach ([$customer->pppoe_username, $customer->mac_address] as $username) {
-                if ($username !== null) {
-                    $owners[$username] = $customer->id;
-                }
-            }
-        }
-
-        return $owners;
     }
 }

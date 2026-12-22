@@ -58,7 +58,7 @@ class CustomerImportTest extends TestCase
         $this->assertSame(['01711000000', 'rahim@example.com', 'secret-pass-1', $this->package->id], [$rahim->phone, $rahim->email, $rahim->pppoe_password, $rahim->package_id]);
         $nusrat = Customer::query()->where('mac_address', 'AA:BB:CC:00:11:22')->sole();
         $this->assertSame(['dhcp', $faster->id], [$nusrat->connection_type->value, $nusrat->package_id]);
-        $this->assertSame(2, DB::table('radcheck')->count());
+        $this->assertSame(2, DB::table('radcheck')->distinct()->count('username'));
         $this->assertSame(2, DB::table('audit_logs')->where('action', 'customer.created')->count());
 
         $this->import($csv)->assertSessionHas('inertia.flash_data.import_report', fn (array $report) => [$report['created'], $report['skipped'], $report['failed']] === [0, 3, 2]);

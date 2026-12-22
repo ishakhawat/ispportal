@@ -3,6 +3,7 @@ import { Deferred, Form, Head, Link, usePoll } from '@inertiajs/vue3';
 import { ChevronRight, Plus, Search } from '@lucide/vue';
 import { computed } from 'vue';
 import Heading from '@/components/Heading.vue';
+import ListTable from '@/components/ListTable.vue';
 import StatTiles from '@/components/StatTiles.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import { Button } from '@/components/ui/button';
@@ -16,7 +17,6 @@ import {
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
-    Table,
     TableBody,
     TableCell,
     TableEmpty,
@@ -184,8 +184,8 @@ const badges: Record<StatusValue['tone'], string> = {
                             </Button>
                         </CardAction>
                     </CardHeader>
-                    <Table
-                        class="min-w-[32rem] [&_td:first-child]:pl-6 [&_td:last-child]:pr-6 [&_th:first-child]:pl-6 [&_th:last-child]:pr-6"
+                    <ListTable
+                        class="min-w-[32rem] [--list-padding:1.5rem] [&_td:first-child]:pl-6 [&_td:last-child]:pr-6 [&_th:first-child]:pl-6 [&_th:last-child]:pr-6"
                     >
                         <TableHeader>
                             <TableRow>
@@ -213,6 +213,7 @@ const badges: Record<StatusValue['tone'], string> = {
                                 <TableCell>{{ payment.method }}</TableCell>
                                 <TableCell>{{ payment.at }}</TableCell>
                                 <TableCell
+                                    data-top
                                     class="text-right font-medium tabular-nums"
                                     >{{ payment.amount }}</TableCell
                                 >
@@ -221,11 +222,12 @@ const badges: Record<StatusValue['tone'], string> = {
                                 No payments yet.
                             </TableEmpty>
                         </TableBody>
-                    </Table>
+                    </ListTable>
                 </Card>
             </div>
 
-            <div class="grid grid-cols-1 gap-4">
+            <!-- First on phones, where the columns stack. -->
+            <div class="grid grid-cols-1 gap-4 max-lg:-order-1">
                 <Card>
                     <CardHeader>
                         <CardTitle>Needs attention</CardTitle>

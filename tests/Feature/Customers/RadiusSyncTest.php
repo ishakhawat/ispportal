@@ -40,7 +40,8 @@ class RadiusSyncTest extends TestCase
     {
         $this->save(['pppoe_password' => 'secret12']);
 
-        $this->assertSame([['rahim', 'Cleartext-Password', ':=', 'secret12']], $this->rows('radcheck'));
+        // One router at a time, so a login cannot be shared with the neighbours.
+        $this->assertSame([['rahim', 'Cleartext-Password', ':=', 'secret12'], ['rahim', 'Simultaneous-Use', ':=', '1']], $this->rows('radcheck'));
         $this->assertSame([['rahim', 'Mikrotik-Rate-Limit', ':=', '20M/40M']], $this->rows('radreply'));
     }
 
@@ -48,11 +49,12 @@ class RadiusSyncTest extends TestCase
     {
         $customer = $this->save(['connection_type' => 'dhcp', 'pppoe_username' => null, 'mac_address' => '3C:84:6A:12:AB:7F']);
 
-        $this->assertSame([['3C:84:6A:12:AB:7F', 'Auth-Type', ':=', 'Accept']], $this->rows('radcheck'));
+        // Accepted without a password only when it is not a PPP login.
+        $this->assertSame([['3C:84:6A:12:AB:7F', 'Framed-Protocol', '!*', 'PPP'], ['3C:84:6A:12:AB:7F', 'Auth-Type', ':=', 'Accept']], $this->rows('radcheck'));
 
         $this->save(['pppoe_username' => 'rahim2', 'pppoe_password' => 'secret12'], $customer);
 
-        $this->assertSame([['rahim2', 'Cleartext-Password', ':=', 'secret12']], $this->rows('radcheck'));
+        $this->assertSame([['rahim2', 'Cleartext-Password', ':=', 'secret12'], ['rahim2', 'Simultaneous-Use', ':=', '1']], $this->rows('radcheck'));
         $this->assertSame('rahim2', $this->rows('radreply')[0][0]);
     }
 
@@ -62,11 +64,11 @@ class RadiusSyncTest extends TestCase
         $this->assertSame([], $this->rows('radcheck'));
 
         $this->save(['status' => 'active'], $customer);
-        $this->assertCount(1, $this->rows('radcheck'));
+        $this->assertCount(2, $this->rows('radcheck'));
 
         // Suspended customers still log in, slowly and walled in, so they can reach the pay page.
         $this->save(['status' => 'suspended'], $customer);
-        $this->assertCount(1, $this->rows('radcheck'));
+        $this->assertCount(2, $this->rows('radcheck'));
         $this->assertSame([['rahim', 'Mikrotik-Rate-Limit', ':=', '256k/256k'], ['rahim', 'Mikrotik-Address-List', ':=', 'unpaid']], $this->rows('radreply'));
 
         foreach ([['status' => 'closed'], ['connection_type' => 'static']] as $change) {
@@ -97,7 +99,7 @@ class RadiusSyncTest extends TestCase
 
         $this->assertSame(
             Customer::orderBy('id')->pluck('pppoe_username')->all(),
-            DB::table('radcheck')->orderBy('customer_id')->pluck('username')->all(),
+            DB::table('radcheck')->where('attribute', 'Cleartext-Password')->orderBy('customer_id')->pluck('username')->all(),
         );
         $this->assertSame(['20M/40M'], DB::table('radreply')->distinct()->pluck('value')->all());
     }

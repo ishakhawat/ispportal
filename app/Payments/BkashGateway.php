@@ -66,11 +66,23 @@ class BkashGateway implements Gateway
         }
 
         $body = ['paymentID' => $checkout->gateway_payment_id];
-        $result = $this->call($method, 'execute', $body);
+
+        try {
+            $result = $this->call($method, 'execute', $body);
+        } catch (GatewayError) {
+            $result = [];
+        }
 
         if (($result['transactionStatus'] ?? null) !== 'Completed') {
             // Executed before (a lost answer) or still processing: the status query is authoritative.
+            $executed = isset($result['statusCode']) || isset($result['transactionStatus']);
             $result = $this->call($method, 'payment/status', $body);
+            $status = $result['transactionStatus'] ?? null;
+
+            // Without a clear no, the money may have moved: stay pending and ask again later.
+            if ($status === null || (! $executed && $status !== 'Completed')) {
+                throw new GatewayError(__(':gateway gave no clear answer.', ['gateway' => 'bKash']));
+            }
         }
 
         $paid = ($result['transactionStatus'] ?? null) === 'Completed'
@@ -90,10 +102,12 @@ class BkashGateway implements Gateway
     private function call(PaymentMethod $method, string $path, array $body): array
     {
         try {
-            return $this->http($method)
+            $answer = $this->http($method)
                 ->withHeaders(['Authorization' => $this->token($method), 'X-App-Key' => $method->credentials['app_key'] ?? ''])
                 ->post("/tokenized/checkout/{$path}", $body)
-                ->json() ?? [];
+                ->json();
+
+            return is_array($answer) ? $answer : [];
         } catch (ConnectionException) {
             throw new GatewayError(__('bKash could not be reached. Try again in a minute.'));
         }

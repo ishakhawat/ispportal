@@ -8,7 +8,9 @@ use App\Enums\AuditAction;
 use App\Enums\BillingCycle;
 use App\Enums\CustomerStatus;
 use App\Enums\InvoiceStatus;
+use App\Enums\LineKind;
 use App\Enums\SettingGroup;
+use App\Jobs\DeliverSms;
 use App\Models\AuditLog;
 use App\Models\Customer;
 use App\Models\Invoice;
@@ -138,6 +140,27 @@ class BillingTest extends TestCase
         $invoice = Invoice::query()->sole();
         $this->assertSame(100000 + 9677 + 16129 - 6774, $invoice->total);
         $this->assertSame(0, InvoiceLine::query()->whereNull('invoice_id')->count());
+    }
+
+    public function test_credit_larger_than_the_bill_pays_it_and_the_rest_waits_for_the_next_one()
+    {
+        $customer = $this->customer(['expires_at' => '2027-02-01']);
+        InvoiceLine::query()->create(['customer_id' => $customer->id, 'kind' => LineKind::StaticIp, 'description' => 'Static IP released', 'amount' => -150000]);
+
+        $this->travelTo(CarbonImmutable::parse('2027-01-27 10:00', 'Asia/Dhaka'));
+        $this->artisan('billing:invoice');
+
+        $bill = Invoice::query()->sole();
+        $this->assertSame([0, 0, InvoiceStatus::Paid], [$bill->subtotal, $bill->total, $bill->status]);
+        $this->assertSame('2027-03-01', $customer->refresh()->expires_at?->toDateString());
+        $this->assertSame([-50000], InvoiceLine::query()->whereNull('invoice_id')->pluck('amount')->all());
+        Queue::assertNotPushed(DeliverSms::class);
+
+        $this->travelTo(CarbonImmutable::parse('2027-02-24 10:00', 'Asia/Dhaka'));
+        $this->artisan('billing:invoice');
+
+        $next = Invoice::query()->latest('id')->firstOrFail();
+        $this->assertSame([50000, InvoiceStatus::Unpaid], [$next->total, $next->status]);
     }
 
     public function test_a_customer_new_from_another_system_starts_from_their_paid_date()

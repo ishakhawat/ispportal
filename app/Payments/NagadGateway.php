@@ -80,9 +80,16 @@ class NagadGateway implements Gateway
     public function verify(Checkout $checkout, PaymentMethod $method, array $input): ?VerifiedPayment
     {
         try {
-            $result = $this->http($method)->get("/api/dfs/verify/payment/{$checkout->gateway_payment_id}")->json() ?? [];
+            $response = $this->http($method)->get("/api/dfs/verify/payment/{$checkout->gateway_payment_id}");
         } catch (ConnectionException) {
             throw new GatewayError(__('Nagad could not be reached.'));
+        }
+
+        $result = $response->json();
+
+        // Without a clear no, the money may have moved: stay pending and ask again later.
+        if ($response->failed() || ! is_string($result['status'] ?? null)) {
+            throw new GatewayError(__(':gateway gave no clear answer.', ['gateway' => 'Nagad']));
         }
 
         $paid = ($result['status'] ?? null) === 'Success'

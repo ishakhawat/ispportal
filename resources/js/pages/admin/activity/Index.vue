@@ -2,11 +2,11 @@
 import { Head, router } from '@inertiajs/vue3';
 import { ref, watch } from 'vue';
 import Heading from '@/components/Heading.vue';
+import ListTable from '@/components/ListTable.vue';
 import SelectField from '@/components/SelectField.vue';
 import SimplePagination from '@/components/SimplePagination.vue';
 import { Card } from '@/components/ui/card';
 import {
-    Table,
     TableBody,
     TableCell,
     TableEmpty,
@@ -53,9 +53,10 @@ watch([action, user], () => {
 });
 
 const when = (iso: string): string =>
-    new Date(iso).toLocaleString(undefined, {
+    new Date(iso).toLocaleString('en-GB', {
         dateStyle: 'medium',
         timeStyle: 'short',
+        hour12: true,
     });
 </script>
 
@@ -85,9 +86,7 @@ const when = (iso: string): string =>
         </div>
 
         <Card class="overflow-hidden py-0">
-            <Table
-                class="min-w-[48rem] [&_td]:align-top [&_td:first-child]:pl-4 [&_td:last-child]:pr-4 [&_th:first-child]:pl-4"
-            >
+            <ListTable class="min-w-[48rem] [&_td]:align-top">
                 <TableHeader>
                     <TableRow>
                         <TableHead>When</TableHead>
@@ -109,7 +108,10 @@ const when = (iso: string): string =>
                                 · {{ log.subject }}
                             </span>
                         </TableCell>
-                        <TableCell class="whitespace-normal">
+                        <TableCell
+                            class="whitespace-normal max-md:w-full"
+                            :class="{ 'max-md:hidden': !log.changes.length }"
+                        >
                             <ul v-if="log.changes.length" class="grid gap-0.5">
                                 <li
                                     v-for="change in log.changes"
@@ -137,7 +139,7 @@ const when = (iso: string): string =>
                         Nothing logged yet.
                     </TableEmpty>
                 </TableBody>
-            </Table>
+            </ListTable>
         </Card>
 
         <SimplePagination :page="logs" />

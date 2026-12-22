@@ -18,8 +18,9 @@ use Illuminate\Support\Facades\DB;
 /**
  * Bills a customer for their next period: the package and any static IP (for
  * the days of a short first period only), plus charges and credits waiting from
- * mid-period changes. One bill per period and none while one is unpaid, so it
- * is safe to run again.
+ * mid-period changes. Credit larger than the bill waits for the next one, and a
+ * bill with nothing to pay is paid at once. One bill per period and none while
+ * one is unpaid, so it is safe to run again.
  */
 class IssueInvoice
 {
@@ -75,16 +76,32 @@ class IssueInvoice
                 // Charges and credits from changes since the last bill.
                 InvoiceLine::query()->where('customer_id', $customer->id)->whereNull('invoice_id')->update(['invoice_id' => $invoice->id]);
 
-                $subtotal = (int) $invoice->lines()->sum('amount');
-                [$vat, $total] = $this->calendar->vat($subtotal);
                 $prefix = $this->settings->get(SettingGroup::Tax)['invoice_prefix'];
+                $number = sprintf('%s-%s-%06d', $prefix, $start->format('ym'), $invoice->id);
+                $subtotal = (int) $invoice->lines()->sum('amount');
+
+                if ($subtotal < 0) {
+                    $credit = ['customer_id' => $customer->id, 'kind' => LineKind::Credit];
+                    $invoice->lines()->create([...$credit, 'description' => 'Credit moved to the next bill', 'amount' => -$subtotal]);
+                    InvoiceLine::query()->create([...$credit, 'description' => "Credit left from {$number}", 'amount' => $subtotal]);
+                    $subtotal = 0;
+                }
+
+                [$vat, $total] = $this->calendar->vat($subtotal);
 
                 $invoice->update([
-                    'number' => sprintf('%s-%s-%06d', $prefix, $start->format('ym'), $invoice->id),
+                    'number' => $number,
                     'subtotal' => $subtotal,
                     'vat' => $vat,
                     'total' => $total,
+                    ...($total === 0 ? ['status' => InvoiceStatus::Paid, 'paid_at' => now()] : []),
                 ]);
+
+                if ($total === 0) {
+                    $customer->forceFill(['expires_at' => $end])->save();
+
+                    return $invoice;
+                }
 
                 $this->sms->handle($customer, SmsEvent::InvoiceIssued, [
                     'amount' => SendSms::amount($total),

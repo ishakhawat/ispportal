@@ -9,7 +9,7 @@ const props = defineProps<{
 
 <template>
   <thead
-    data-slot="table-header"
+    data-slot="table-header" role="rowgroup"
     :class="cn('[&_tr]:border-b', props.class)"
   >
     <slot />

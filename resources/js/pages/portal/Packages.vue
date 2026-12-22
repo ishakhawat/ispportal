@@ -58,6 +58,7 @@ function choose(upgrade: Upgrade) {
 
     <div class="flex flex-1 flex-col gap-4 p-4 md:p-6">
         <Heading
+            class="mb-0"
             :level="1"
             :title="t('Packages')"
             :description="
@@ -94,7 +95,7 @@ function choose(upgrade: Upgrade) {
                         </CardDescription>
                     </CardHeader>
                     <CardContent class="mt-auto grid gap-4">
-                        <p>
+                        <p class="flex flex-wrap items-baseline gap-x-2">
                             <span class="text-2xl font-semibold tabular-nums">{{
                                 item.price
                             }}</span>

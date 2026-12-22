@@ -87,6 +87,7 @@ watch(visibility, (now) => {
 
     <div class="flex flex-1 flex-col gap-4 p-4 md:p-6">
         <Heading
+            class="mb-0"
             :level="1"
             :title="t('Usage')"
             :description="t('Your speed right now and the data you have used.')"

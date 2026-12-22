@@ -65,7 +65,8 @@ what the surrounding code already does.
 ## Responsive and accessible
 
 - Mobile first: design for 390 px, then `md:` (768) and `lg:` (1024+).
-- Tables scroll sideways inside their card on phones; key columns first.
+- Lists of records use `ListTable`: on phones each row becomes a small block with its
+  status on the first line. Only number tables (reports) scroll sideways in their card.
 - Every control reachable by keyboard, visible focus ring, labels on all inputs,
   `aria-current` on the active menu item, touch targets at least 44 px on phones.
 - Never use colour alone to show state: badges carry text, charts carry labels.

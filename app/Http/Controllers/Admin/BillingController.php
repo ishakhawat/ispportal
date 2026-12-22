@@ -99,7 +99,7 @@ class BillingController extends Controller
                 // Who took the cash is for staff only.
                 'payments' => $bill['payments']->map(fn (array $payment, int $index) => [...$payment, 'by' => $invoice->payments[$index]->receiver?->name]),
             ],
-            'customer' => ['id' => $invoice->customer->id, 'paid_until' => $invoice->customer->expires_at?->toFormattedDateString()],
+            'customer' => ['id' => $invoice->customer->id, 'paid_until' => $invoice->customer->expires_at?->format('j M Y')],
             'canPay' => Gate::allows('manage-billing') && $invoice->status === InvoiceStatus::Unpaid,
         ]);
     }
@@ -142,7 +142,7 @@ class BillingController extends Controller
             'number' => $invoice->number,
             'customer' => ['id' => $invoice->customer->id, 'code' => $invoice->customer->code, 'name' => $invoice->customer->name],
             'total' => $this->money($invoice->total, $invoice),
-            'due' => $invoice->due_at->toFormattedDateString(),
+            'due' => $invoice->due_at->format('j M Y'),
             'status' => $invoice->state($this->calendar->today()),
         ];
     }

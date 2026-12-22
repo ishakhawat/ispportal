@@ -106,17 +106,17 @@ class CustomerPortalTest extends TestCase
         $this->get((string) $link)->assertOk()->assertInertia(fn ($page) => $page->component('pay/Invoice'));
     }
 
-    public function test_a_customer_sets_their_router_login_after_an_sms_code()
+    public function test_a_customer_sets_their_router_password_after_an_sms_code_but_never_their_username()
     {
         app(SyncRadiusLogin::class)->handle($this->customer);
-        $this->customerOn('01811000000', ['pppoe_username' => 'taken.name']);
         $this->actingAs($this->customer, 'customer');
-        $form = ['username' => 'Rahim.Home', 'password' => 'newpass99'];
+        $form = ['username' => 'rahim.home', 'password' => 'newpass99'];
 
         // Checked before any SMS goes out.
-        $this->post(route('portal.router.code'), [...$form, 'username' => 'taken.name'])->assertSessionHasErrors('username');
-        $this->post(route('portal.router.code'), [...$form, 'password' => 'onlyletters'])->assertSessionHasErrors('password');
-        $this->post(route('portal.router.code'), [...$form, 'password' => 'rahim.home'])->assertSessionHasErrors('password');
+        $this->post(route('portal.router.code'), ['password' => 'onlyletters'])->assertSessionHasErrors('password');
+        $this->customer->update(['pppoe_username' => 'rahim2027']);
+        $this->post(route('portal.router.code'), ['password' => 'rahim2027'])->assertSessionHasErrors('password');
+        $this->customer->update(['pppoe_username' => 'rahim']);
         Queue::assertNothingPushed();
 
         $this->post(route('portal.router.code'), $form)->assertRedirect(route('portal.router'));
@@ -125,14 +125,12 @@ class CustomerPortalTest extends TestCase
         $this->put(route('portal.router.update'), $form)->assertSessionHasErrors('code');
         $this->put(route('portal.router.update'), [...$form, 'code' => $code])->assertSessionDoesntHaveErrors();
 
-        $this->assertSame('rahim.home', $this->customer->refresh()->pppoe_username);
-        $this->assertSame('newpass99', $this->customer->pppoe_password);
-        // RADIUS takes the new login at once, so the router can dial in with it.
-        $this->assertSame([['rahim.home', 'Cleartext-Password', 'newpass99']], DB::table('radcheck')->get()->map(fn ($row) => [$row->username, $row->attribute, $row->value])->all());
-        $log = AuditLog::query()->where('action', AuditAction::RouterLoginChanged)->sole();
-        $this->assertSame(['pppoe_username' => 'rahim'], $log->before);
+        // Only staff change the username, even if the form is made to send one.
+        $this->assertSame(['rahim', 'newpass99'], [$this->customer->refresh()->pppoe_username, $this->customer->pppoe_password]);
+        // RADIUS takes the new password at once, so the router can dial in with it.
+        $this->assertSame(['rahim' => 'newpass99'], DB::table('radcheck')->where('attribute', 'Cleartext-Password')->pluck('value', 'username')->all());
         // Done by the customer, not by any staff member.
-        $this->assertNull($log->user_id);
+        $this->assertNull(AuditLog::query()->where('action', AuditAction::RouterLoginChanged)->sole()->user_id);
     }
 
     public function test_customers_without_a_router_login_cannot_set_one()
@@ -141,7 +139,7 @@ class CustomerPortalTest extends TestCase
         $this->actingAs($dhcp, 'customer');
 
         $this->get(route('portal.router'))->assertInertia(fn ($page) => $page->where('connection.pppoe', false));
-        $this->post(route('portal.router.code'), ['username' => 'mine', 'password' => 'newpass99'])->assertForbidden();
+        $this->post(route('portal.router.code'), ['password' => 'newpass99'])->assertForbidden();
     }
 
     /** @param  array<string, mixed>  $values */

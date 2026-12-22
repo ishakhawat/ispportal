@@ -2,15 +2,20 @@
 
 namespace Tests\Feature;
 
+use App\Enums\CheckoutStatus;
 use App\Enums\Currency;
 use App\Enums\CustomerStatus;
 use App\Enums\PaymentGateway;
 use App\Enums\RouterStatus;
+use App\Enums\UpstreamStatus;
+use App\Enums\UpstreamType;
+use App\Models\Checkout;
 use App\Models\Customer;
 use App\Models\Invoice;
 use App\Models\Payment;
 use App\Models\Pop;
 use App\Models\Router;
+use App\Models\UpstreamLink;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -73,6 +78,27 @@ class DashboardTest extends TestCase
                 ->where('canCreate', false)
                 ->where('attention.0.title', 'Far router is unreachable')
                 ->has('attention', 1));
+    }
+
+    public function test_urgent_items_come_before_things_to_do()
+    {
+        $this->travelTo(CarbonImmutable::parse('2027-01-22 10:00', 'Asia/Dhaka'));
+        $router = Router::factory()->create();
+        UpstreamLink::query()->forceCreate([
+            'router_id' => $router->id, 'name' => 'IIG 1', 'type' => UpstreamType::Iig, 'interface' => 'sfp1',
+            'capacity_mbps' => 1000, 'price' => 100, 'contract_ends_at' => '2027-01-25', 'status' => UpstreamStatus::Up,
+        ]);
+        $customer = Customer::factory()->create(['pop_id' => $router->pop_id]);
+        $this->artisan('billing:invoice');
+        Checkout::query()->create([
+            'reference' => 'twice', 'invoice_id' => Invoice::query()->sole()->id, 'customer_id' => $customer->id, 'gateway' => PaymentGateway::Bkash,
+            'amount' => 100, 'currency' => 'BDT', 'status' => CheckoutStatus::RefundDue,
+        ]);
+
+        $this->actingAs($this->staffWithRole('Owner'))->get(route('dashboard'))
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('attention.0.title', '1 online payment to refund')
+                ->where('attention.1.title', 'Renew upstream IIG 1'));
     }
 
     public function test_every_admin_menu_screen_opens_for_staff()

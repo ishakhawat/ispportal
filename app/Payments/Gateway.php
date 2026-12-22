@@ -41,7 +41,7 @@ interface Gateway
      *
      * @param  array<string, mixed>  $input  the callback's fields
      *
-     * @throws GatewayError when the gateway cannot be reached
+     * @throws GatewayError when the gateway cannot be reached or gives no clear answer
      */
     public function verify(Checkout $checkout, PaymentMethod $method, array $input): ?VerifiedPayment;
 }

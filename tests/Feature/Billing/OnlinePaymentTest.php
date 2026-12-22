@@ -262,6 +262,44 @@ class OnlinePaymentTest extends TestCase
         $this->assertSame([CheckoutStatus::Paid, CheckoutStatus::Failed], Checkout::query()->orderBy('id')->pluck('status')->all());
     }
 
+    public function test_a_gateway_that_gives_no_clear_answer_leaves_the_payment_pending_until_it_does()
+    {
+        PaymentMethod::for(PaymentGateway::Nagad)->fill(['enabled' => true, 'mode' => 'sandbox', 'credentials' => ['merchant_id' => '683002007104225']])->save();
+        $down = true;
+        $answer = function (array $paid) use (&$down) {
+            return function () use (&$down, $paid) {
+                return $down ? Http::response(['status' => 500, 'message' => 'Internal server error'], 500) : Http::response($paid);
+            };
+        };
+        $paid = ['amount' => '1000.00', 'currency' => 'BDT'];
+        Http::fake([
+            self::BKASH.'/token/grant' => Http::response(['id_token' => 'test-token', 'expires_in' => 3600]),
+            self::BKASH.'/*' => $answer([...$paid, 'transactionStatus' => 'Completed', 'trxID' => 'TRX1', 'paymentID' => 'bkash-id']),
+            'sandbox.mynagad.com:10080/*' => $answer([...$paid, 'status' => 'Success', 'paymentRefId' => 'nagad-id', 'orderId' => 'nagad-ref', 'merchantId' => '683002007104225']),
+            'sandbox.sslcommerz.com/validator/api/merchantTransIDvalidationAPI.php*' => $answer(['APIConnect' => 'DONE', 'element' => [['status' => 'VALID', 'val_id' => 'VAL-1']]]),
+            'sandbox.sslcommerz.com/validator/api/validationserverAPI.php*' => $answer([...$paid, 'status' => 'VALID', 'tran_id' => 'sslcommerz-ref']),
+        ]);
+
+        foreach (['bkash' => ['paymentID' => 'bkash-id', 'status' => 'success'], 'nagad' => ['payment_ref_id' => 'nagad-id'], 'sslcommerz' => ['tran_id' => 'sslcommerz-ref', 'val_id' => 'VAL-1']] as $gateway => $callback) {
+            $down = true;
+            Payment::query()->delete();
+            $this->invoice->refresh()->update(['status' => InvoiceStatus::Unpaid]);
+            $checkout = Checkout::query()->create([
+                'reference' => "{$gateway}-ref", 'invoice_id' => $this->invoice->id, 'customer_id' => $this->customer->id, 'gateway' => $gateway,
+                'amount' => 100000, 'currency' => 'BDT', 'status' => CheckoutStatus::Pending, 'gateway_payment_id' => "{$gateway}-id",
+            ]);
+
+            $this->get(route('payments.callback', ['gateway' => $gateway, ...$callback]))->assertRedirect();
+            $this->travel(30)->minutes();
+            $this->artisan('payments:recheck');
+            $this->assertSame(CheckoutStatus::Pending, $checkout->refresh()->status, $gateway);
+
+            $down = false;
+            $this->artisan('payments:recheck');
+            $this->assertSame([CheckoutStatus::Paid, 1], [$checkout->refresh()->status, Payment::query()->count()], $gateway);
+        }
+    }
+
     /** @return array{0: string, 1: string} PEM private and public key */
     private function keyPair(): array
     {

@@ -4,6 +4,7 @@ import { Plus } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import UpstreamController from '@/actions/App/Http/Controllers/Admin/UpstreamController';
 import Heading from '@/components/Heading.vue';
+import ListTable from '@/components/ListTable.vue';
 import SelectField from '@/components/SelectField.vue';
 import StatTiles from '@/components/StatTiles.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
@@ -21,7 +22,6 @@ import {
 } from '@/components/ui/dialog';
 import { Spinner } from '@/components/ui/spinner';
 import {
-    Table,
     TableBody,
     TableCell,
     TableEmpty,
@@ -128,9 +128,7 @@ const action = computed(() =>
         <StatTiles :tiles="tiles" />
 
         <Card class="overflow-hidden py-0">
-            <Table
-                class="min-w-[60rem] [&_td:first-child]:pl-4 [&_td:last-child]:pr-4 [&_th:first-child]:pl-4 [&_th:last-child]:pr-4"
-            >
+            <ListTable class="min-w-[60rem]">
                 <TableHeader>
                     <TableRow>
                         <TableHead>Link</TableHead>
@@ -163,7 +161,7 @@ const action = computed(() =>
                                 {{ link.interface }}
                             </div>
                         </TableCell>
-                        <TableCell>
+                        <TableCell data-top>
                             <StatusBadge
                                 :tone="link.status.tone"
                                 :label="link.status.label"
@@ -175,7 +173,7 @@ const action = computed(() =>
                                 {{ link.checked }}
                             </div>
                         </TableCell>
-                        <TableCell class="tabular-nums">
+                        <TableCell class="tabular-nums max-md:w-full">
                             <template v-if="link.download_bps !== null">
                                 <div
                                     class="h-2 overflow-hidden rounded-full bg-muted"
@@ -207,15 +205,17 @@ const action = computed(() =>
                                 — of {{ formatSpeed(link.capacity_mbps * 1e6) }}
                             </template>
                         </TableCell>
-                        <TableCell>
+                        <TableCell data-label="Contract ends">
                             {{ link.contract_ends ?? '—' }}
                             <div v-if="link.renew" class="mt-1">
                                 <StatusBadge tone="warning" label="Renew" />
                             </div>
                         </TableCell>
-                        <TableCell class="text-right tabular-nums">{{
-                            link.cost
-                        }}</TableCell>
+                        <TableCell
+                            data-label="A month"
+                            class="text-right tabular-nums"
+                            >{{ link.cost }}</TableCell
+                        >
                         <TableCell v-if="canManage">
                             <div class="flex justify-end">
                                 <Button
@@ -237,7 +237,7 @@ const action = computed(() =>
                         router port it lands on.
                     </TableEmpty>
                 </TableBody>
-            </Table>
+            </ListTable>
         </Card>
 
         <p class="text-sm text-muted-foreground">

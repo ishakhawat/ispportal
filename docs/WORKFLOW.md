@@ -312,7 +312,8 @@ resources/css/app.css      the only place colours, fonts, radius and dark mode a
   and reconnection fee (at restore) go on the next bill. A suspended customer's
   static IP is released after 30 days. A customer whose paid time ran out while
   suspended is billed from the day they pay, never for past days. No new bill
-  while one is unpaid.
+  while one is unpaid. Credit larger than a bill moves to the next one, and a bill with
+  nothing to pay is marked paid at once.
 - Shortcuts: no part payments; no discounts or manual lines; no printable PDF yet;
   static-IP connections (no RADIUS) are not walled in; SMS providers not yet tried
   with a live account.
@@ -340,7 +341,8 @@ resources/css/app.css      the only place colours, fonts, radius and dark mode a
   with the merchant key; Nagad's answers decrypted with ours and refused unless
   signed with Nagad's; credited only from the verify API. `payments:recheck` (every
   10 minutes) asks the gateway about checkouts still pending after 20 minutes, up
-  to 3 days, and credits or fails them through the same `CompleteCheckout`.
+  to 3 days, and credits or fails them through the same `CompleteCheckout`. A gateway
+  error or unclear answer never fails a payment: it stays pending and is asked about again.
 - Shortcuts: refunds are made in the merchant panel, not through the gateways' refund
   APIs, and one person records them (the two-person rule above ৳5,000 is not built).
 - Waiting on the business: bKash Pay Bill (bKash calls our biller API; its format
@@ -352,7 +354,7 @@ resources/css/app.css      the only place colours, fonts, radius and dark mode a
 
 - OTP login, overview, pay, usage (live speed + daily/weekly/monthly), packages (upgrade
   only; lower packages are staff-only and enforced on the server), router login (PPPoE
-  username/password with SMS code), static IP request, support, Bangla.
+  password with SMS code; only staff change the username), static IP request, support, Bangla.
 - Part 1 (built): `/portal`, a `customer` guard. Sign-in by mobile number and a 6-digit
   SMS code (`OneTimeCode`: 5 minutes, 5 guesses, 3 codes per number per 15 minutes; the
   same page whether or not the number is ours; a phone on several connections picks
@@ -451,8 +453,10 @@ Public partner API, advanced analytics, self-service KYC.
 7. FreeRADIUS reads the `rad*` tables in the app database (migration
    `create_radius_tables`). `App\Actions\Radius\SyncRadiusLogin` is the only writer,
    inside the same transaction as the customer or package save:
-    - active PPPoE → `radcheck` `Cleartext-Password` (CHAP/MS-CHAPv2 need it);
-      active DHCP → the router's MAC as username with `Auth-Type := Accept`;
+    - active PPPoE → `radcheck` `Cleartext-Password` (CHAP/MS-CHAPv2 need it) and
+      `Simultaneous-Use := 1` (one router at a time; needs the query in 9);
+      active DHCP → the router's MAC as username with `Auth-Type := Accept`, and
+      `Framed-Protocol !* PPP` so the MAC cannot be used as a PPPoE login;
       anyone else → no rows, so the login is refused;
     - `radreply` `Mikrotik-Rate-Limit` from `BuildRateLimit`; a package speed change
       rewrites it for every customer on that package (live sessions: CoA, Slice 5);
@@ -463,6 +467,17 @@ Public partner API, advanced analytics, self-service KYC.
    `post-auth` query to store `''` instead of the password. Add each router as a
    client with its own long random secret; RADIUS traffic stays on the management
    network.
+9. One PPPoE login, one router: RouterOS ignores a profile's `only-one` when RADIUS is
+   used, so FreeRADIUS counts. Uncomment `sql` in the `session` section of the site. In
+   `mods-config/sql/main/mysql/queries.conf` replace `simul_count_query` with the one
+   below and comment out `simul_verify_query`, which would count a router's own old
+   session and lock it out after a power cut. The same router reconnecting is then never
+   refused, and a session whose stop record was lost blocks nobody for more than 15
+   minutes:
+
+    ```
+    simul_count_query = "SELECT COUNT(*) FROM ${acct_table1} WHERE username = '%{SQL-User-Name}' AND acctstoptime IS NULL AND callingstationid <> '%{Calling-Station-Id}' AND acctupdatetime > NOW() - INTERVAL 15 MINUTE"
+    ```
 
 ## 8. Payments
 

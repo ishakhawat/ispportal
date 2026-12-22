@@ -44,6 +44,7 @@ const firstName = (name: string) => name.split(' ')[0] || name;
 
     <div class="flex flex-1 flex-col gap-4 p-4 md:p-6">
         <Heading
+            class="mb-0"
             :level="1"
             :title="t('Hello, :name', { name: firstName(account.name) })"
         />
@@ -164,7 +165,7 @@ const firstName = (name: string) => name.split(' ')[0] || name;
                     >
                         <Link :href="router()">
                             <KeyRound aria-hidden="true" />
-                            {{ t('Change username or password') }}
+                            {{ t('Change password') }}
                         </Link>
                     </Button>
                 </CardContent>

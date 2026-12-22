@@ -77,14 +77,20 @@ class SslCommerzGateway implements Gateway
     public function resultInput(Checkout $checkout, PaymentMethod $method): array
     {
         try {
-            $found = $this->http($method)->get('/validator/api/merchantTransIDvalidationAPI.php', [
+            $response = $this->http($method)->get('/validator/api/merchantTransIDvalidationAPI.php', [
                 ...$this->store($method),
                 'tran_id' => $checkout->reference,
                 'format' => 'json',
-            ])->json('element') ?? [];
+            ]);
         } catch (ConnectionException) {
             throw new GatewayError(__('The card gateway could not be reached.'));
         }
+
+        if ($response->failed() || $response->json('APIConnect') !== 'DONE') {
+            throw $this->unclear();
+        }
+
+        $found = $response->json('element');
 
         foreach (is_array($found) ? $found : [] as $transaction) {
             if (in_array($transaction['status'] ?? null, ['VALID', 'VALIDATED'], true) && is_string($transaction['val_id'] ?? null)) {
@@ -104,13 +110,19 @@ class SslCommerzGateway implements Gateway
         }
 
         try {
-            $result = $this->http($method)->get('/validator/api/validationserverAPI.php', [
+            $response = $this->http($method)->get('/validator/api/validationserverAPI.php', [
                 ...$this->store($method),
                 'val_id' => $valId,
                 'format' => 'json',
-            ])->json() ?? [];
+            ]);
         } catch (ConnectionException) {
             throw new GatewayError(__('The card gateway could not be reached.'));
+        }
+
+        $result = $response->json();
+
+        if ($response->failed() || ! is_string($result['status'] ?? null)) {
+            throw $this->unclear();
         }
 
         $paid = in_array($result['status'] ?? null, ['VALID', 'VALIDATED'], true)
@@ -119,6 +131,12 @@ class SslCommerzGateway implements Gateway
             && is_numeric($result['amount'] ?? null);
 
         return $paid ? new VerifiedPayment($valId, Money::toMinor(number_format((float) $result['amount'], 2, '.', ''))) : null;
+    }
+
+    /** Without a clear no, the money may have moved: the checkout stays pending and is asked about again later. */
+    private function unclear(): GatewayError
+    {
+        return new GatewayError(__(':gateway gave no clear answer.', ['gateway' => 'SSLCommerz']));
     }
 
     /** @return array{store_id: string, store_passwd: string} */

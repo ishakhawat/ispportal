@@ -1,15 +1,16 @@
 <script setup lang="ts">
 import type { HTMLAttributes } from "vue"
-import { PanelLeftClose, PanelLeftOpen } from "@lucide/vue"
+import { Menu, PanelLeftClose, PanelLeftOpen } from "@lucide/vue"
 import { cn } from "@/lib/utils"
 import { Button } from '@/components/ui/button'
+import { t } from "@/lib/i18n"
 import { useSidebar } from "./utils"
 
 const props = defineProps<{
   class?: HTMLAttributes["class"]
 }>()
 
-const { isMobile, state, toggleSidebar } = useSidebar()
+const { state, toggleSidebar } = useSidebar()
 </script>
 
 <template>
@@ -18,11 +19,13 @@ const { isMobile, state, toggleSidebar } = useSidebar()
     data-slot="sidebar-trigger"
     variant="ghost"
     size="icon"
-    :class="cn('h-7 w-7', props.class)"
+    :class="cn('h-11 w-auto px-2 md:size-7 md:px-0', props.class)"
     @click="toggleSidebar"
   >
-    <PanelLeftOpen v-if="isMobile || state === 'collapsed'" />
-    <PanelLeftClose v-else />
-    <span class="sr-only">Toggle sidebar</span>
+    <Menu class="md:hidden" />
+    <PanelLeftOpen v-if="state === 'collapsed'" class="max-md:hidden" />
+    <PanelLeftClose v-else class="max-md:hidden" />
+    <!-- In words on phones, where the menu is out of sight. -->
+    <span class="md:sr-only">{{ t('Menu') }}</span>
   </Button>
 </template>

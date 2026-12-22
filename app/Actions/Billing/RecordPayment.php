@@ -8,6 +8,7 @@ use App\Enums\InvoiceStatus;
 use App\Enums\PaymentGateway;
 use App\Enums\SmsEvent;
 use App\Models\AuditLog;
+use App\Models\Customer;
 use App\Models\Invoice;
 use App\Models\Payment;
 use App\Models\User;
@@ -48,7 +49,8 @@ class RecordPayment
 
             $invoice->update(['status' => InvoiceStatus::Paid, 'paid_at' => now()]);
 
-            $customer = $invoice->customer;
+            // Locked, so it is the customer as they are now: the suspension job may have just run.
+            $customer = Customer::query()->lockForUpdate()->findOrFail($invoice->customer_id);
 
             if ($customer->expires_at === null || $customer->expires_at->lessThan($invoice->period_end)) {
                 $customer->forceFill(['expires_at' => $invoice->period_end])->save();

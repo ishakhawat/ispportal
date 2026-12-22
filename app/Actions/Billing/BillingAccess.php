@@ -42,6 +42,14 @@ class BillingAccess
     public function suspend(Customer $customer, Invoice $overdue): void
     {
         DB::transaction(function () use ($customer, $overdue) {
+            // Locked and read again: they may have paid since the job read its list.
+            $overdue = Invoice::query()->lockForUpdate()->findOrFail($overdue->id);
+            $customer = Customer::query()->lockForUpdate()->findOrFail($customer->id);
+
+            if ($overdue->status !== InvoiceStatus::Unpaid || $customer->status !== CustomerStatus::Active) {
+                return;
+            }
+
             $customer->forceFill(['status' => CustomerStatus::Suspended, 'suspended_unpaid' => true])->save();
             $this->radius->handle($customer);
             $this->fee($customer, LineKind::LateFee, 'late_fee', "Late payment fee for {$overdue->number}");

@@ -124,7 +124,7 @@ class CustomerController extends Controller
                 'pop' => $customer->pop->name,
                 'region' => $customer->pop->region->name,
                 'reseller' => $customer->reseller?->name,
-                'since' => $customer->created_at->toFormattedDateString(),
+                'since' => $customer->created_at->format('j M Y'),
                 'kyc' => $this->kyc($customer),
             ],
             'canEdit' => $this->actor($request)->can('update', $customer),
@@ -148,7 +148,7 @@ class CustomerController extends Controller
         $today = $this->calendar->today();
 
         return [
-            'paid_until' => $customer->expires_at?->toFormattedDateString(),
+            'paid_until' => $customer->expires_at?->format('j M Y'),
             'invoices' => $customer->invoices()->latest('id')->limit(6)->get()->map(fn (Invoice $invoice) => [
                 'id' => $invoice->id,
                 'number' => $invoice->number,
@@ -224,7 +224,7 @@ class CustomerController extends Controller
             'gateway' => $staticIp->block->gateway(),
             'dns' => $staticIp->block->router->dns_servers ? str_replace(',', ', ', $staticIp->block->router->dns_servers) : null,
             'price' => Money::format($staticIp->price, $this->settings->currency()),
-            'since' => $staticIp->assigned_at?->toFormattedDateString(),
+            'since' => $staticIp->assigned_at?->format('j M Y'),
         ];
     }
 
@@ -330,7 +330,7 @@ class CustomerController extends Controller
         return [
             'nid' => $this->maskedNid($customer),
             'documents' => $this->documents($customer),
-            'verified_at' => $customer->kyc_verified_at?->toFormattedDateString(),
+            'verified_at' => $customer->kyc_verified_at?->format('j M Y'),
             'verified_by' => $customer->kycVerifier?->name,
         ];
     }

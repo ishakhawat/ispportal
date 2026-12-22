@@ -16,6 +16,7 @@ defineProps<{ invoices: Paginated<Bill> }>();
 
     <div class="flex flex-1 flex-col gap-4 p-4 md:p-6">
         <Heading
+            class="mb-0"
             :level="1"
             :title="t('Bills & payments')"
             :description="

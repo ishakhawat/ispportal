@@ -33,8 +33,8 @@ class SaveCustomerRequest extends FormRequest
     protected function prepareForValidation(): void
     {
         $this->merge([
-            // Digits only (and a leading +), so search and SMS see one format.
-            'phone' => preg_replace('/(?!^\+)\D/', '', trim((string) $this->input('phone'))),
+            // One format, so search and SMS always work.
+            'phone' => Customer::localPhone((string) preg_replace('/(?!^\+)\D/', '', trim((string) $this->input('phone')))),
             'email' => strtolower(trim((string) $this->input('email'))) ?: null,
             'pppoe_username' => strtolower(trim((string) $this->input('pppoe_username'))),
             'nid' => preg_replace('/\s/', '', (string) $this->input('nid')),

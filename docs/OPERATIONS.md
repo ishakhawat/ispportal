@@ -111,6 +111,9 @@ Network, on a test router first:
 - [ ] FreeRADIUS reads the database with its own limited user (WORKFLOW.md section 7).
 - [ ] Each router added, its setup commands run, and its status is Online.
 - [ ] A test PPPoE and a test DHCP customer connect at the package's speed.
+- [ ] The same PPPoE login on a second router is refused, and works again on the first
+      after its power was cut (WORKFLOW.md section 7, item 9).
+- [ ] A PPPoE login with a DHCP customer's MAC and any password is refused.
 - [ ] Suspend, restore, a speed change and a static IP each reach a live session.
 - [ ] Each upstream link shows live use that matches the router.
 

@@ -5,12 +5,12 @@ import { watchDebounced } from '@vueuse/core';
 import { computed, ref, watch } from 'vue';
 import Heading from '@/components/Heading.vue';
 import ListFilters from '@/components/ListFilters.vue';
+import ListTable from '@/components/ListTable.vue';
 import SimplePagination from '@/components/SimplePagination.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import {
-    Table,
     TableBody,
     TableCell,
     TableEmpty,
@@ -83,9 +83,7 @@ watch(status, reload);
         />
 
         <Card class="overflow-hidden py-0">
-            <Table
-                class="min-w-[44rem] [&_td:first-child]:pl-4 [&_td:last-child]:pr-4 [&_th:first-child]:pl-4"
-            >
+            <ListTable class="min-w-[44rem]">
                 <TableHeader>
                     <TableRow>
                         <TableHead>Ticket</TableHead>
@@ -100,9 +98,11 @@ watch(status, reload);
                 <TableBody>
                     <TableRow v-for="ticket in tickets.data" :key="ticket.id">
                         <TableCell>
-                            <span class="font-medium">{{
-                                ticket.category
-                            }}</span>
+                            <Link
+                                :href="show(ticket.id)"
+                                class="row-link font-medium underline-offset-4 hover:underline"
+                                >{{ ticket.category }}</Link
+                            >
                             <div class="text-muted-foreground">
                                 #{{ ticket.id }}
                             </div>
@@ -118,13 +118,14 @@ watch(status, reload);
                             </div>
                         </TableCell>
                         <TableCell>{{ ticket.updated }}</TableCell>
-                        <TableCell>
+                        <TableCell data-top>
                             <StatusBadge
                                 :tone="ticket.status.tone"
                                 :label="ticket.status.label"
                             />
                         </TableCell>
-                        <TableCell>
+                        <!-- On phones the whole row opens the ticket. -->
+                        <TableCell class="max-md:hidden">
                             <div class="flex justify-end">
                                 <Button variant="outline" size="sm" as-child>
                                     <Link :href="show(ticket.id)">
@@ -146,7 +147,7 @@ watch(status, reload);
                         }}
                     </TableEmpty>
                 </TableBody>
-            </Table>
+            </ListTable>
         </Card>
 
         <SimplePagination :page="tickets" />

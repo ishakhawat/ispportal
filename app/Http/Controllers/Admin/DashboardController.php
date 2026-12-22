@@ -182,7 +182,7 @@ class DashboardController extends Controller
             foreach ($links->filter(fn (UpstreamLink $link) => $link->contract_ends_at && $link->contract_ends_at->toDateString() <= $soon) as $link) {
                 $items[] = [
                     'title' => "Renew upstream {$link->name}",
-                    'text' => "The contract ends on {$link->contract_ends_at?->toFormattedDateString()}.",
+                    'text' => "The contract ends on {$link->contract_ends_at?->format('j M Y')}.",
                     'tone' => 'warning',
                     'url' => route('admin.upstream'),
                 ];
@@ -246,7 +246,8 @@ class DashboardController extends Controller
             }
         }
 
-        return $items;
+        // Each check adds its own; sorting is stable, so they keep their order within a tone.
+        return array_values(collect($items)->sortBy(fn (array $item) => array_search($item['tone'], ['danger', 'warning', 'neutral'], true))->all());
     }
 
     private function count(int $count, string $noun): string

@@ -444,7 +444,7 @@ const kycReady = computed(
                     </CardDescription>
                 </CardHeader>
                 <CardContent class="grid gap-6">
-                    <p class="text-sm">
+                    <p class="flex flex-wrap gap-x-1 text-sm">
                         <span class="text-muted-foreground">NID number:</span>
                         <span class="font-medium">
                             {{ customer.kyc.nid ?? 'not added' }}

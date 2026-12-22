@@ -4,6 +4,7 @@ import { Plus } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import StaticIpController from '@/actions/App/Http/Controllers/Admin/StaticIpController';
 import Heading from '@/components/Heading.vue';
+import ListTable from '@/components/ListTable.vue';
 import ReleaseStaticIpButton from '@/components/ReleaseStaticIpButton.vue';
 import SelectField from '@/components/SelectField.vue';
 import SimplePagination from '@/components/SimplePagination.vue';
@@ -21,7 +22,6 @@ import {
 } from '@/components/ui/dialog';
 import { Spinner } from '@/components/ui/spinner';
 import {
-    Table,
     TableBody,
     TableCell,
     TableEmpty,
@@ -108,9 +108,7 @@ const action = computed(() =>
         <section aria-labelledby="blocks-heading" class="grid gap-3">
             <h2 id="blocks-heading" class="text-lg font-semibold">IP blocks</h2>
             <Card class="overflow-hidden py-0">
-                <Table
-                    class="min-w-[44rem] [&_td:first-child]:pl-4 [&_td:last-child]:pr-4 [&_th:first-child]:pl-4"
-                >
+                <ListTable class="min-w-[44rem]">
                     <TableHeader>
                         <TableRow>
                             <TableHead>Block</TableHead>
@@ -143,11 +141,19 @@ const action = computed(() =>
                                     {{ block.router.pop }}
                                 </div>
                             </TableCell>
-                            <TableCell>{{ block.upstream ?? '—' }}</TableCell>
-                            <TableCell class="text-right tabular-nums">
+                            <TableCell data-label="From">{{
+                                block.upstream ?? '—'
+                            }}</TableCell>
+                            <TableCell
+                                data-label="In use"
+                                class="text-right tabular-nums"
+                            >
                                 {{ block.used }} of {{ block.usable }}
                             </TableCell>
-                            <TableCell class="text-right tabular-nums">
+                            <TableCell
+                                data-label="A month"
+                                class="text-right tabular-nums"
+                            >
                                 {{ block.price }}
                             </TableCell>
                             <TableCell v-if="canManage" class="text-right">
@@ -171,7 +177,7 @@ const action = computed(() =>
                             router it is routed to.
                         </TableEmpty>
                     </TableBody>
-                </Table>
+                </ListTable>
             </Card>
             <p class="text-sm text-muted-foreground">
                 A customer can only get an address from a block on a router at
@@ -184,9 +190,7 @@ const action = computed(() =>
                 Assigned
             </h2>
             <Card class="overflow-hidden py-0">
-                <Table
-                    class="min-w-[40rem] [&_td:first-child]:pl-4 [&_td:last-child]:pr-4 [&_th:first-child]:pl-4"
-                >
+                <ListTable class="min-w-[40rem]">
                     <TableHeader>
                         <TableRow>
                             <TableHead>Customer</TableHead>
@@ -213,7 +217,9 @@ const action = computed(() =>
                             <TableCell class="font-mono">{{
                                 row.ip
                             }}</TableCell>
-                            <TableCell>{{ row.since ?? '—' }}</TableCell>
+                            <TableCell data-label="Since">{{
+                                row.since ?? '—'
+                            }}</TableCell>
                             <TableCell class="text-right tabular-nums">
                                 {{ row.price }}
                             </TableCell>
@@ -232,7 +238,7 @@ const action = computed(() =>
                             No static IPs assigned yet.
                         </TableEmpty>
                     </TableBody>
-                </Table>
+                </ListTable>
             </Card>
             <SimplePagination :page="assigned" />
             <p class="text-sm text-muted-foreground">

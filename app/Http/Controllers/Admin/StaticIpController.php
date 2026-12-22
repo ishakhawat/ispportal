@@ -70,7 +70,7 @@ class StaticIpController extends Controller
                 'id' => $staticIp->id,
                 'ip' => $staticIp->ip,
                 'customer' => ['id' => $staticIp->customer_id, 'code' => $staticIp->customer?->code, 'name' => $staticIp->customer?->name],
-                'since' => $staticIp->assigned_at?->toFormattedDateString(),
+                'since' => $staticIp->assigned_at?->format('j M Y'),
                 'price' => Money::format($staticIp->price, $currency),
             ]),
             'routers' => Router::visibleTo($actor)->with('pop:id,name')->orderBy('name')->get()

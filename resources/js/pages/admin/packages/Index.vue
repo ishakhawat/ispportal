@@ -2,12 +2,12 @@
 import { Head, Link } from '@inertiajs/vue3';
 import { Plus } from '@lucide/vue';
 import Heading from '@/components/Heading.vue';
+import ListTable from '@/components/ListTable.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import type { Tone } from '@/components/StatusBadge.vue';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import {
-    Table,
     TableBody,
     TableCell,
     TableEmpty,
@@ -51,9 +51,7 @@ defineProps<{
         </Heading>
 
         <Card class="overflow-hidden py-0">
-            <Table
-                class="min-w-[48rem] [&_td:first-child]:pl-4 [&_td:last-child]:pr-4 [&_th:first-child]:pl-4"
-            >
+            <ListTable class="min-w-[48rem]">
                 <TableHeader>
                     <TableRow>
                         <TableHead>Package</TableHead>
@@ -71,10 +69,10 @@ defineProps<{
                 <TableBody>
                     <TableRow v-for="pkg in packages" :key="pkg.id">
                         <TableCell>
-                            <!-- The name links too, so phones need not scroll to the button. -->
+                            <!-- On phones the whole row opens the package. -->
                             <Link
                                 :href="edit(pkg.id)"
-                                class="font-medium underline-offset-4 hover:underline"
+                                class="row-link font-medium underline-offset-4 hover:underline"
                                 >{{ pkg.name }}</Link
                             >
                             <div class="text-muted-foreground">
@@ -82,21 +80,31 @@ defineProps<{
                             </div>
                         </TableCell>
                         <TableCell>{{ pkg.speed }}</TableCell>
-                        <TableCell>{{ pkg.burst ?? '—' }}</TableCell>
+                        <TableCell
+                            data-label="Burst"
+                            :class="{ 'max-md:hidden': !pkg.burst }"
+                            >{{ pkg.burst ?? '—' }}</TableCell
+                        >
                         <TableCell class="tabular-nums">{{
                             pkg.price
                         }}</TableCell>
-                        <TableCell>{{ pkg.night_boost ?? '—' }}</TableCell>
-                        <TableCell class="text-right tabular-nums">{{
-                            pkg.customers.toLocaleString()
-                        }}</TableCell>
-                        <TableCell>
+                        <TableCell
+                            data-label="Night boost"
+                            :class="{ 'max-md:hidden': !pkg.night_boost }"
+                            >{{ pkg.night_boost ?? '—' }}</TableCell
+                        >
+                        <TableCell
+                            data-label="Customers"
+                            class="text-right tabular-nums"
+                            >{{ pkg.customers.toLocaleString() }}</TableCell
+                        >
+                        <TableCell data-top>
                             <StatusBadge
                                 :tone="pkg.status.tone"
                                 :label="pkg.status.label"
                             />
                         </TableCell>
-                        <TableCell class="text-right">
+                        <TableCell class="text-right max-md:hidden">
                             <Button variant="outline" size="sm" as-child>
                                 <Link :href="edit(pkg.id)">
                                     {{ canManage ? 'Edit' : 'View' }}
@@ -109,7 +117,7 @@ defineProps<{
                         No packages yet.
                     </TableEmpty>
                 </TableBody>
-            </Table>
+            </ListTable>
         </Card>
 
         <p class="mt-4 max-w-3xl text-sm text-muted-foreground">

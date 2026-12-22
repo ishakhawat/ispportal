@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { Form, Head } from '@inertiajs/vue3';
+import { Form, Head, usePoll } from '@inertiajs/vue3';
 import { useClipboard } from '@vueuse/core';
 import { Check, Copy, Plus, RefreshCw, Terminal } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
 import RouterController from '@/actions/App/Http/Controllers/Admin/RouterController';
 import Heading from '@/components/Heading.vue';
+import ListTable from '@/components/ListTable.vue';
 import SelectField from '@/components/SelectField.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import SwitchField from '@/components/SwitchField.vue';
@@ -21,7 +22,6 @@ import {
 } from '@/components/ui/dialog';
 import { Spinner } from '@/components/ui/spinner';
 import {
-    Table,
     TableBody,
     TableCell,
     TableEmpty,
@@ -56,6 +56,9 @@ const props = defineProps<{
     apis: (Option & { port: number })[];
     canManage: boolean;
 }>();
+
+// The same pace as the router checks.
+usePoll(30000, { only: ['routers'] });
 
 const open = ref(false);
 const editing = ref<RouterRow | null>(null);
@@ -122,9 +125,7 @@ const { copy, copied } = useClipboard();
         </Heading>
 
         <Card class="overflow-hidden py-0">
-            <Table
-                class="min-w-[56rem] [&_td:first-child]:pl-4 [&_td:last-child]:pr-4 [&_th:first-child]:pl-4"
-            >
+            <ListTable class="min-w-[56rem]">
                 <TableHeader>
                     <TableRow>
                         <TableHead>Router</TableHead>
@@ -156,8 +157,10 @@ const { copy, copied } = useClipboard();
                         <TableCell class="font-mono">{{
                             router.host
                         }}</TableCell>
-                        <TableCell>{{ router.version ?? '—' }}</TableCell>
-                        <TableCell>
+                        <TableCell data-label="RouterOS">{{
+                            router.version ?? '—'
+                        }}</TableCell>
+                        <TableCell data-top>
                             <StatusBadge
                                 :tone="router.status.tone"
                                 :label="router.status.label"
@@ -170,6 +173,7 @@ const { copy, copied } = useClipboard();
                             </div>
                         </TableCell>
                         <TableCell
+                            data-label="CPU"
                             class="text-right tabular-nums"
                             :class="{
                                 'font-medium text-warning':
@@ -182,7 +186,10 @@ const { copy, copied } = useClipboard();
                                     : `${router.cpu_load}%`
                             }}
                         </TableCell>
-                        <TableCell class="text-right tabular-nums">
+                        <TableCell
+                            data-label="Sessions"
+                            class="text-right tabular-nums"
+                        >
                             {{ router.sessions?.toLocaleString() ?? '—' }}
                         </TableCell>
                         <TableCell v-if="canManage">
@@ -240,7 +247,7 @@ const { copy, copied } = useClipboard();
                         customers can get online.
                     </TableEmpty>
                 </TableBody>
-            </Table>
+            </ListTable>
         </Card>
 
         <p class="text-sm text-muted-foreground">

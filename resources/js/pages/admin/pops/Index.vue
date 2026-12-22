@@ -4,6 +4,7 @@ import { Plus } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import PopController from '@/actions/App/Http/Controllers/Admin/PopController';
 import Heading from '@/components/Heading.vue';
+import ListTable from '@/components/ListTable.vue';
 import SelectField from '@/components/SelectField.vue';
 import TextField from '@/components/TextField.vue';
 import { Button } from '@/components/ui/button';
@@ -18,7 +19,6 @@ import {
 } from '@/components/ui/dialog';
 import { Spinner } from '@/components/ui/spinner';
 import {
-    Table,
     TableBody,
     TableCell,
     TableEmpty,
@@ -80,9 +80,7 @@ const action = computed(() =>
         </Heading>
 
         <Card class="overflow-hidden py-0">
-            <Table
-                class="min-w-[36rem] [&_td:first-child]:pl-4 [&_td:last-child]:pr-4 [&_th:first-child]:pl-4"
-            >
+            <ListTable class="min-w-[36rem]">
                 <TableHeader>
                     <TableRow>
                         <TableHead>POP</TableHead>
@@ -101,9 +99,11 @@ const action = computed(() =>
                         }}</TableCell>
                         <TableCell class="font-mono">{{ pop.code }}</TableCell>
                         <TableCell>{{ pop.region.name }}</TableCell>
-                        <TableCell class="text-right tabular-nums">{{
-                            pop.customers.toLocaleString()
-                        }}</TableCell>
+                        <TableCell
+                            data-label="Customers"
+                            class="text-right tabular-nums"
+                            >{{ pop.customers.toLocaleString() }}</TableCell
+                        >
                         <TableCell v-if="canManage" class="text-right">
                             <Button
                                 variant="outline"
@@ -122,7 +122,7 @@ const action = computed(() =>
                         No POPs yet. Add one before adding customers.
                     </TableEmpty>
                 </TableBody>
-            </Table>
+            </ListTable>
         </Card>
 
         <p class="text-sm text-muted-foreground">

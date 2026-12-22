@@ -18,9 +18,9 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * A PPPoE customer sets their own router username and password: the form is
- * checked, a code goes to their phone, and the change is saved with the code.
- * The password is never stored before then, not even in the session.
+ * A PPPoE customer sets their own router password: the form is checked, a code
+ * goes to their phone, and the change is saved with the code. The password is
+ * never stored before then, not even in the session. Only staff change the username.
  */
 class RouterLoginController extends Controller
 {
@@ -42,7 +42,7 @@ class RouterLoginController extends Controller
 
     public function code(UpdateRouterLoginRequest $request, #[CurrentUser('customer')] Customer $customer): RedirectResponse
     {
-        $this->codes->send("router:{$customer->id}", $customer, 'username');
+        $this->codes->send("router:{$customer->id}", $customer, 'password');
 
         return to_route('portal.router');
     }
@@ -54,16 +54,10 @@ class RouterLoginController extends Controller
         }
 
         DB::transaction(function () use ($request, $customer, $radius) {
-            $before = ['pppoe_username' => $customer->pppoe_username];
-            $customer->forceFill([
-                'pppoe_username' => $request->string('username')->toString(),
-                'pppoe_password' => $request->string('password')->toString(),
-            ])->save();
+            $customer->forceFill(['pppoe_password' => $request->string('password')->toString()])->save();
 
-            // A new username also ends the live session, so the router must dial in with the new login.
             $radius->handle($customer);
-            AuditLog::record(AuditAction::RouterLoginChanged, $customer, $before, [
-                'pppoe_username' => $customer->pppoe_username,
+            AuditLog::record(AuditAction::RouterLoginChanged, $customer, null, [
                 'router_password' => '(changed)',
                 'by' => 'the customer, in the portal',
             ]);
