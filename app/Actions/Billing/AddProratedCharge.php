@@ -33,7 +33,7 @@ class AddProratedCharge
         return InvoiceLine::query()->create([
             'customer_id' => $customer->id,
             'kind' => $kind,
-            'description' => $description.' · '.$this->calendar->describe($this->calendar->today(), $until),
+            'description' => $description.' · '.$this->calendar->describeForBill($this->calendar->today(), $until),
             'amount' => $amount,
         ]);
     }

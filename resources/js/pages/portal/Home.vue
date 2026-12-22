@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3';
-import { KeyRound, Phone } from '@lucide/vue';
+import { KeyRound, LifeBuoy, Phone } from '@lucide/vue';
 import type { Bill } from '@/components/BillList.vue';
 import BillList from '@/components/BillList.vue';
 import Heading from '@/components/Heading.vue';
@@ -14,9 +14,10 @@ import {
     CardTitle,
 } from '@/components/ui/card';
 import { formatBytes } from '@/lib/format';
-import { bills, packages, router, usage } from '@/routes/portal';
+import { bills, packages, router, support, usage } from '@/routes/portal';
 import { pay } from '@/routes/portal/bills';
 import type { StatusValue } from '@/types';
+import { t } from '@/lib/i18n';
 
 defineProps<{
     account: {
@@ -38,10 +39,13 @@ const firstName = (name: string) => name.split(' ')[0] || name;
 </script>
 
 <template>
-    <Head title="My account" />
+    <Head :title="t('My account')" />
 
     <div class="flex flex-1 flex-col gap-4 p-4 md:p-6">
-        <Heading :level="1" :title="`Hello, ${firstName(account.name)}`" />
+        <Heading
+            :level="1"
+            :title="t('Hello, :name', { name: firstName(account.name) })"
+        />
 
         <div class="grid gap-4 lg:grid-cols-5">
             <!-- Always a dark card, so it uses the dark theme's colours in light mode too. -->
@@ -59,7 +63,7 @@ const firstName = (name: string) => name.split(' ')[0] || name;
                     <CardTitle
                         class="text-base font-medium text-sidebar-foreground/80"
                     >
-                        {{ due ? 'Next bill' : 'Your internet' }}
+                        {{ due ? t('Next bill') : t('Your internet') }}
                     </CardTitle>
                 </CardHeader>
                 <CardContent class="grid gap-4">
@@ -74,10 +78,9 @@ const firstName = (name: string) => name.split(' ')[0] || name;
                                 {{ due.period }} ·
                                 {{
                                     due.status.value === 'overdue'
-                                        ? 'was due'
-                                        : 'due'
+                                        ? t('was due :date', { date: due.due })
+                                        : t('due :date', { date: due.due })
                                 }}
-                                {{ due.due }}
                             </p>
                         </div>
                         <Button
@@ -85,27 +88,32 @@ const firstName = (name: string) => name.split(' ')[0] || name;
                             size="lg"
                             class="min-h-11 w-full sm:w-fit"
                         >
-                            <Link :href="pay(due.id)">Pay now</Link>
+                            <Link :href="pay(due.id)">{{ t('Pay now') }}</Link>
                         </Button>
                     </template>
                     <p v-else class="text-2xl font-semibold">
                         {{
                             account.paid_until
-                                ? `Paid until ${account.paid_until}`
-                                : 'Nothing to pay right now'
+                                ? t('Paid until :date', {
+                                      date: account.paid_until,
+                                  })
+                                : t('Nothing to pay right now')
                         }}
                     </p>
                     <p class="flex flex-wrap gap-x-4 gap-y-2 text-sm">
                         <Link
                             :href="usage()"
                             class="underline underline-offset-4"
-                            >{{ formatBytes(usedThisMonth) }} used this
-                            month</Link
+                            >{{
+                                t(':amount used this month', {
+                                    amount: formatBytes(usedThisMonth),
+                                })
+                            }}</Link
                         >
                         <Link
                             :href="packages()"
                             class="underline underline-offset-4"
-                            >Change package</Link
+                            >{{ t('Change package') }}</Link
                         >
                     </p>
                 </CardContent>
@@ -113,7 +121,9 @@ const firstName = (name: string) => name.split(' ')[0] || name;
 
             <Card class="lg:col-span-2">
                 <CardHeader>
-                    <CardTitle>Internet login for your router</CardTitle>
+                    <CardTitle>{{
+                        t('Internet login for your router')
+                    }}</CardTitle>
                     <CardDescription>{{ account.connection }}</CardDescription>
                 </CardHeader>
                 <CardContent class="grid gap-4">
@@ -121,15 +131,21 @@ const firstName = (name: string) => name.split(' ')[0] || name;
                         v-if="account.username"
                         class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm"
                     >
-                        <dt class="text-muted-foreground">Username</dt>
+                        <dt class="text-muted-foreground">
+                            {{ t('Username') }}
+                        </dt>
                         <dd class="font-mono font-medium break-all">
                             {{ account.username }}
                         </dd>
-                        <dt class="text-muted-foreground">Password</dt>
-                        <dd class="font-medium">Hidden</dd>
+                        <dt class="text-muted-foreground">
+                            {{ t('Password') }}
+                        </dt>
+                        <dd class="font-medium">{{ t('Hidden') }}</dd>
                     </dl>
                     <p v-else class="text-sm text-muted-foreground">
-                        Your connection needs no username or password.
+                        {{
+                            t('Your connection needs no username or password.')
+                        }}
                     </p>
                     <Button
                         v-if="account.username"
@@ -139,7 +155,7 @@ const firstName = (name: string) => name.split(' ')[0] || name;
                     >
                         <Link :href="router()">
                             <KeyRound aria-hidden="true" />
-                            Change username or password
+                            {{ t('Change username or password') }}
                         </Link>
                     </Button>
                 </CardContent>
@@ -151,12 +167,12 @@ const firstName = (name: string) => name.split(' ')[0] || name;
                 <CardHeader
                     class="flex flex-row flex-wrap items-center justify-between gap-2"
                 >
-                    <CardTitle>Bills & receipts</CardTitle>
+                    <CardTitle>{{ t('Bills & receipts') }}</CardTitle>
                     <Link
                         :href="bills()"
                         class="text-sm font-medium underline-offset-4 hover:underline"
                     >
-                        See all
+                        {{ t('See all') }}
                     </Link>
                 </CardHeader>
                 <CardContent class="px-0">
@@ -166,13 +182,20 @@ const firstName = (name: string) => name.split(' ')[0] || name;
 
             <Card class="lg:col-span-2">
                 <CardHeader>
-                    <CardTitle>Need help?</CardTitle>
-                    <CardDescription
-                        >Call us if your internet is slow or
-                        down.</CardDescription
-                    >
+                    <CardTitle>{{ t('Need help?') }}</CardTitle>
+                    <CardDescription>{{
+                        t(
+                            'Write to us or call if your internet is slow or down.',
+                        )
+                    }}</CardDescription>
                 </CardHeader>
-                <CardContent>
+                <CardContent class="flex flex-wrap gap-3">
+                    <Button as-child class="min-h-11 w-full sm:w-fit">
+                        <Link :href="support()">
+                            <LifeBuoy aria-hidden="true" />
+                            {{ t('Ask for support') }}
+                        </Link>
+                    </Button>
                     <Button
                         v-if="hotline"
                         as-child
@@ -184,9 +207,6 @@ const firstName = (name: string) => name.split(' ')[0] || name;
                             {{ hotline }}
                         </a>
                     </Button>
-                    <p v-else class="text-sm text-muted-foreground">
-                        Call the number on your bill.
-                    </p>
                 </CardContent>
             </Card>
         </div>

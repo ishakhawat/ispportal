@@ -135,6 +135,7 @@ class SaveCustomer
         return [
             'name' => $customer->name,
             'phone' => $customer->phone,
+            'email' => $customer->email,
             'address' => $customer->address,
             'pop' => $customer->pop->name,
             'package' => $customer->package->name,

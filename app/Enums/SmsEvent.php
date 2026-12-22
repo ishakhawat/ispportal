@@ -15,6 +15,7 @@ enum SmsEvent: string
     case Suspended = 'suspended';
     case Restored = 'restored';
     case LoginCode = 'login_code';
+    case TicketAnswered = 'ticket_answered';
 
     public function label(): string
     {
@@ -25,6 +26,7 @@ enum SmsEvent: string
             self::Suspended => 'Connection suspended',
             self::Restored => 'Connection restored',
             self::LoginCode => 'One-time code',
+            self::TicketAnswered => 'Support answer',
         };
     }
 
@@ -37,6 +39,7 @@ enum SmsEvent: string
             self::Suspended => 'Dear {name}, your internet is paused for an unpaid bill of Tk {amount}. Pay to reconnect. ID: {customer_id}',
             self::Restored => 'Dear {name}, your internet is back on. Thank you. ID: {customer_id}',
             self::LoginCode => 'Your code is {code}. It expires in 5 minutes. Never share it with anyone.',
+            self::TicketAnswered => 'Dear {name}, we answered your support request #{ticket}. Sign in to My account to read it. ID: {customer_id}',
         };
     }
 

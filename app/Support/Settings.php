@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Enums\AuditAction;
 use App\Enums\Currency;
 use App\Enums\SettingGroup;
+use App\Enums\SmsEvent;
 use App\Models\AuditLog;
 use App\Models\Setting;
 use Carbon\CarbonImmutable;
@@ -25,10 +26,18 @@ class Settings
      */
     public function get(SettingGroup $group): array
     {
-        return $this->loaded[$group->value] ??= array_replace(
-            $group->defaults(),
-            Setting::firstWhere('group', $group)->values ?? [],
-        );
+        if (! isset($this->loaded[$group->value])) {
+            $values = array_replace($group->defaults(), Setting::firstWhere('group', $group)->values ?? []);
+
+            // A message added after the SMS page was saved would otherwise never be sent.
+            if ($group === SettingGroup::Sms) {
+                $values['events'] += SmsEvent::defaults();
+            }
+
+            $this->loaded[$group->value] = $values;
+        }
+
+        return $this->loaded[$group->value];
     }
 
     /** The currency every amount is shown in (Settings › Country & currency). */

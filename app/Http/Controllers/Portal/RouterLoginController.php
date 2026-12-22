@@ -9,7 +9,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Portal\UpdateRouterLoginRequest;
 use App\Models\AuditLog;
 use App\Models\Customer;
-use App\Support\SmsCode;
+use App\Support\OneTimeCode;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\DB;
@@ -24,7 +24,7 @@ use Inertia\Response;
  */
 class RouterLoginController extends Controller
 {
-    public function __construct(private SmsCode $codes) {}
+    public function __construct(private OneTimeCode $codes) {}
 
     public function show(#[CurrentUser('customer')] Customer $customer): Response
     {
@@ -36,7 +36,7 @@ class RouterLoginController extends Controller
                 'mac' => $customer->mac_address,
             ],
             'ending' => substr($customer->phone, -4),
-            'minutes' => SmsCode::MINUTES,
+            'minutes' => OneTimeCode::MINUTES,
         ]);
     }
 
@@ -64,8 +64,8 @@ class RouterLoginController extends Controller
             $radius->handle($customer);
             AuditLog::record(AuditAction::RouterLoginChanged, $customer, $before, [
                 'pppoe_username' => $customer->pppoe_username,
-                'router_password' => __('(changed)'),
-                'by' => __('the customer, in the portal'),
+                'router_password' => '(changed)',
+                'by' => 'the customer, in the portal',
             ]);
         });
 

@@ -3,19 +3,23 @@
 namespace App\Support;
 
 use App\Actions\Sms\SendSms;
+use App\Enums\SettingGroup;
 use App\Enums\SmsEvent;
 use App\Models\Customer;
+use App\Notifications\SignInCode;
+use Illuminate\Support\Facades\App;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Six-digit codes sent by SMS to prove a customer holds the phone on their
- * account. A code lasts 5 minutes and is gone after 5 wrong guesses; one key
+ * Six-digit codes sent by SMS or email to prove a customer holds the phone or
+ * inbox on their account. A code lasts 5 minutes and is gone after 5 wrong guesses; one key
  * gets at most 3 codes in 15 minutes.
  */
-class SmsCode
+class OneTimeCode
 {
     public const MINUTES = 5;
 
@@ -23,14 +27,15 @@ class SmsCode
 
     private const SENDS = 3;
 
-    public function __construct(private SendSms $sms) {}
+    public function __construct(private SendSms $sms, private Settings $settings) {}
 
     /**
      * @param  string  $key  what the code is for and whose, e.g. "login:1711000000"
-     * @param  Customer|null  $to  null when nobody has this phone: nothing is sent, but the limit still counts
+     * @param  Customer|null  $to  null when nobody has this phone or email: nothing is sent, but the limit still counts
      * @param  string  $field  the form field a "too many codes" error is shown on
+     * @param  bool  $byEmail  to the email saved on the account, instead of the phone
      */
-    public function send(string $key, ?Customer $to, string $field): void
+    public function send(string $key, ?Customer $to, string $field, bool $byEmail = false): void
     {
         $limit = "sms-code-sends:{$key}";
 
@@ -50,6 +55,13 @@ class SmsCode
         $code = str_pad((string) random_int(0, 999_999), 6, '0', STR_PAD_LEFT);
         $expires = now()->addMinutes(self::MINUTES);
         Cache::put("sms-code:{$key}", ['hash' => Hash::make($code), 'guesses' => 0, 'expires' => $expires->getTimestamp()], $expires);
+
+        if ($byEmail) {
+            $company = $this->settings->get(SettingGroup::Company)['name'] ?: config('app.name');
+            Notification::route('mail', $to->email)->notify((new SignInCode($code, $company))->locale(App::getLocale()));
+
+            return;
+        }
 
         $this->sms->handle($to, SmsEvent::LoginCode, ['code' => $code]);
     }

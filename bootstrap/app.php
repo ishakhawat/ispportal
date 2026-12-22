@@ -4,6 +4,7 @@ use App\Http\Middleware\EnsureTwoFactorEnabled;
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\SetLocale;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -17,19 +18,20 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        $middleware->encryptCookies(except: ['appearance', 'sidebar_state']);
+        $middleware->encryptCookies(except: ['appearance', 'locale', 'sidebar_state']);
 
         $middleware->alias(['two-factor' => EnsureTwoFactorEnabled::class]);
 
-        // The customer portal (/my) has its own sign-in page and home.
-        $middleware->redirectGuestsTo(fn (Request $request) => route($request->is('my', 'my/*') ? 'portal.login' : 'login'));
-        $middleware->redirectUsersTo(fn (Request $request) => route($request->is('my', 'my/*') ? 'portal.home' : 'dashboard'));
+        // The customer portal (/portal) has its own sign-in page and home.
+        $middleware->redirectGuestsTo(fn (Request $request) => route($request->is('portal', 'portal/*') ? 'portal.login' : 'login'));
+        $middleware->redirectUsersTo(fn (Request $request) => route($request->is('portal', 'portal/*') ? 'portal.home' : 'dashboard'));
 
         // Payment gateways post results from their own sites; CompleteCheckout verifies each with the gateway.
         $middleware->validateCsrfTokens(except: ['payments/*']);
 
         $middleware->web(append: [
             EnsureUserIsActive::class,
+            SetLocale::class,
             HandleAppearance::class,
             HandleInertiaRequests::class,
             AddLinkHeadersForPreloadedAssets::class,

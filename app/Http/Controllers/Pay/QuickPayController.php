@@ -46,7 +46,7 @@ class QuickPayController extends Controller
 
         if (! $invoice) {
             Inertia::flash('pay_status', $customer->expires_at
-                ? __('Nothing to pay. Your internet is paid until :date.', ['date' => $customer->expires_at->toFormattedDateString()])
+                ? __('Nothing to pay. Your internet is paid until :date.', ['date' => $customer->expires_at->translatedFormat('j M Y')])
                 : __('Nothing to pay right now.'));
 
             return back();
@@ -68,7 +68,7 @@ class QuickPayController extends Controller
                 'code' => $invoice->customer->code,
                 'period' => $this->calendar->describe($invoice->period_start, $invoice->period_end),
                 'total' => Money::format($invoice->total, $invoice->currency),
-                'due' => $invoice->due_at->toFormattedDateString(),
+                'due' => $invoice->due_at->translatedFormat('j M Y'),
                 'status' => $invoice->state($this->calendar->today()),
             ],
             'methods' => array_map(fn (PaymentGateway $gateway) => [
@@ -93,8 +93,9 @@ class QuickPayController extends Controller
             'reference' => $checkout->reference,
             'method' => $checkout->gateway->label(),
             'amount' => Money::format($checkout->amount, $checkout->currency),
-            'failure' => $checkout->failure,
-            'paidUntil' => $checkout->status === CheckoutStatus::Paid ? $checkout->invoice->customer->expires_at?->toFormattedDateString() : null,
+            // Saved in English when the gateway told us by itself (IPN, re-check).
+            'failure' => $checkout->failure ? __($checkout->failure) : null,
+            'paidUntil' => $checkout->status === CheckoutStatus::Paid ? $checkout->invoice->customer->expires_at?->translatedFormat('j M Y') : null,
             'retry' => $checkout->invoice->status === InvoiceStatus::Unpaid ? self::invoiceLink($checkout->invoice) : null,
         ]);
     }

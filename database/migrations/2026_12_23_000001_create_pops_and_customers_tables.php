@@ -25,6 +25,10 @@ return new class extends Migration
             $table->string('code', 20)->nullable()->unique();
             $table->string('name', 100);
             $table->string('phone', 20)->index();
+            // Optional; not unique, because one person may have several connections.
+            $table->string('email')->nullable()->index();
+            // Optional, for My account; the router login is pppoe_password.
+            $table->string('password')->nullable();
             $table->string('address', 255);
             // Copied from the POP on save, so region scoping is one indexed column.
             $table->foreignId('region_id')->constrained()->restrictOnDelete();

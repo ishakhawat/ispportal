@@ -44,7 +44,7 @@ return [
             'provider' => 'users',
         ],
 
-        // Customers sign in to the portal (/my) with an SMS code, never with a password.
+        // Customers sign in to the portal (/portal) with a password they set themselves, or a code by SMS or email.
         'customer' => [
             'driver' => 'session',
             'provider' => 'customers',

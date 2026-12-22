@@ -38,7 +38,7 @@ class UpgradePackage
 
             AuditLog::record(AuditAction::PackageUpgraded, $customer, ['package' => $old->name], [
                 'package' => $new->name,
-                'by' => __('the customer, in the portal'),
+                'by' => 'the customer, in the portal',
             ]);
         });
     }

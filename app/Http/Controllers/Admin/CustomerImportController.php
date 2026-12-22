@@ -51,8 +51,8 @@ class CustomerImportController extends Controller
             $out = fopen('php://output', 'w');
 
             if ($out !== false) {
-                fputcsv($out, ['name', 'phone', 'address', 'username', 'password', 'mac', 'nid', 'package', 'connection_type', 'status', 'paid_until'], escape: '');
-                fputcsv($out, ['Rahim Uddin', '01711000000', 'House 12, Road 5, Mirpur 10', 'rahim', 'change-me-1', '', '', '', 'pppoe', 'active', ''], escape: '');
+                fputcsv($out, ['name', 'phone', 'email', 'address', 'username', 'password', 'mac', 'nid', 'package', 'connection_type', 'status', 'paid_until'], escape: '');
+                fputcsv($out, ['Rahim Uddin', '01711000000', 'rahim@example.com', 'House 12, Road 5, Mirpur 10', 'rahim', 'change-me-1', '', '', '', 'pppoe', 'active', ''], escape: '');
                 fclose($out);
             }
         }, 'customers-import.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);

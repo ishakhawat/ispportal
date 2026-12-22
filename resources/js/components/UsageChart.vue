@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { formatBytes } from '@/lib/format';
+import { t } from '@/lib/i18n';
 
 export type UsageBar = { label: string; download: number; upload: number };
 
@@ -39,7 +40,7 @@ const height = (bytes: number) => `${(bytes / highest.value) * 100}%`;
                         class="size-2.5 rounded-sm bg-chart-1"
                         aria-hidden="true"
                     />
-                    Download
+                    {{ t('Download') }}
                     <span class="tabular-nums">{{
                         formatBytes(shown.download)
                     }}</span>
@@ -49,7 +50,7 @@ const height = (bytes: number) => `${(bytes / highest.value) * 100}%`;
                         class="size-2.5 rounded-sm bg-chart-2"
                         aria-hidden="true"
                     />
-                    Upload
+                    {{ t('Upload') }}
                     <span class="tabular-nums">{{
                         formatBytes(shown.upload)
                     }}</span>
@@ -89,7 +90,7 @@ const height = (bytes: number) => `${(bytes / highest.value) * 100}%`;
             <summary
                 class="flex min-h-10 w-fit cursor-pointer items-center font-medium underline-offset-4 hover:underline"
             >
-                Show as a table
+                {{ t('Show as a table') }}
             </summary>
             <div class="max-h-72 overflow-auto">
                 <table class="w-full text-left tabular-nums">
@@ -99,9 +100,11 @@ const height = (bytes: number) => `${(bytes / highest.value) * 100}%`;
                                 {{ unit }}
                             </th>
                             <th scope="col" class="py-2 pr-4 font-medium">
-                                Download
+                                {{ t('Download') }}
                             </th>
-                            <th scope="col" class="py-2 font-medium">Upload</th>
+                            <th scope="col" class="py-2 font-medium">
+                                {{ t('Upload') }}
+                            </th>
                         </tr>
                     </thead>
                     <tbody>

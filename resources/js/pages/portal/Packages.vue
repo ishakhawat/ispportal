@@ -23,6 +23,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Spinner } from '@/components/ui/spinner';
+import { t } from '@/lib/i18n';
 
 type PackageCard = {
     id: number;
@@ -53,13 +54,17 @@ function choose(upgrade: Upgrade) {
 </script>
 
 <template>
-    <Head title="Packages" />
+    <Head :title="t('Packages')" />
 
     <div class="flex flex-1 flex-col gap-4 p-4 md:p-6">
         <Heading
             :level="1"
-            title="Packages"
-            description="Move to a faster package any time. For a smaller one, call us."
+            :title="t('Packages')"
+            :description="
+                t(
+                    'Move to a faster package any time. For a smaller one, call us.',
+                )
+            "
         />
 
         <ul class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -76,12 +81,16 @@ function choose(upgrade: Upgrade) {
                             <StatusBadge
                                 v-if="item.id === current.id"
                                 tone="info"
-                                label="Your package"
+                                :label="t('Your package')"
                             />
                         </CardTitle>
                         <CardDescription>
-                            {{ item.download }} download ·
-                            {{ item.upload }} upload
+                            {{
+                                t(':download download · :upload upload', {
+                                    download: item.download,
+                                    upload: item.upload,
+                                })
+                            }}
                         </CardDescription>
                     </CardHeader>
                     <CardContent class="mt-auto grid gap-4">
@@ -90,14 +99,16 @@ function choose(upgrade: Upgrade) {
                                 item.price
                             }}</span>
                             <span class="text-sm text-muted-foreground">
-                                a month</span
+                                {{ t('a month') }}</span
                             >
                         </p>
                         <p class="text-sm text-muted-foreground">
                             {{
                                 item.fair_use_gb
-                                    ? `${item.fair_use_gb} GB fair use a month`
-                                    : 'No data limit'
+                                    ? t(':gb GB fair use a month', {
+                                          gb: item.fair_use_gb,
+                                      })
+                                    : t('No data limit')
                             }}
                         </p>
                         <Button
@@ -106,8 +117,8 @@ function choose(upgrade: Upgrade) {
                             :disabled="!active"
                             @click="choose(item as Upgrade)"
                         >
-                            Upgrade
-                            <span class="sr-only">to {{ item.name }}</span>
+                            {{ t('Upgrade') }}
+                            <span class="sr-only">{{ item.name }}</span>
                         </Button>
                     </CardContent>
                 </Card>
@@ -115,27 +126,47 @@ function choose(upgrade: Upgrade) {
         </ul>
 
         <p v-if="!active" class="text-sm text-muted-foreground">
-            You can upgrade once your connection is active.
+            {{ t('You can upgrade once your connection is active.') }}
         </p>
         <p v-else-if="!upgrades.length" class="text-sm text-muted-foreground">
-            You already have the fastest package you can choose here. Call us
-            for something bigger.
+            {{
+                t(
+                    'You already have the fastest package you can choose here. Call us for something bigger.',
+                )
+            }}
         </p>
     </div>
 
     <Dialog v-model:open="open">
         <DialogContent v-if="chosen" class="sm:max-w-md">
             <DialogHeader>
-                <DialogTitle>Upgrade to {{ chosen.name }}?</DialogTitle>
+                <DialogTitle>{{
+                    t('Upgrade to :package?', { package: chosen.name })
+                }}</DialogTitle>
                 <DialogDescription>
-                    Your speed becomes {{ chosen.download }} download and
-                    {{ chosen.upload }} upload within a minute, for
-                    {{ chosen.price }} a month.
+                    {{
+                        t(
+                            'Your speed becomes :download download and :upload upload within a minute, for :price a month.',
+                            {
+                                download: chosen.download,
+                                upload: chosen.upload,
+                                price: chosen.price,
+                            },
+                        )
+                    }}
                     <template v-if="chosen.extra">
-                        {{ chosen.extra }} is added to your next bill for the
-                        days left in the time already billed.
+                        {{
+                            t(
+                                ':amount is added to your next bill for the days left in the time already billed.',
+                                { amount: chosen.extra },
+                            )
+                        }}
                     </template>
-                    Only our staff can move you back to a smaller package.
+                    {{
+                        t(
+                            'Only our staff can move you back to a smaller package.',
+                        )
+                    }}
                 </DialogDescription>
             </DialogHeader>
             <Form
@@ -147,11 +178,13 @@ function choose(upgrade: Upgrade) {
                 <InputError :message="errors.package" class="mb-4" />
                 <DialogFooter>
                     <DialogClose as-child>
-                        <Button type="button" variant="outline">Cancel</Button>
+                        <Button type="button" variant="outline">{{
+                            t('Cancel')
+                        }}</Button>
                     </DialogClose>
                     <Button type="submit" :disabled="processing">
                         <Spinner v-if="processing" />
-                        Upgrade
+                        {{ t('Upgrade') }}
                     </Button>
                 </DialogFooter>
             </Form>

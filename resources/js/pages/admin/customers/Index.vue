@@ -1,17 +1,16 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
-import { Eye, Pencil, Plus, Search, Upload } from '@lucide/vue';
+import { Eye, Pencil, Plus, Upload } from '@lucide/vue';
 import { watchDebounced } from '@vueuse/core';
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import CustomerImportController from '@/actions/App/Http/Controllers/Admin/CustomerImportController';
 import Heading from '@/components/Heading.vue';
+import ListFilters from '@/components/ListFilters.vue';
 import SelectField from '@/components/SelectField.vue';
 import SimplePagination from '@/components/SimplePagination.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import {
     Table,
     TableBody,
@@ -68,16 +67,16 @@ function reload() {
 watchDebounced(search, reload, { debounce: 300 });
 watch([status, pop], reload);
 
-const chips = [
-    { value: '', label: 'All' },
+// Counts change as customers do, so the buttons follow the props.
+const chips = computed(() => [
+    { value: '', label: 'All', count: props.total },
     ...props.statuses.map((option) => ({
         value: option.value,
         // "Waiting for installation" is long for a chip.
         label: option.value === 'pending' ? 'Waiting' : option.label,
+        count: props.counts[option.value] ?? 0,
     })),
-];
-const countOf = (value: string) =>
-    value ? (props.counts[value] ?? 0) : props.total;
+]);
 </script>
 
 <template>
@@ -106,52 +105,21 @@ const countOf = (value: string) =>
             </div>
         </Heading>
 
-        <div class="grid gap-4 md:grid-cols-[minmax(0,1fr)_16rem]">
-            <div class="grid min-w-0 gap-2">
-                <Label for="customer-search">Search</Label>
-                <div class="relative">
-                    <Search
-                        class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-                        aria-hidden="true"
-                    />
-                    <Input
-                        id="customer-search"
-                        v-model="search"
-                        type="search"
-                        class="pl-9"
-                        placeholder="Name, mobile, customer ID or router username"
-                        autocomplete="off"
-                    />
-                </div>
-            </div>
+        <ListFilters
+            id="customer-search"
+            v-model:search="search"
+            v-model:status="status"
+            placeholder="Name, mobile, customer ID or router username"
+            label="Show customers by status"
+            :chips="chips"
+        >
             <SelectField
                 id="customer-pop-filter"
                 v-model="pop"
                 label="POP"
                 :options="[{ value: ALL, label: 'All POPs' }, ...pops]"
             />
-        </div>
-
-        <div
-            role="group"
-            aria-label="Show customers by status"
-            class="flex flex-wrap gap-2"
-        >
-            <Button
-                v-for="chip in chips"
-                :key="chip.value"
-                type="button"
-                size="sm"
-                :variant="status === chip.value ? 'default' : 'outline'"
-                :aria-pressed="status === chip.value"
-                @click="status = chip.value"
-            >
-                {{ chip.label }}
-                <span class="tabular-nums opacity-80">{{
-                    countOf(chip.value).toLocaleString()
-                }}</span>
-            </Button>
-        </div>
+        </ListFilters>
 
         <Card class="overflow-hidden py-0">
             <Table

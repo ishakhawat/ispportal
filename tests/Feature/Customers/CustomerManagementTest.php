@@ -77,6 +77,23 @@ class CustomerManagementTest extends TestCase
         $this->assertStringNotContainsString($customer->pppoe_password, (string) json_encode($log->after));
     }
 
+    public function test_staff_set_change_and_clear_the_email_a_customer_signs_in_with()
+    {
+        $this->actingAs($this->staffWithRole('Manager'));
+        // MySQL finds rahim@… when asked for rahím@…, so only plain letters are allowed.
+        $this->post(route('admin.customers.store'), $this->form(['email' => 'rahím@example.com']))->assertSessionHasErrors('email');
+        $this->post(route('admin.customers.store'), $this->form(['email' => ' Rahim@Example.com ']))->assertSessionHasNoErrors();
+
+        $customer = Customer::sole();
+        $this->assertSame('rahim@example.com', $customer->email);
+        $this->get(route('admin.customers.show', $customer))->assertInertia(fn ($page) => $page->where('customer.email', 'rahim@example.com'));
+        $this->get(route('admin.customers.index', ['search' => 'rahim@ex']))->assertInertia(fn ($page) => $page->has('customers.data', 1));
+
+        $this->put(route('admin.customers.update', $customer), $this->form(['email' => '']))->assertSessionHasNoErrors();
+        $this->assertNull($customer->refresh()->email);
+        $this->assertSame('rahim@example.com', AuditLog::where('action', AuditAction::CustomerUpdated)->sole()->before['email'] ?? null);
+    }
+
     public function test_a_blank_username_becomes_the_customer_id()
     {
         $manager = $this->staffWithRole('Manager');

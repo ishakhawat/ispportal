@@ -44,7 +44,7 @@ class BillingAccess
         DB::transaction(function () use ($customer, $overdue) {
             $customer->forceFill(['status' => CustomerStatus::Suspended, 'suspended_unpaid' => true])->save();
             $this->radius->handle($customer);
-            $this->fee($customer, LineKind::LateFee, 'late_fee', __('Late payment fee for :number', ['number' => $overdue->number]));
+            $this->fee($customer, LineKind::LateFee, 'late_fee', "Late payment fee for {$overdue->number}");
 
             AuditLog::record(AuditAction::CustomerSuspendedUnpaid, $customer, ['status' => CustomerStatus::Active->value], [
                 'status' => CustomerStatus::Suspended->value,
@@ -69,7 +69,7 @@ class BillingAccess
 
         $customer->forceFill(['status' => CustomerStatus::Active])->save();
         $this->radius->handle($customer);
-        $this->fee($customer, LineKind::Reconnection, 'reconnection_fee', __('Reconnection fee'));
+        $this->fee($customer, LineKind::Reconnection, 'reconnection_fee', 'Reconnection fee');
 
         AuditLog::record(AuditAction::CustomerRestoredPaid, $customer, ['status' => CustomerStatus::Suspended->value], ['status' => CustomerStatus::Active->value], $by);
         $this->sms->handle($customer, SmsEvent::Restored);

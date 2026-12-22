@@ -47,6 +47,9 @@ what the surrounding code already does.
   page until a second page needs them.
 - Routes come from Wayfinder (`@/routes`, `@/actions`), never hard-coded URLs.
 - Icons from `@lucide/vue`, `aria-hidden` when next to text.
+- Text on customer pages (`/portal`, `/pay`) goes through `t('English text')` from
+  `@/lib/i18n`, or `__()` in PHP, with its Bangla in `lang/bn/customer.php`; `BanglaTest` fails
+  when one is missing. Text that is saved (bill lines, activity log) is plain English.
 
 ## Styling and theme
 

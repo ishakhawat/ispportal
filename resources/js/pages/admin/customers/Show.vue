@@ -30,6 +30,7 @@ const props = defineProps<{
         code: string | null;
         name: string;
         phone: string;
+        email: string | null;
         address: string;
         status: StatusValue;
         connection_type: string;
@@ -221,6 +222,16 @@ const kycReady = computed(
                                     :href="`tel:${customer.phone}`"
                                     class="underline-offset-4 hover:underline"
                                     >{{ customer.phone }}</a
+                                >
+                            </dd>
+                        </div>
+                        <div v-if="customer.email">
+                            <dt class="text-muted-foreground">Email</dt>
+                            <dd class="font-medium break-all">
+                                <a
+                                    :href="`mailto:${customer.email}`"
+                                    class="underline-offset-4 hover:underline"
+                                    >{{ customer.email }}</a
                                 >
                             </dd>
                         </div>

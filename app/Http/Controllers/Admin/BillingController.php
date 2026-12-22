@@ -6,15 +6,14 @@ use App\Actions\Billing\RecordPayment;
 use App\Enums\CheckoutStatus;
 use App\Enums\InvoiceStatus;
 use App\Enums\PaymentGateway;
-use App\Enums\SettingGroup;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\RecordPaymentRequest;
 use App\Models\Checkout;
 use App\Models\Customer;
 use App\Models\Invoice;
-use App\Models\InvoiceLine;
 use App\Models\Payment;
 use App\Models\User;
+use App\Support\BillDocument;
 use App\Support\BillingCalendar;
 use App\Support\Money;
 use App\Support\Settings;
@@ -87,45 +86,20 @@ class BillingController extends Controller
         ]);
     }
 
-    public function show(Invoice $invoice): Response
+    public function show(Invoice $invoice, BillDocument $document): Response
     {
         Gate::authorize('view', $invoice->customer);
-        $invoice->load(['customer.pop', 'lines', 'payments.receiver:id,name']);
-        $tax = $this->settings->get(SettingGroup::Tax);
-        $row = $this->row($invoice);
+        $invoice->load(['customer', 'lines', 'payments.receiver:id,name']);
+        $bill = $document->for($invoice);
 
         return Inertia::render('admin/billing/Show', [
-            'invoice' => [
-                ...$row,
-                'period' => $this->calendar->describe($invoice->period_start, $invoice->period_end),
-                'issued' => $invoice->created_at->toFormattedDateString(),
-                'subtotal' => $this->money($invoice->subtotal, $invoice),
-                'vat' => $invoice->vat ? $this->money($invoice->vat, $invoice) : null,
-                'vat_included' => (bool) $tax['prices_include_vat'],
-                'lines' => $invoice->lines->map(fn (InvoiceLine $line) => [
-                    'id' => $line->id,
-                    'description' => $line->description,
-                    'amount' => $this->money($line->amount, $invoice),
-                ]),
-                'payments' => $invoice->payments->map(fn (Payment $payment) => [
-                    'id' => $payment->id,
-                    'method' => $payment->method->label(),
-                    'reference' => $payment->reference ?? $payment->gateway_txn_id,
-                    'amount' => $this->money($payment->amount, $invoice),
-                    'by' => $payment->receiver?->name,
-                    'at' => $payment->paid_at->timezone($this->settings->now()->getTimezone())->format('j M Y, g:i a'),
-                ]),
-                'customer' => [
-                    ...$row['customer'],
-                    'phone' => $invoice->customer->phone,
-                    'address' => $invoice->customer->address,
-                    'paid_until' => $invoice->customer->expires_at?->toFormattedDateString(),
-                ],
+            'bill' => [
+                ...$bill,
+                // Who took the cash is for staff only.
+                'payments' => $bill['payments']->map(fn (array $payment, int $index) => [...$payment, 'by' => $invoice->payments[$index]->receiver?->name]),
             ],
+            'customer' => ['id' => $invoice->customer->id, 'paid_until' => $invoice->customer->expires_at?->toFormattedDateString()],
             'canPay' => Gate::allows('manage-billing') && $invoice->status === InvoiceStatus::Unpaid,
-            'company' => $this->settings->get(SettingGroup::Company)['name'],
-            'footer' => $tax['invoice_footer'],
-            'vatNumber' => $tax['vat_registration_no'],
         ]);
     }
 

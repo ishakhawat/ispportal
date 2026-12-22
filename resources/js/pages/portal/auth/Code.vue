@@ -12,22 +12,28 @@ import {
 } from '@/components/ui/input-otp';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
-import { login } from '@/routes/portal';
+import { ask } from '@/routes/portal/login';
+import { t } from '@/lib/i18n';
 
 defineOptions({
     layout: {
         title: 'Enter your code',
-        description: 'We sent a 6-digit code by SMS.',
+        description: 'It has 6 digits.',
     },
 });
 
-defineProps<{ ending: string; minutes: number }>();
+/** Where the code went: the whole email, or the last digits of the phone. */
+defineProps<{
+    email: string | null;
+    ending: string | null;
+    minutes: number;
+}>();
 
 const code = ref('');
 </script>
 
 <template>
-    <Head title="Enter your code" />
+    <Head :title="t('Enter your code')" />
 
     <Form
         v-bind="LoginController.verify.form()"
@@ -37,11 +43,22 @@ const code = ref('');
     >
         <input type="hidden" name="code" :value="code" />
         <p class="text-center text-sm text-muted-foreground">
-            If the number ending in <strong>{{ ending }}</strong> is on an
-            account, its code is on the way. It works for {{ minutes }} minutes.
+            {{
+                email
+                    ? t(
+                          'If :email is on an account, its code is on the way. It works for :minutes minutes. Look in your spam folder too.',
+                          { email, minutes },
+                      )
+                    : t(
+                          'If the number ending in :ending is on an account, its code is on the way. It works for :minutes minutes.',
+                          { ending: ending ?? '', minutes },
+                      )
+            }}
         </p>
         <div class="grid justify-center gap-2">
-            <Label for="portal-code" class="justify-center">Code</Label>
+            <Label for="portal-code" class="justify-center">{{
+                t('Code')
+            }}</Label>
             <InputOTP
                 id="portal-code"
                 v-model="code"
@@ -69,11 +86,12 @@ const code = ref('');
             :disabled="processing || code.length !== 6"
         >
             <Spinner v-if="processing" />
-            Sign in
+            {{ t('Sign in') }}
         </Button>
     </Form>
 
     <p class="text-center text-sm text-muted-foreground">
-        No SMS? <TextLink :href="login()">Try again</TextLink> after a minute.
+        {{ t('No code after a minute?') }}
+        <TextLink :href="ask()">{{ t('Try again') }}</TextLink>
     </p>
 </template>

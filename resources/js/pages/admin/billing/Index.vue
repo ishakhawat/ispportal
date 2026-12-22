@@ -1,17 +1,16 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
-import { Eye, Search } from '@lucide/vue';
+import { Eye } from '@lucide/vue';
 import { watchDebounced } from '@vueuse/core';
 import { ref, watch } from 'vue';
 import Heading from '@/components/Heading.vue';
+import ListFilters from '@/components/ListFilters.vue';
 import SimplePagination from '@/components/SimplePagination.vue';
 import StatTiles from '@/components/StatTiles.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import {
     Table,
     TableBody,
@@ -137,41 +136,14 @@ watch(status, reload);
             </AlertDescription>
         </Alert>
 
-        <div class="grid gap-2 md:max-w-md">
-            <Label for="invoice-search">Search</Label>
-            <div class="relative">
-                <Search
-                    class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-                    aria-hidden="true"
-                />
-                <Input
-                    id="invoice-search"
-                    v-model="search"
-                    type="search"
-                    class="pl-9"
-                    placeholder="Customer name, mobile or ID"
-                    autocomplete="off"
-                />
-            </div>
-        </div>
-
-        <div
-            role="group"
-            aria-label="Show bills by status"
-            class="flex flex-wrap gap-2"
-        >
-            <Button
-                v-for="chip in chips"
-                :key="chip.value"
-                type="button"
-                size="sm"
-                :variant="status === chip.value ? 'default' : 'outline'"
-                :aria-pressed="status === chip.value"
-                @click="status = chip.value"
-            >
-                {{ chip.label }}
-            </Button>
-        </div>
+        <ListFilters
+            id="invoice-search"
+            v-model:search="search"
+            v-model:status="status"
+            placeholder="Customer name, mobile or ID"
+            label="Show bills by status"
+            :chips="chips"
+        />
 
         <Card class="overflow-hidden py-0">
             <Table

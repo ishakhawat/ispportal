@@ -55,7 +55,7 @@ class UsageHistory
             $from = $startOf($ago);
             $inside = $rows->where('day', '>=', $from->toDateString())->where('day', '<', $startOf($ago - 1)->toDateString());
 
-            return ['label' => $from->format($format), 'download' => (int) $inside->sum('download'), 'upload' => (int) $inside->sum('upload')];
+            return ['label' => $from->translatedFormat($format), 'download' => (int) $inside->sum('download'), 'upload' => (int) $inside->sum('upload')];
         }, range($count - 1, 0));
     }
 }

@@ -118,8 +118,14 @@ class BillingCalendar
         return [$vat, $subtotal + $vat];
     }
 
-    /** "1 Jan – 31 Jan 2027" for [start, end). */
+    /** "1 Jan – 31 Jan 2027" for [start, end), in the page's language; describeForBill() for text that is saved. */
     public function describe(CarbonImmutable $start, CarbonImmutable $end): string
+    {
+        return $start->translatedFormat('j M').' – '.$end->subDay()->translatedFormat('j M Y');
+    }
+
+    /** describe() in English, for bill lines: staff read them too. */
+    public function describeForBill(CarbonImmutable $start, CarbonImmutable $end): string
     {
         return $start->format('j M').' – '.$end->subDay()->format('j M Y');
     }

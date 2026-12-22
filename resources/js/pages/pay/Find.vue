@@ -8,6 +8,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { login } from '@/routes/portal';
+import { t } from '@/lib/i18n';
 
 defineOptions({
     layout: {
@@ -24,7 +25,7 @@ const status = computed(
 </script>
 
 <template>
-    <Head title="Quick pay" />
+    <Head :title="t('Quick pay')" />
 
     <Alert v-if="status">
         <AlertDescription>{{ status }}</AlertDescription>
@@ -37,9 +38,9 @@ const status = computed(
     >
         <TextField
             id="pay-code"
-            label="Customer ID"
+            :label="t('Customer ID')"
             name="code"
-            placeholder="e.g. MRP-10234"
+            placeholder="MRP-10234"
             autocomplete="off"
             autocapitalize="characters"
             required
@@ -48,7 +49,7 @@ const status = computed(
         />
         <TextField
             id="pay-phone"
-            label="Mobile number on your account"
+            :label="t('Mobile number on your account')"
             name="phone"
             type="tel"
             inputmode="tel"
@@ -60,12 +61,12 @@ const status = computed(
         />
         <Button type="submit" class="w-full" :disabled="processing">
             <Spinner v-if="processing" />
-            Find my bill
+            {{ t('Find my bill') }}
         </Button>
     </Form>
 
     <p class="text-center text-sm text-muted-foreground">
-        Want to see all your bills?
-        <TextLink :href="login()">Sign in to My account</TextLink>.
+        {{ t('Want to see all your bills?') }}
+        <TextLink :href="login()">{{ t('Sign in to My account') }}</TextLink>
     </p>
 </template>

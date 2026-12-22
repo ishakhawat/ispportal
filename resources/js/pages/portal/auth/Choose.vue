@@ -2,6 +2,7 @@
 import { Form, Head } from '@inertiajs/vue3';
 import { ChevronRight } from '@lucide/vue';
 import LoginController from '@/actions/App/Http/Controllers/Portal/LoginController';
+import { t } from '@/lib/i18n';
 
 defineOptions({
     layout: {
@@ -22,7 +23,7 @@ defineProps<{
 </script>
 
 <template>
-    <Head title="Choose a connection" />
+    <Head :title="t('Choose a connection')" />
 
     <ul class="grid gap-3">
         <li v-for="account in accounts" :key="account.id">

@@ -17,8 +17,8 @@ enum PaymentGateway: string
         return match ($this) {
             self::Bkash => 'bKash',
             self::Nagad => 'Nagad',
-            self::SslCommerz => 'Cards (SSLCommerz)',
-            self::Cash => 'Cash',
+            self::SslCommerz => __('Cards (SSLCommerz)'),
+            self::Cash => __('Cash'),
         };
     }
 

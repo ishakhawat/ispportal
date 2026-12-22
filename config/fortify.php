@@ -75,6 +75,9 @@ return [
 
     'home' => '/admin',
 
+    // The site address is the customer portal; staff go back to their own sign-in.
+    'redirects' => ['logout' => '/login'],
+
     /*
     |--------------------------------------------------------------------------
     | Fortify Routes Prefix / Subdomain

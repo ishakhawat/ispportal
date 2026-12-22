@@ -64,7 +64,7 @@ class OnlinePaymentTest extends TestCase
 
     public function test_quick_pay_needs_the_customer_id_and_mobile_and_its_links_are_signed()
     {
-        $this->get('/')->assertRedirect('/pay');
+        $this->get('/')->assertRedirect('/portal');
         $this->get(route('pay.find'))->assertOk();
 
         $this->post(route('pay.lookup'), ['code' => $this->customer->code, 'phone' => '01911000000'])
@@ -107,7 +107,7 @@ class OnlinePaymentTest extends TestCase
         Http::assertSentCount(3); // token, create, one execute: the replay never reached bKash
 
         $this->get(QuickPayController::resultLink(Checkout::query()->sole()))
-            ->assertInertia(fn ($page) => $page->where('status', 'paid')->where('paidUntil', 'Mar 1, 2027'));
+            ->assertInertia(fn ($page) => $page->where('status', 'paid')->where('paidUntil', '1 Mar 2027'));
     }
 
     public function test_a_forged_bkash_callback_credits_nothing()

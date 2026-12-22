@@ -3,34 +3,48 @@
 use App\Http\Controllers\Portal\HomeController;
 use App\Http\Controllers\Portal\LoginController;
 use App\Http\Controllers\Portal\PackageController;
+use App\Http\Controllers\Portal\PasswordController;
 use App\Http\Controllers\Portal\RouterLoginController;
+use App\Http\Controllers\Portal\SupportController;
 use App\Http\Controllers\Portal\UsageController;
 use Illuminate\Support\Facades\Route;
 
-// The customer portal: sign in with an SMS code, see bills, pay, see usage, upgrade, set the router login.
+// The customer portal: sign in with a password or a code, see and print bills, pay, see usage,
+// upgrade, ask for support, set the router login.
 // Per-IP limits stay loose because many customers share one public IP (CGNAT);
-// SmsCode limits codes per phone and guesses per code.
-Route::prefix('my')->name('portal.')->group(function () {
+// OneTimeCode limits codes per phone or email and guesses per code; LoginController limits password guesses.
+Route::prefix('portal')->name('portal.')->group(function () {
     Route::middleware('guest:customer')->group(function () {
         Route::get('login', [LoginController::class, 'create'])->name('login');
-        Route::post('login', [LoginController::class, 'send'])->name('send')->middleware('throttle:20,1');
+        Route::post('login', [LoginController::class, 'attempt'])->name('login.attempt')->middleware('throttle:20,1');
+        Route::get('login/get-code', [LoginController::class, 'ask'])->name('login.ask');
+        Route::post('login/get-code', [LoginController::class, 'send'])->name('send')->middleware('throttle:20,1');
         Route::get('login/code', [LoginController::class, 'code'])->name('code');
         Route::post('login/code', [LoginController::class, 'verify'])->name('verify')->middleware('throttle:30,1');
         Route::get('login/account', [LoginController::class, 'choices'])->name('choose');
         Route::post('login/account', [LoginController::class, 'choose'])->name('choose.store');
     });
 
-    Route::middleware('auth:customer')->group(function () {
+    // auth.session: a changed password signs out every other device.
+    Route::middleware(['auth:customer', 'auth.session'])->group(function () {
         Route::get('/', [HomeController::class, 'show'])->name('home');
         Route::get('bills', [HomeController::class, 'bills'])->name('bills');
+        Route::get('bills/{invoice}', [HomeController::class, 'bill'])->name('bills.show');
         Route::get('bills/{invoice}/pay', [HomeController::class, 'pay'])->name('bills.pay');
         // Live speed polls this page every 2 seconds while it is open.
         Route::get('usage', UsageController::class)->name('usage');
         Route::get('packages', [PackageController::class, 'index'])->name('packages');
         Route::post('packages/{package}', [PackageController::class, 'upgrade'])->name('packages.upgrade')->middleware('throttle:20,1');
+        Route::get('support', [SupportController::class, 'index'])->name('support');
+        Route::post('support', [SupportController::class, 'store'])->name('support.store')->middleware('throttle:20,1');
+        Route::get('support/{ticket}', [SupportController::class, 'show'])->name('support.show');
+        Route::post('support/{ticket}', [SupportController::class, 'reply'])->name('support.reply')->middleware('throttle:20,1');
         Route::get('router', [RouterLoginController::class, 'show'])->name('router');
         Route::post('router/code', [RouterLoginController::class, 'code'])->name('router.code')->middleware('throttle:20,1');
         Route::put('router', [RouterLoginController::class, 'update'])->name('router.update')->middleware('throttle:30,1');
+        Route::get('password', [PasswordController::class, 'show'])->name('password');
+        Route::post('password/code', [PasswordController::class, 'code'])->name('password.code')->middleware('throttle:20,1');
+        Route::put('password', [PasswordController::class, 'update'])->name('password.update')->middleware('throttle:30,1');
         Route::post('logout', [LoginController::class, 'destroy'])->name('logout');
     });
 });

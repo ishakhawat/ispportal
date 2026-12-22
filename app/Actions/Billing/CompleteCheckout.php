@@ -46,7 +46,7 @@ class CompleteCheckout
             if ($verified->amount !== $checkout->amount || Payment::query()->where('gateway_txn_id', $transaction)->exists()) {
                 Log::warning('Online payment did not match its checkout', ['checkout' => $checkout->reference, 'amount' => $verified->amount, 'transaction' => $transaction]);
 
-                return $this->fail($checkout, __('The payment did not match this bill. Contact us with reference :reference.', ['reference' => $checkout->reference]));
+                return $this->fail($checkout, __('The payment did not match this bill. Contact us with the reference below.'));
             }
 
             try {

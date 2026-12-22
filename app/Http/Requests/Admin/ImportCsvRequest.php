@@ -21,7 +21,7 @@ class ImportCsvRequest extends FormRequest
 
     /** Heading => customer field. */
     private const COLUMNS = [
-        'name' => 'name', 'phone' => 'phone', 'mobile' => 'phone', 'address' => 'address',
+        'name' => 'name', 'phone' => 'phone', 'mobile' => 'phone', 'email' => 'email', 'address' => 'address',
         'username' => 'pppoe_username', 'pppoe_username' => 'pppoe_username',
         'password' => 'pppoe_password', 'pppoe_password' => 'pppoe_password',
         'mac' => 'mac_address', 'mac_address' => 'mac_address', 'nid' => 'nid',
@@ -91,7 +91,7 @@ class ImportCsvRequest extends FormRequest
             $status = strtolower(trim($row['status'] ?? ''));
 
             $rows[$line] = [
-                ...array_intersect_key($row, array_flip(['name', 'phone', 'address', 'pppoe_username', 'pppoe_password', 'mac_address', 'nid', 'paid_until'])),
+                ...array_intersect_key($row, array_flip(['name', 'phone', 'email', 'address', 'pppoe_username', 'pppoe_password', 'mac_address', 'nid', 'paid_until'])),
                 'pop_id' => $this->integer('pop_id'),
                 // An unknown package name fails the package check with that row's line.
                 'package_id' => $package === '' ? $this->integer('package_id') : ($packages[$package] ?? 0),

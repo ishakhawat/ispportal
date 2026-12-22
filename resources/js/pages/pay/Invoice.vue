@@ -10,6 +10,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Spinner } from '@/components/ui/spinner';
 import { find } from '@/routes/pay';
 import type { StatusValue } from '@/types';
+import { t } from '@/lib/i18n';
 
 defineOptions({
     layout: { title: 'Your bill' },
@@ -30,7 +31,7 @@ defineProps<{
 </script>
 
 <template>
-    <Head title="Your bill" />
+    <Head :title="t('Your bill')" />
 
     <Card>
         <CardContent class="grid gap-4">
@@ -48,15 +49,15 @@ defineProps<{
             </div>
             <dl class="grid gap-2 text-sm">
                 <div class="flex justify-between gap-4">
-                    <dt class="text-muted-foreground">Period</dt>
+                    <dt class="text-muted-foreground">{{ t('Period') }}</dt>
                     <dd>{{ invoice.period }}</dd>
                 </div>
                 <div class="flex justify-between gap-4">
-                    <dt class="text-muted-foreground">Due</dt>
+                    <dt class="text-muted-foreground">{{ t('Due') }}</dt>
                     <dd>{{ invoice.due }}</dd>
                 </div>
                 <div class="flex justify-between gap-4 border-t pt-2">
-                    <dt class="font-medium">Amount</dt>
+                    <dt class="font-medium">{{ t('Amount') }}</dt>
                     <dd class="text-lg font-semibold tabular-nums">
                         {{ invoice.total }}
                     </dd>
@@ -86,23 +87,34 @@ defineProps<{
                     aria-hidden="true"
                 />
                 <Smartphone v-else aria-hidden="true" />
-                Pay {{ invoice.total }} with {{ method.label }}
+                {{
+                    t('Pay :amount with :method', {
+                        amount: invoice.total,
+                        method: method.label,
+                    })
+                }}
             </Button>
             <InputError :message="errors.gateway" class="mt-2" />
         </Form>
         <p class="text-center text-xs text-muted-foreground">
-            You finish on the payment company's own page. Card numbers are never
-            typed here.
+            {{
+                t(
+                    'You finish on the page of the payment company. Card numbers are never typed here.',
+                )
+            }}
         </p>
     </div>
     <Alert v-else>
         <AlertDescription>
-            Online payment is not available for this bill. Pay our cash
-            collector or at the office.
+            {{
+                t(
+                    'Online payment is not available for this bill. Pay our cash collector or at the office.',
+                )
+            }}
         </AlertDescription>
     </Alert>
 
     <p class="text-center text-sm">
-        <TextLink :href="find()">Not your bill?</TextLink>
+        <TextLink :href="find()">{{ t('Not your bill?') }}</TextLink>
     </p>
 </template>

@@ -14,6 +14,9 @@ use Illuminate\Validation\Rule;
  */
 class UpdateRouterLoginRequest extends FormRequest
 {
+    /** @var list<string> also for the My account password */
+    public const PASSWORD_RULES = ['required', 'string', 'min:8', 'max:32', SaveCustomerRequest::PASSWORD, 'regex:/[A-Za-z]/', 'regex:/\d/'];
+
     public function authorize(): bool
     {
         $customer = $this->user('customer');
@@ -33,7 +36,7 @@ class UpdateRouterLoginRequest extends FormRequest
     {
         return [
             'username' => ['required', SaveCustomerRequest::USERNAME, Rule::unique('customers', 'pppoe_username')->ignore($this->user('customer'))],
-            'password' => ['required', 'string', 'min:8', 'max:32', SaveCustomerRequest::PASSWORD, 'regex:/[A-Za-z]/', 'regex:/\d/', 'different:username'],
+            'password' => [...self::PASSWORD_RULES, 'different:username'],
             'code' => [$this->isMethod('put') ? 'required' : 'exclude', 'digits:6'],
         ];
     }

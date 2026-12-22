@@ -3,6 +3,7 @@ import { Link } from '@inertiajs/vue3';
 import { ChevronLeft, ChevronRight } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import type { Paginated } from '@/types';
+import { t } from '@/lib/i18n';
 
 defineProps<{
     page: Paginated<unknown>;
@@ -12,11 +13,17 @@ defineProps<{
 <template>
     <nav
         v-if="page.last_page > 1"
-        aria-label="Pages"
+        :aria-label="t('Pages')"
         class="flex flex-wrap items-center justify-between gap-3 text-sm"
     >
         <p class="text-muted-foreground">
-            {{ page.from }}–{{ page.to }} of {{ page.total }}
+            {{
+                t(':from–:to of :total', {
+                    from: page.from ?? 0,
+                    to: page.to ?? 0,
+                    total: page.total,
+                })
+            }}
         </p>
         <div class="flex gap-2">
             <Button
@@ -28,7 +35,7 @@ defineProps<{
                 preserve-scroll
             >
                 <ChevronLeft aria-hidden="true" />
-                Previous
+                {{ t('Previous') }}
             </Button>
             <Button
                 variant="outline"
@@ -38,7 +45,7 @@ defineProps<{
                 :href="page.next_page_url ?? undefined"
                 preserve-scroll
             >
-                Next
+                {{ t('Next') }}
                 <ChevronRight aria-hidden="true" />
             </Button>
         </div>

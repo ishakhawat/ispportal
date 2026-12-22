@@ -22,6 +22,7 @@ const props = defineProps<{
         code: string | null;
         name: string;
         phone: string;
+        email: string | null;
         address: string;
         pop_id: string;
         package_id: string;
@@ -123,6 +124,17 @@ const cheaper = computed(() => {
                     :error="errors.phone"
                     hint="Used for SMS and the customer portal sign-in."
                     required
+                    autocomplete="off"
+                />
+                <TextField
+                    id="customer-email"
+                    label="Email (optional)"
+                    name="email"
+                    type="email"
+                    :default-value="customer?.email ?? ''"
+                    :error="errors.email"
+                    hint="The customer can also sign in with it. Check it with them: whoever reads this inbox can open their account."
+                    maxlength="255"
                     autocomplete="off"
                 />
                 <div class="sm:col-span-2">

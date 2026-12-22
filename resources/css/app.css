@@ -5,7 +5,14 @@
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
 @source '../../storage/framework/views/*.php';
 
-@custom-variant dark (&:is(.dark *));
+/* Paper is always light, whatever the screen theme. */
+@custom-variant dark {
+    @media not print {
+        &:is(.dark *) {
+            @slot;
+        }
+    }
+}
 
 /*
  * Design tokens: the ONLY place colours, fonts and radius are defined.
@@ -117,46 +124,48 @@
     --sidebar-ring: #3b82f6;
 }
 
-.dark {
-    --background: #0b1220;
-    --foreground: #e2e8f0;
-    --card: #111a2b;
-    --card-foreground: #e2e8f0;
-    --popover: #111a2b;
-    --popover-foreground: #e2e8f0;
-    --primary: #60a5fa;
-    --primary-foreground: #0b1220;
-    --secondary: #1e293b;
-    --secondary-foreground: #e2e8f0;
-    --muted: #1a2436;
-    --muted-foreground: #94a3b8;
-    --accent: #1e293b;
-    --accent-foreground: #e2e8f0;
-    --destructive: #dc2626;
-    --destructive-foreground: #f87171;
-    --border: #243045;
-    --input: #334155;
-    --ring: #60a5fa;
+@media not print {
+    .dark {
+        --background: #0b1220;
+        --foreground: #e2e8f0;
+        --card: #111a2b;
+        --card-foreground: #e2e8f0;
+        --popover: #111a2b;
+        --popover-foreground: #e2e8f0;
+        --primary: #60a5fa;
+        --primary-foreground: #0b1220;
+        --secondary: #1e293b;
+        --secondary-foreground: #e2e8f0;
+        --muted: #1a2436;
+        --muted-foreground: #94a3b8;
+        --accent: #1e293b;
+        --accent-foreground: #e2e8f0;
+        --destructive: #dc2626;
+        --destructive-foreground: #f87171;
+        --border: #243045;
+        --input: #334155;
+        --ring: #60a5fa;
 
-    --success: #4ade80;
-    --warning: #fbbf24;
-    --info: #38bdf8;
-    --highlight: #ea580c;
+        --success: #4ade80;
+        --warning: #fbbf24;
+        --info: #38bdf8;
+        --highlight: #ea580c;
 
-    --chart-1: #3b82f6;
-    --chart-2: #ea580c;
-    --chart-3: #22d3ee;
-    --chart-4: #a78bfa;
-    --chart-5: #94a3b8;
+        --chart-1: #3b82f6;
+        --chart-2: #ea580c;
+        --chart-3: #22d3ee;
+        --chart-4: #a78bfa;
+        --chart-5: #94a3b8;
 
-    --sidebar: #0a101c;
-    --sidebar-foreground: #cbd5e1;
-    --sidebar-primary: #60a5fa;
-    --sidebar-primary-foreground: #0b1220;
-    --sidebar-accent: #162033;
-    --sidebar-accent-foreground: #ffffff;
-    --sidebar-border: #1e293b;
-    --sidebar-ring: #60a5fa;
+        --sidebar: #0a101c;
+        --sidebar-foreground: #cbd5e1;
+        --sidebar-primary: #60a5fa;
+        --sidebar-primary-foreground: #0b1220;
+        --sidebar-accent: #162033;
+        --sidebar-accent-foreground: #ffffff;
+        --sidebar-border: #1e293b;
+        --sidebar-ring: #60a5fa;
+    }
 }
 
 @layer base {
@@ -172,5 +181,16 @@
     h2,
     h3 {
         @apply font-display tracking-tight;
+    }
+}
+
+/* Printed bills: only the page itself, on white. */
+@media print {
+    [data-slot='sidebar'] {
+        display: none;
+    }
+
+    :root {
+        --background: #ffffff;
     }
 }

@@ -5,8 +5,8 @@ use App\Http\Controllers\Pay\QuickPayController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
-// Staff sign in at /login; customers sign in at /my, or pay at /pay without signing in.
-Route::get('/', fn (Request $request) => redirect($request->user() ? '/admin' : '/pay'))->name('home');
+// Staff sign in at /login; customers sign in at /portal, or pay at /pay without signing in.
+Route::get('/', fn (Request $request) => redirect($request->user() ? '/admin' : '/portal'))->name('home');
 
 Route::get('pay', [QuickPayController::class, 'find'])->name('pay.find');
 Route::post('pay', [QuickPayController::class, 'lookup'])->name('pay.lookup')->middleware('throttle:10,1');

@@ -35,6 +35,7 @@ class SaveCustomerRequest extends FormRequest
         $this->merge([
             // Digits only (and a leading +), so search and SMS see one format.
             'phone' => preg_replace('/(?!^\+)\D/', '', trim((string) $this->input('phone'))),
+            'email' => strtolower(trim((string) $this->input('email'))) ?: null,
             'pppoe_username' => strtolower(trim((string) $this->input('pppoe_username'))),
             'nid' => preg_replace('/\s/', '', (string) $this->input('nid')),
             'mac_address' => self::normalizeMac((string) $this->input('mac_address')),
@@ -68,6 +69,8 @@ class SaveCustomerRequest extends FormRequest
         return [
             'name' => ['required', 'string', 'max:100'],
             'phone' => ['required', 'regex:/^\+?\d{7,15}$/'],
+            // Customers sign in with it. ASCII only: MySQL finds joé@… when asked for joe@….
+            'email' => ['nullable', 'string', 'ascii', 'email', 'max:255'],
             'address' => ['required', 'string', 'max:255'],
             'pop_id' => ['required', 'integer', Rule::in(Pop::visibleTo($this->actor())->pluck('id'))],
             'package_id' => ['required', 'integer', 'exists:packages,id'],
@@ -168,7 +171,7 @@ class SaveCustomerRequest extends FormRequest
     {
         $type = $this->enum('connection_type', ConnectionType::class);
 
-        return collect($this->safe()->only(['name', 'phone', 'address', 'pop_id', 'package_id', 'status', 'connection_type', 'pppoe_username', 'pppoe_password', 'mac_address', 'nid']))
+        return collect($this->safe()->only(['name', 'phone', 'email', 'address', 'pop_id', 'package_id', 'status', 'connection_type', 'pppoe_username', 'pppoe_password', 'mac_address', 'nid']))
             ->reject(fn ($value, string $key) => in_array($key, ['pppoe_username', 'pppoe_password', 'nid'], true) && blank($value))
             ->merge($type === ConnectionType::Pppoe ? [] : ['pppoe_username' => null, 'pppoe_password' => null])
             ->merge($type === ConnectionType::Dhcp ? [] : ['mac_address' => null])

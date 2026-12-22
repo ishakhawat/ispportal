@@ -20,8 +20,8 @@ enum ConnectionType: string
     {
         return match ($this) {
             self::Pppoe => 'PPPoE',
-            self::Dhcp => 'Dynamic IP (DHCP)',
-            self::Static => 'Static IP',
+            self::Dhcp => __('Dynamic IP (DHCP)'),
+            self::Static => __('Static IP'),
         };
     }
 }

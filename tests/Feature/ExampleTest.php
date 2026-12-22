@@ -10,9 +10,10 @@ class ExampleTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_home_sends_customers_to_quick_pay_and_staff_to_the_admin_console()
+    public function test_home_sends_customers_to_their_portal_and_staff_to_the_admin_console()
     {
-        $this->get(route('home'))->assertRedirect('/pay');
+        $this->get(route('home'))->assertRedirect('/portal');
+        $this->get('/portal')->assertRedirect('/portal/login');
         $this->actingAs(User::factory()->create())->get(route('home'))->assertRedirect('/admin');
     }
 

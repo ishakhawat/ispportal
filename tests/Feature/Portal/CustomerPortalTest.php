@@ -36,7 +36,7 @@ class CustomerPortalTest extends TestCase
     {
         $this->get(route('portal.home'))->assertRedirect(route('portal.login'));
 
-        $this->post(route('portal.send'), ['phone' => '+88 01711-000000'])->assertRedirect(route('portal.code'));
+        $this->post(route('portal.send'), ['login' => '+88 01711-000000'])->assertRedirect(route('portal.code'));
         $code = $this->sentCode('01711000000');
 
         $this->post(route('portal.verify'), ['code' => $code === '000000' ? '111111' : '000000'])->assertSessionHasErrors('code');
@@ -50,15 +50,15 @@ class CustomerPortalTest extends TestCase
 
         // A used code does not work twice.
         $this->post(route('portal.logout'))->assertRedirect(route('portal.login'));
-        $this->withSession(['portal.phone' => '1711000000'])->post(route('portal.verify'), ['code' => $code])->assertSessionHasErrors('code');
+        $this->withSession(['portal.login' => '1711000000'])->post(route('portal.verify'), ['code' => $code])->assertSessionHasErrors('code');
     }
 
     public function test_an_unknown_number_looks_the_same_and_codes_cannot_be_guessed()
     {
-        $this->post(route('portal.send'), ['phone' => '01999000000'])->assertRedirect(route('portal.code'));
+        $this->post(route('portal.send'), ['login' => '01999000000'])->assertRedirect(route('portal.code'));
         Queue::assertNothingPushed();
 
-        $this->post(route('portal.send'), ['phone' => '01711000000']);
+        $this->post(route('portal.send'), ['login' => '01711000000']);
         $code = $this->sentCode('01711000000');
         $wrong = $code === '000000' ? '111111' : '000000';
 
@@ -70,9 +70,9 @@ class CustomerPortalTest extends TestCase
         $this->assertGuest('customer');
 
         // Three codes per number in 15 minutes.
-        $this->post(route('portal.send'), ['phone' => '01711000000'])->assertSessionDoesntHaveErrors();
-        $this->post(route('portal.send'), ['phone' => '01711000000'])->assertSessionDoesntHaveErrors();
-        $this->post(route('portal.send'), ['phone' => '01711000000'])->assertSessionHasErrors('phone');
+        $this->post(route('portal.send'), ['login' => '01711000000'])->assertSessionDoesntHaveErrors();
+        $this->post(route('portal.send'), ['login' => '01711000000'])->assertSessionDoesntHaveErrors();
+        $this->post(route('portal.send'), ['login' => '01711000000'])->assertSessionHasErrors('login');
     }
 
     public function test_a_phone_on_several_connections_chooses_only_among_its_own()
@@ -80,7 +80,7 @@ class CustomerPortalTest extends TestCase
         $second = $this->customerOn('01711000000', ['code' => 'MRP-10002']);
         $stranger = $this->customerOn('01811000000', ['code' => 'MRP-10003']);
 
-        $this->post(route('portal.send'), ['phone' => '01711000000']);
+        $this->post(route('portal.send'), ['login' => '01711000000']);
         $this->post(route('portal.verify'), ['code' => $this->sentCode('01711000000')])->assertRedirect(route('portal.choose'));
         $this->get(route('portal.choose'))->assertInertia(fn ($page) => $page->has('accounts', 2));
 

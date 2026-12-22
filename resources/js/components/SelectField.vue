@@ -9,6 +9,7 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import type { Option } from '@/types';
+import { t } from '@/lib/i18n';
 
 defineProps<{
     id: string;
@@ -32,7 +33,7 @@ const model = defineModel<string>({ default: '' });
                 class="w-full"
                 :aria-invalid="error ? true : undefined"
             >
-                <SelectValue :placeholder="placeholder ?? 'Choose…'" />
+                <SelectValue :placeholder="placeholder ?? t('Choose…')" />
             </SelectTrigger>
             <SelectContent>
                 <SelectItem

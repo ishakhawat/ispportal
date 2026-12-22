@@ -6,18 +6,23 @@ import Heading from '@/components/Heading.vue';
 import SimplePagination from '@/components/SimplePagination.vue';
 import { Card, CardContent } from '@/components/ui/card';
 import type { Paginated } from '@/types';
+import { t } from '@/lib/i18n';
 
 defineProps<{ invoices: Paginated<Bill> }>();
 </script>
 
 <template>
-    <Head title="Bills & payments" />
+    <Head :title="t('Bills & payments')" />
 
     <div class="flex flex-1 flex-col gap-4 p-4 md:p-6">
         <Heading
             :level="1"
-            title="Bills & payments"
-            description="Pay online in a minute. Each payment pays for the period shown on its bill."
+            :title="t('Bills & payments')"
+            :description="
+                t(
+                    'Pay online in a minute. Open a bill to print it or its receipt.',
+                )
+            "
         />
         <Card>
             <CardContent class="px-0">

@@ -56,7 +56,7 @@ class IssueInvoice
                     'total' => 0,
                 ]);
 
-                $period = $this->calendar->describe($start, $end);
+                $period = $this->calendar->describeForBill($start, $end);
                 $lines = [[LineKind::Package, "{$customer->package->name} · {$period}", $customer->package->price]];
 
                 if ($customer->staticIp) {

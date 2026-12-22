@@ -93,7 +93,7 @@ class ActivityLogController extends Controller
             'logs' => $logs->through(fn (AuditLog $log) => [
                 'id' => $log->id,
                 'at' => $log->created_at->toIso8601String(),
-                'by' => $log->user->name ?? __('Removed user'),
+                'by' => $log->user->name ?? __('System or customer'),
                 'action' => $log->action->label(),
                 'subject' => $this->subjectName($log),
                 'changes' => $this->changes($log),

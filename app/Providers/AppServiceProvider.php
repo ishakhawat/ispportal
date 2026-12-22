@@ -10,6 +10,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Lang;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 
@@ -30,6 +31,7 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->configureDefaults();
         $this->configureGates();
+        $this->configureTranslations();
     }
 
     /**
@@ -41,6 +43,19 @@ class AppServiceProvider extends ServiceProvider
             Gate::define("view-{$area->value}", fn (User $user) => $user->canAccess($area));
             Gate::define("manage-{$area->value}", fn (User $user) => $user->canAccess($area, AccessLevel::Manage));
         }
+    }
+
+    /**
+     * __('English text') finds its translation in lang/{locale}/customer.php.
+     * Laravel by itself looks up whole sentences only in JSON files.
+     */
+    protected function configureTranslations(): void
+    {
+        Lang::handleMissingKeysUsing(function (string $key, array $replace, string $locale) {
+            $words = Lang::get('customer', [], $locale);
+
+            return is_array($words) ? ($words[$key] ?? $key) : $key;
+        });
     }
 
     /**

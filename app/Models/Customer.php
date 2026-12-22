@@ -28,6 +28,8 @@ use Illuminate\Support\Carbon;
  * @property string|null $code
  * @property string $name
  * @property string $phone
+ * @property string|null $email lower case; for signing in to My account
+ * @property string|null $password for My account (hashed), optional: a code always works
  * @property string $address
  * @property int $region_id
  * @property int $pop_id
@@ -54,8 +56,8 @@ use Illuminate\Support\Carbon;
  * @property-read User|null $reseller
  * @property-read User|null $kycVerifier
  */
-#[Fillable(['name', 'phone', 'address', 'pop_id', 'package_id', 'status', 'connection_type', 'pppoe_username', 'pppoe_password', 'mac_address', 'nid', 'expires_at'])]
-#[Hidden(['pppoe_password', 'nid'])]
+#[Fillable(['name', 'phone', 'email', 'address', 'pop_id', 'package_id', 'status', 'connection_type', 'pppoe_username', 'pppoe_password', 'mac_address', 'nid', 'expires_at'])]
+#[Hidden(['password', 'pppoe_password', 'nid'])]
 class Customer extends Model implements AuthenticatableContract
 {
     use Authenticatable;
@@ -63,7 +65,7 @@ class Customer extends Model implements AuthenticatableContract
     /** @use HasFactory<CustomerFactory> */
     use HasFactory;
 
-    /** Portal sign-in is by SMS code each time: no password and no "remember me". */
+    /** No "remember me" on the portal. */
     public function getRememberTokenName(): string
     {
         return '';
@@ -78,6 +80,11 @@ class Customer extends Model implements AuthenticatableContract
                 $customer->suspended_at = $suspended ? now() : null;
                 $customer->suspended_unpaid = $suspended && $customer->suspended_unpaid;
             }
+
+            // A new number may be a new person: the password of the old one must not open the account.
+            if ($customer->exists && $customer->isDirty('phone')) {
+                $customer->password = null;
+            }
         });
     }
 
@@ -86,6 +93,7 @@ class Customer extends Model implements AuthenticatableContract
         return [
             'status' => CustomerStatus::class,
             'connection_type' => ConnectionType::class,
+            'password' => 'hashed',
             'pppoe_password' => 'encrypted',
             'nid' => 'encrypted',
             'kyc_verified_at' => 'datetime',
@@ -119,6 +127,12 @@ class Customer extends Model implements AuthenticatableContract
         return $this->hasMany(Invoice::class);
     }
 
+    /** @return HasMany<Ticket, $this> */
+    public function tickets(): HasMany
+    {
+        return $this->hasMany(Ticket::class);
+    }
+
     /** @return HasOne<StaticIp, $this> */
     public function staticIp(): HasOne
     {
@@ -135,6 +149,26 @@ class Customer extends Model implements AuthenticatableContract
     public function kycVerifier(): BelongsTo
     {
         return $this->belongsTo(User::class, 'kyc_verified_by');
+    }
+
+    /**
+     * Every connection on a phone, matched on the last 10 digits: with or without +88.
+     *
+     * @param  Builder<Customer>  $query
+     */
+    public function scopeOnPhone(Builder $query, string $phone): void
+    {
+        $query->where('phone', 'like', '%'.substr($phone, -10));
+    }
+
+    /**
+     * Every connection of the person who signs in as this email or mobile number.
+     *
+     * @param  Builder<Customer>  $query
+     */
+    public function scopeSignsInAs(Builder $query, string $login): void
+    {
+        str_contains($login, '@') ? $query->where('email', $login) : $query->onPhone($login);
     }
 
     /**
@@ -171,6 +205,7 @@ class Customer extends Model implements AuthenticatableContract
         $query->where(fn (Builder $query) => $query
             ->where('name', 'like', "%{$text}%")
             ->orWhere('code', 'like', "%{$text}%")
+            ->orWhere('email', 'like', "%{$text}%")
             ->orWhere('pppoe_username', 'like', "%{$text}%")
             ->orWhere('mac_address', 'like', '%'.strtoupper($text).'%')
             ->when(strlen($digits) >= 3, fn (Builder $query) => $query->orWhere('phone', 'like', "%{$digits}%")));

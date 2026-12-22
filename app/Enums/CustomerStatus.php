@@ -16,10 +16,10 @@ enum CustomerStatus: string
     public function label(): string
     {
         return match ($this) {
-            self::Pending => 'Waiting for installation',
-            self::Active => 'Active',
-            self::Suspended => 'Suspended',
-            self::Closed => 'Disconnected',
+            self::Pending => __('Waiting for installation'),
+            self::Active => __('Active'),
+            self::Suspended => __('Suspended'),
+            self::Closed => __('Disconnected'),
         };
     }
 

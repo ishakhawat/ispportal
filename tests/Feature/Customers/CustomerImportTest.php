@@ -38,8 +38,8 @@ class CustomerImportTest extends TestCase
     {
         Customer::factory()->create(['pop_id' => $this->pop->id, 'pppoe_username' => 'karim']);
         $faster = Package::factory()->create(['name' => 'Gamer 60M']);
-        $csv = "\u{FEFF}Name,Phone,Address,Username,Password,MAC,Package\n"
-            ."Rahim Uddin,01711-000000,House 12 Mirpur,rahim,secret-pass-1,,\n"
+        $csv = "\u{FEFF}Name,Phone,Address,Username,Password,MAC,Package,Email\n"
+            ."Rahim Uddin,01711-000000,House 12 Mirpur,rahim,secret-pass-1,,,Rahim@Example.com\n"
             ."Nusrat Jahan,01819000000,Road 5 Dhanmondi,,,aa-bb-cc-00-11-22,gamer 60m\n"
             ."\n"
             ."Karim Traders,01911000000,Uttara,KARIM,another-pass,,\n"
@@ -55,7 +55,7 @@ class CustomerImportTest extends TestCase
         $this->import($csv)->assertSessionHas('inertia.flash_data.import_report.created', 2);
 
         $rahim = Customer::query()->where('pppoe_username', 'rahim')->sole();
-        $this->assertSame(['01711000000', 'secret-pass-1', $this->package->id], [$rahim->phone, $rahim->pppoe_password, $rahim->package_id]);
+        $this->assertSame(['01711000000', 'rahim@example.com', 'secret-pass-1', $this->package->id], [$rahim->phone, $rahim->email, $rahim->pppoe_password, $rahim->package_id]);
         $nusrat = Customer::query()->where('mac_address', 'AA:BB:CC:00:11:22')->sole();
         $this->assertSame(['dhcp', $faster->id], [$nusrat->connection_type->value, $nusrat->package_id]);
         $this->assertSame(2, DB::table('radcheck')->count());

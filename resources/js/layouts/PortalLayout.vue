@@ -6,6 +6,7 @@ import AppContent from '@/components/AppContent.vue';
 import AppShell from '@/components/AppShell.vue';
 import AppSidebar from '@/components/AppSidebar.vue';
 import AppSidebarHeader from '@/components/AppSidebarHeader.vue';
+import LanguageSwitch from '@/components/LanguageSwitch.vue';
 import {
     SidebarMenu,
     SidebarMenuButton,
@@ -16,18 +17,18 @@ import { useCurrentUrl } from '@/composables/useCurrentUrl';
 import { menuBreadcrumbs } from '@/navigation/menu';
 import { portalNavigation } from '@/navigation/portal';
 import { home, logout } from '@/routes/portal';
+import { t } from '@/lib/i18n';
 
 const page = usePage();
 const customer = computed(() => page.props.customer);
 const { currentUrl } = useCurrentUrl();
-const trail = computed(() =>
-    menuBreadcrumbs(portalNavigation, currentUrl.value),
-);
+const navigation = portalNavigation();
+const trail = computed(() => menuBreadcrumbs(navigation, currentUrl.value));
 </script>
 
 <template>
     <AppShell variant="sidebar">
-        <AppSidebar :groups="portalNavigation" :home="home()">
+        <AppSidebar :groups="navigation" :home="home()">
             <template #footer>
                 <SidebarMenu>
                     <SidebarMenuItem
@@ -43,9 +44,14 @@ const trail = computed(() =>
                         >
                     </SidebarMenuItem>
                     <SidebarMenuItem>
+                        <SidebarMenuButton as-child class="h-10 md:h-8">
+                            <LanguageSwitch />
+                        </SidebarMenuButton>
+                    </SidebarMenuItem>
+                    <SidebarMenuItem>
                         <SidebarMenuButton
                             as-child
-                            tooltip="Log out"
+                            :tooltip="t('Log out')"
                             class="h-10 md:h-8"
                         >
                             <Link
@@ -55,7 +61,7 @@ const trail = computed(() =>
                                 @click="router.flushAll()"
                             >
                                 <LogOut aria-hidden="true" />
-                                <span>Log out</span>
+                                <span>{{ t('Log out') }}</span>
                             </Link>
                         </SidebarMenuButton>
                     </SidebarMenuItem>
