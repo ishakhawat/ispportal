@@ -67,6 +67,7 @@ Route::middleware(['auth', 'verified', 'two-factor'])->prefix('admin')->group(fu
         Route::get('billing', [BillingController::class, 'index'])->name('billing')->can('view-billing');
         Route::get('billing/invoices/{invoice}', [BillingController::class, 'show'])->name('invoices.show')->can('view-billing');
         Route::post('billing/invoices/{invoice}/payments', [BillingController::class, 'pay'])->name('invoices.pay')->can('manage-billing');
+        Route::post('billing/checkouts/{checkout}/refund', [BillingController::class, 'refund'])->name('checkouts.refund')->can('manage-refunds');
 
         // Staff see the tickets of customers in their scope; the controller checks each customer.
         Route::get('tickets', [TicketController::class, 'index'])->name('tickets')->can('viewAny', Customer::class);

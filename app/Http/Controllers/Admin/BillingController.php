@@ -3,11 +3,13 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Actions\Billing\RecordPayment;
+use App\Actions\Billing\RecordRefund;
 use App\Enums\CheckoutStatus;
 use App\Enums\InvoiceStatus;
 use App\Enums\PaymentGateway;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\RecordPaymentRequest;
+use App\Http\Requests\Admin\RecordRefundRequest;
 use App\Models\Checkout;
 use App\Models\Customer;
 use App\Models\Invoice;
@@ -65,7 +67,7 @@ class BillingController extends Controller
                 'overdue_count' => (clone $overdue)->count(),
             ],
             'invoices' => $invoices,
-            // shortcut: listed for staff to refund at the gateway; a refund screen comes with Reports (Slice 10).
+            // shortcut: staff refund in the gateway's merchant panel and record it here; call the gateways' refund APIs when there are many a week.
             'refunds' => Checkout::visibleTo($actor)
                 ->where('status', CheckoutStatus::RefundDue)
                 ->with('customer:id,code,name')
@@ -80,6 +82,7 @@ class BillingController extends Controller
                     'amount' => Money::format($checkout->amount, $checkout->currency),
                     'customer' => ['id' => $checkout->customer->id, 'code' => $checkout->customer->code, 'name' => $checkout->customer->name],
                 ]),
+            'canRefund' => Gate::allows('manage-refunds'),
             'filters' => ['search' => $filters['search'] ?? '', 'status' => $filters['status'] ?? ''],
         ]);
     }
@@ -110,6 +113,20 @@ class BillingController extends Controller
         Inertia::flash('toast', ['type' => 'success', 'message' => __(':amount received for :number.', [
             'amount' => $this->money($invoice->total, $invoice),
             'number' => $invoice->number,
+        ])]);
+
+        return back();
+    }
+
+    public function refund(RecordRefundRequest $request, Checkout $checkout, RecordRefund $record): RedirectResponse
+    {
+        Gate::authorize('view', $checkout->customer);
+
+        $record->handle($checkout, $request->validated('reference'), $this->actor($request));
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Refund of :amount to :name recorded.', [
+            'amount' => Money::format($checkout->amount, $checkout->currency),
+            'name' => $checkout->customer->name,
         ])]);
 
         return back();

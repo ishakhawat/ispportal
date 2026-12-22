@@ -148,6 +148,8 @@ return [
     'The payment did not go through' => 'পেমেন্ট সফল হয়নি',
     'No money was taken.' => 'কোনো টাকা কাটা হয়নি।',
     'This bill was already paid' => 'এই বিল আগেই পরিশোধ করা হয়েছে',
+    'This payment was refunded' => 'এই পেমেন্টের টাকা ফেরত দেওয়া হয়েছে',
+    'The bill was already paid another way, so we sent this money back.' => 'বিলটি আগেই অন্যভাবে পরিশোধ হয়েছিল, তাই আমরা এই টাকা ফেরত দিয়েছি।',
     'Your payment arrived after the bill was settled another way. We will refund it; quote the reference below.' => 'বিলটি অন্যভাবে পরিশোধ হওয়ার পর আপনার পেমেন্ট এসেছে। আমরা টাকা ফেরত দেব; নিচের রেফারেন্সটি জানাবেন।',
     'Payment' => 'পেমেন্ট',
     'Reference' => 'রেফারেন্স',

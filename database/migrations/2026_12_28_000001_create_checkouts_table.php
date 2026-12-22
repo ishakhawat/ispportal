@@ -24,6 +24,10 @@ return new class extends Migration
             $table->string('gateway_payment_id', 100)->nullable(); // the gateway's id for this attempt
             $table->string('gateway_txn_id', 100)->nullable(); // its transaction id once paid
             $table->string('failure')->nullable();
+            // Set when staff have sent the money back in the gateway's merchant panel.
+            $table->string('refund_reference', 100)->nullable();
+            $table->foreignId('refunded_by')->nullable()->constrained('users')->nullOnDelete();
+            $table->timestamp('refunded_at')->nullable();
             $table->timestamps();
 
             $table->index(['gateway', 'gateway_payment_id']);

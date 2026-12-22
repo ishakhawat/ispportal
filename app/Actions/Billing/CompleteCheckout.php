@@ -31,7 +31,7 @@ class CompleteCheckout
         return DB::transaction(function () use ($checkout, $input) {
             $checkout = Checkout::query()->lockForUpdate()->findOrFail($checkout->id);
 
-            if (in_array($checkout->status, [CheckoutStatus::Paid, CheckoutStatus::RefundDue], true)) {
+            if ($checkout->status->isSettled()) {
                 return $checkout;
             }
 

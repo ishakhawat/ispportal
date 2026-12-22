@@ -332,13 +332,16 @@ resources/css/app.css      the only place colours, fonts, radius and dark mode a
   IPN). Credited only when the gateway says paid, for exactly the bill's amount in
   BDT, with a transaction id never used before (`payments.gateway_txn_id` unique);
   a paid checkout is never checked again. Money for a bill already paid in cash is
-  marked "refund due" and listed on Billing. Paying restores a suspended customer.
+  marked "refund due" and listed on Billing until staff with Refunds "manage" send it
+  back in the merchant panel and record its transaction id (`RecordRefund`). Paying restores a suspended customer.
   The walled garden lets unpaid customers open the bKash and SSLCommerz pages.
 - Part 2 (built): Nagad: requests encrypted with Nagad's public key and signed
   with the merchant key; Nagad's answers decrypted with ours and refused unless
   signed with Nagad's; credited only from the verify API. `payments:recheck` (every
   10 minutes) asks the gateway about checkouts still pending after 20 minutes, up
   to 3 days, and credits or fails them through the same `CompleteCheckout`.
+- Shortcuts: refunds are made in the merchant panel, not through the gateways' refund
+  APIs, and one person records them (the two-person rule above ৳5,000 is not built).
 - Waiting on the business: bKash Pay Bill (bKash calls our biller API; its format
   comes with the biller agreement, not public).
 - **Done when:** a forged or replayed callback credits nothing and a real one credits

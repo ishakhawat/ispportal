@@ -11,7 +11,7 @@ defineOptions({
 });
 
 const props = defineProps<{
-    status: 'pending' | 'paid' | 'failed' | 'refund_due';
+    status: 'pending' | 'paid' | 'failed' | 'refund_due' | 'refunded';
     reference: string;
     method: string;
     amount: string;
@@ -64,6 +64,14 @@ const view = computed(
                 title: t('This bill was already paid'),
                 text: t(
                     'Your payment arrived after the bill was settled another way. We will refund it; quote the reference below.',
+                ),
+            },
+            refunded: {
+                icon: CircleCheck,
+                tone: 'text-success',
+                title: t('This payment was refunded'),
+                text: t(
+                    'The bill was already paid another way, so we sent this money back.',
                 ),
             },
         })[props.status],

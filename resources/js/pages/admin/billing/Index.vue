@@ -1,16 +1,28 @@
 <script setup lang="ts">
-import { Head, Link, router } from '@inertiajs/vue3';
+import { Form, Head, Link, router } from '@inertiajs/vue3';
 import { Eye } from '@lucide/vue';
 import { watchDebounced } from '@vueuse/core';
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
+import BillingController from '@/actions/App/Http/Controllers/Admin/BillingController';
 import Heading from '@/components/Heading.vue';
 import ListFilters from '@/components/ListFilters.vue';
 import SimplePagination from '@/components/SimplePagination.vue';
 import StatTiles from '@/components/StatTiles.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
+import TextField from '@/components/TextField.vue';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import {
+    Dialog,
+    DialogClose,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
+import { Spinner } from '@/components/ui/spinner';
 import {
     Table,
     TableBody,
@@ -44,6 +56,7 @@ const props = defineProps<{
         overdue_count: number;
     };
     invoices: Paginated<InvoiceRow>;
+    canRefund: boolean;
     refunds: {
         id: number;
         reference: string;
@@ -80,6 +93,16 @@ const chips = [
     { value: 'paid', label: 'Paid' },
 ];
 
+const refunding = ref<(typeof props.refunds)[number] | null>(null);
+const refundOpen = computed({
+    get: () => refunding.value !== null,
+    set: (open) => {
+        if (!open) {
+            refunding.value = null;
+        }
+    },
+});
+
 const search = ref(props.filters.search);
 const status = ref(props.filters.status);
 
@@ -113,24 +136,46 @@ watch(status, reload);
 
         <StatTiles :tiles="tiles" />
 
-        <Alert v-if="refunds.length" variant="destructive">
+        <Alert
+            v-if="refunds.length"
+            variant="destructive"
+            class="text-destructive-foreground *:data-[slot=alert-description]:text-foreground"
+        >
             <AlertTitle>Refund these online payments</AlertTitle>
             <AlertDescription>
                 <p>
-                    They arrived after the bill was paid another way. Refund
-                    each from the gateway's merchant panel.
+                    They arrived after the bill was paid another way. Send each
+                    back from the gateway's merchant panel, then record it here.
                 </p>
-                <ul class="mt-2 grid gap-1">
-                    <li v-for="refund in refunds" :key="refund.id">
-                        <Link
-                            :href="showCustomer(refund.customer.id)"
-                            class="font-medium underline underline-offset-4"
-                            >{{ refund.customer.name }}</Link
+                <ul class="mt-2 grid w-full gap-3">
+                    <li
+                        v-for="refund in refunds"
+                        :key="refund.id"
+                        class="flex flex-wrap items-center justify-between gap-2"
+                    >
+                        <span>
+                            <Link
+                                :href="showCustomer(refund.customer.id)"
+                                class="font-medium underline underline-offset-4"
+                                >{{ refund.customer.name }}</Link
+                            >
+                            · {{ refund.amount }} by {{ refund.method }} ·
+                            <span class="font-mono select-all">{{
+                                refund.transaction
+                            }}</span>
+                        </span>
+                        <Button
+                            v-if="canRefund"
+                            variant="outline"
+                            size="sm"
+                            class="text-foreground"
+                            @click="refunding = refund"
                         >
-                        · {{ refund.amount }} by {{ refund.method }} ·
-                        <span class="font-mono select-all">{{
-                            refund.transaction
-                        }}</span>
+                            Record refund
+                            <span class="sr-only"
+                                >to {{ refund.customer.name }}</span
+                            >
+                        </Button>
                     </li>
                 </ul>
             </AlertDescription>
@@ -216,5 +261,48 @@ watch(status, reload);
         </Card>
 
         <SimplePagination :page="invoices" />
+
+        <Dialog v-model:open="refundOpen">
+            <DialogContent v-if="refunding" class="sm:max-w-md">
+                <DialogHeader>
+                    <DialogTitle>Record this refund?</DialogTitle>
+                    <DialogDescription>
+                        Only after you sent {{ refunding.amount }} back to
+                        {{ refunding.customer.name }} in the
+                        {{ refunding.method }} merchant panel. This page does
+                        not move any money, and it cannot be undone.
+                    </DialogDescription>
+                </DialogHeader>
+                <Form
+                    v-bind="BillingController.refund.form(refunding.id)"
+                    :options="{ preserveScroll: true }"
+                    class="grid gap-4"
+                    @success="refunding = null"
+                    v-slot="{ errors, processing }"
+                >
+                    <TextField
+                        id="refund-reference"
+                        name="reference"
+                        label="Refund transaction ID"
+                        hint="From the merchant panel, so it can be traced later."
+                        required
+                        maxlength="100"
+                        autocomplete="off"
+                        :error="errors.reference"
+                    />
+                    <DialogFooter>
+                        <DialogClose as-child>
+                            <Button type="button" variant="outline"
+                                >Cancel</Button
+                            >
+                        </DialogClose>
+                        <Button type="submit" :disabled="processing">
+                            <Spinner v-if="processing" />
+                            Record refund
+                        </Button>
+                    </DialogFooter>
+                </Form>
+            </DialogContent>
+        </Dialog>
     </div>
 </template>

@@ -34,6 +34,7 @@ enum AuditAction: string
     case StaticIpAssigned = 'static_ip.assigned';
     case StaticIpReleased = 'static_ip.released';
     case PaymentRecorded = 'payment.recorded';
+    case RefundRecorded = 'payment.refunded';
     case CustomerSuspendedUnpaid = 'customer.suspended_unpaid';
     case CustomerRestoredPaid = 'customer.restored_paid';
     case RouterLoginChanged = 'customer.router_login_changed';
@@ -66,6 +67,7 @@ enum AuditAction: string
             self::StaticIpAssigned => 'Assigned static IP',
             self::StaticIpReleased => 'Released static IP',
             self::PaymentRecorded => 'Recorded payment',
+            self::RefundRecorded => 'Recorded refund',
             self::CustomerSuspendedUnpaid => 'Suspended for an unpaid bill',
             self::CustomerRestoredPaid => 'Restored after payment',
             self::RouterLoginChanged => 'Changed their router login',

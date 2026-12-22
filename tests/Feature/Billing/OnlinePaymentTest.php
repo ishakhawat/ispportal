@@ -3,11 +3,13 @@
 namespace Tests\Feature\Billing;
 
 use App\Actions\Billing\RecordPayment;
+use App\Enums\AuditAction;
 use App\Enums\CheckoutStatus;
 use App\Enums\CustomerStatus;
 use App\Enums\InvoiceStatus;
 use App\Enums\PaymentGateway;
 use App\Http\Controllers\Pay\QuickPayController;
+use App\Models\AuditLog;
 use App\Models\Checkout;
 use App\Models\Customer;
 use App\Models\Invoice;
@@ -168,7 +170,25 @@ class OnlinePaymentTest extends TestCase
         $this->assertSame(1, Payment::query()->count());
         $this->assertSame([CheckoutStatus::RefundDue, 'bkash:TRX5'], [$checkout->status, $checkout->gateway_txn_id]);
         $this->actingAs($this->staffWithRole('Billing officer'))->get(route('admin.billing'))
-            ->assertInertia(fn ($page) => $page->where('refunds.0.transaction', 'bkash:TRX5'));
+            ->assertInertia(fn ($page) => $page->where('refunds.0.transaction', 'bkash:TRX5')->where('canRefund', false));
+
+        // Billing officers only see refunds; a manager records one, once, with the gateway's reference.
+        $refund = route('admin.checkouts.refund', $checkout);
+        $this->post($refund, ['reference' => 'RF1'])->assertForbidden();
+        $this->actingAs($manager = $this->staffWithRole('Manager'));
+        $this->post($refund, ['reference' => ''])->assertSessionHasErrors('reference');
+        $this->post($refund, ['reference' => 'RF1'])->assertSessionHasNoErrors();
+        $this->post($refund, ['reference' => 'RF2'])->assertSessionHasErrors('reference');
+
+        $checkout->refresh();
+        $this->assertSame([CheckoutStatus::Refunded, 'RF1', $manager->id], [$checkout->status, $checkout->refund_reference, $checkout->refunded_by]);
+        $this->assertSame(1, AuditLog::query()->where('action', AuditAction::RefundRecorded)->count());
+        $this->get(route('admin.billing'))->assertInertia(fn ($page) => $page->has('refunds', 0));
+        $this->get(QuickPayController::resultLink($checkout))->assertInertia(fn ($page) => $page->where('status', 'refunded'));
+
+        // The callback replayed after the refund credits nothing.
+        $this->get(route('payments.callback', ['gateway' => 'bkash', 'paymentID' => 'PAY1', 'status' => 'success']));
+        $this->assertSame([1, CheckoutStatus::Refunded], [Payment::query()->count(), $checkout->refresh()->status]);
     }
 
     public function test_nagad_requests_are_encrypted_and_signed_and_only_a_signed_answer_is_believed()

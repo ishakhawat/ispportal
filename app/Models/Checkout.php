@@ -37,6 +37,7 @@ class Checkout extends Model
             'amount' => 'integer',
             'currency' => Currency::class,
             'status' => CheckoutStatus::class,
+            'refunded_at' => 'datetime',
         ];
     }
 
