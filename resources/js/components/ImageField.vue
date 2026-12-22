@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
-import InputError from '@/components/InputError.vue';
+import { ImageUp } from '@lucide/vue';
+import { useObjectUrl } from '@vueuse/core';
+import { computed, ref, watch } from 'vue';
+import FileDrop from '@/components/FileDrop.vue';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 
 /**
- * An image picker with a preview of the saved image or the newly chosen one.
- * The saved image opens full size in a new tab. With `removable`, a Remove
+ * Drop or choose one image, with a preview of the saved or the newly chosen one.
+ * The slot is the drawing shown while there is none. With `removable`, a Remove
  * button sends `remove_<name>=1` with the form.
  */
 const props = defineProps<{
@@ -15,113 +17,126 @@ const props = defineProps<{
     name: string;
     /** The saved image; a save that changes it resets the preview. */
     url: string | null;
-    alt: string;
+    maxMb: number;
+    /** On the empty box, e.g. "Add logo". */
+    addLabel?: string;
     error?: string;
-    hint?: string;
+    /** Id of the text that says which files are allowed. */
+    describedby?: string;
     removable?: boolean;
+    boxClass?: string;
 }>();
 
-const fileInput = ref<HTMLInputElement>();
-const chosen = ref<string | null>(null);
+const file = ref<File | null>(null);
+const chosen = useObjectUrl(file);
 const removed = ref(false);
-const preview = computed(() =>
-    removed.value ? null : (chosen.value ?? props.url),
+const preview = computed(
+    () => chosen.value ?? (removed.value ? null : props.url),
 );
-const linked = computed(() => !!preview.value && !chosen.value);
 
-function forget() {
-    if (chosen.value) {
-        URL.revokeObjectURL(chosen.value);
-    }
-
-    chosen.value = null;
-}
-
-function choose(event: Event) {
-    const file = (event.target as HTMLInputElement).files?.[0];
-
-    forget();
-    chosen.value = file ? URL.createObjectURL(file) : null;
+/** Back to the saved image. */
+function undo() {
+    file.value = null;
     removed.value = false;
-}
-
-function remove() {
-    if (fileInput.value) {
-        fileInput.value.value = '';
-    }
-
-    forget();
-    removed.value = true;
+    // The button that was clicked is gone, so keep the keyboard here.
+    document.getElementById(props.id)?.focus();
 }
 
 watch(
     () => props.url,
     () => {
-        forget();
+        file.value = null;
         removed.value = false;
     },
 );
-
-onBeforeUnmount(forget);
 </script>
 
 <template>
-    <div class="flex min-w-0 flex-wrap items-center gap-4">
-        <component
-            :is="linked ? 'a' : 'div'"
-            v-bind="
-                linked
-                    ? { href: preview, target: '_blank', rel: 'noopener' }
-                    : {}
-            "
-            class="flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-lg border bg-white"
-        >
+    <FileDrop
+        :id="id"
+        v-model="file"
+        :name="name"
+        accept="image/png,image/jpeg,image/webp"
+        types="JPEG, PNG or WebP"
+        :max-mb="maxMb"
+        :error="error"
+        :describedby="describedby"
+        :box-class="boxClass"
+    >
+        <template #default="{ over }">
             <img
                 v-if="preview"
                 :src="preview"
-                :alt="alt"
-                class="size-full object-contain p-1"
+                alt=""
+                class="absolute inset-0 size-full bg-white object-contain"
             />
-            <span v-else class="text-xs text-neutral-600">None yet</span>
-            <span v-if="linked" class="sr-only">(opens full size)</span>
-        </component>
-        <div class="grid min-w-0 gap-2">
+            <slot v-else>
+                <ImageUp
+                    aria-hidden="true"
+                    class="mb-8 size-8 text-muted-foreground"
+                />
+            </slot>
+            <!-- Not over a picture: the bottom of an NID must stay readable. -->
+            <span
+                v-if="over || !preview"
+                class="absolute bottom-3 rounded-full bg-primary px-3 py-1 text-sm font-medium whitespace-nowrap text-primary-foreground"
+                aria-hidden="true"
+            >
+                {{ over ? 'Drop here' : (addLabel ?? 'Add photo') }}
+            </span>
+        </template>
+
+        <template #details>
             <Label :for="id">{{ label }}</Label>
-            <input
-                :id="id"
-                ref="fileInput"
-                type="file"
-                :name="name"
-                accept="image/png,image/jpeg,image/webp"
-                :aria-describedby="hint ? `${id}-hint` : undefined"
-                :aria-invalid="error ? true : undefined"
-                class="max-w-full text-sm file:mr-3 file:rounded-md file:border file:border-input file:bg-background file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-foreground"
-                @change="choose"
-            />
             <p
-                v-if="hint"
-                :id="`${id}-hint`"
-                class="text-sm text-muted-foreground"
+                v-if="file || removed"
+                class="truncate text-sm text-muted-foreground"
             >
-                {{ hint }}
+                {{ file ? `New: ${file.name}` : 'Removed when you save.' }}
             </p>
-            <Button
-                v-if="removable && preview"
-                type="button"
-                variant="outline"
-                size="sm"
-                class="w-fit"
-                @click="remove"
-            >
-                Remove
-            </Button>
+            <div v-if="preview || removed" class="flex flex-wrap gap-2">
+                <!-- For mouse and touch; the keyboard has the file input itself. -->
+                <Button v-if="preview" variant="outline" size="sm" as-child>
+                    <label :for="id" class="cursor-pointer">Change</label>
+                </Button>
+                <Button
+                    v-if="file || removed"
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    :aria-label="`Undo ${label}`"
+                    @click="undo"
+                >
+                    Undo
+                </Button>
+                <template v-else>
+                    <Button variant="outline" size="sm" as-child>
+                        <a
+                            :href="url ?? undefined"
+                            target="_blank"
+                            rel="noopener"
+                            :aria-label="`View ${label} full size in a new tab`"
+                        >
+                            View
+                        </a>
+                    </Button>
+                    <Button
+                        v-if="removable"
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        @click="removed = true"
+                    >
+                        Remove
+                    </Button>
+                </template>
+            </div>
             <input
                 v-if="removable"
                 type="hidden"
                 :name="`remove_${name}`"
-                :value="removed ? 1 : 0"
+                :value="removed && !file ? 1 : 0"
             />
-            <InputError :message="error" />
-        </div>
-    </div>
+        </template>
+    </FileDrop>
 </template>

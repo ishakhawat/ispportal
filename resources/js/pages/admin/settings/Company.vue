@@ -38,18 +38,22 @@ defineProps<{
         <Card>
             <CardHeader>
                 <CardTitle>Logo</CardTitle>
-                <CardDescription>
+                <CardDescription id="company-logo-hint">
                     PNG, JPEG or WebP, up to 2 MB. A square image works best.
                 </CardDescription>
             </CardHeader>
             <CardContent>
                 <ImageField
                     id="company-logo"
-                    label="Choose a file"
+                    label="Company logo"
                     name="logo"
                     :url="settings.logo_url"
-                    alt="Company logo preview"
+                    :max-mb="2"
+                    add-label="Add logo"
                     :error="errors.logo"
+                    describedby="company-logo-hint"
+                    class="w-40"
+                    box-class="aspect-square"
                     removable
                 />
             </CardContent>

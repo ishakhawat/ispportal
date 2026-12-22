@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import InputError from '@/components/InputError.vue';
+import PasswordInput from '@/components/PasswordInput.vue';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
@@ -8,7 +9,8 @@ defineOptions({ inheritAttrs: false });
 
 /**
  * Label, input, hint and error in one. Other attributes (name, type,
- * default-value, maxlength…) go to the input itself.
+ * default-value, maxlength…) go to the input itself. type="password" gets a
+ * show/hide button.
  */
 const props = defineProps<{
     id: string;
@@ -37,7 +39,13 @@ const hintId = `${props.id}-hint`;
                 >{{ prefix }}</span
             >
             <component
-                :is="multiline ? Textarea : Input"
+                :is="
+                    multiline
+                        ? Textarea
+                        : $attrs.type === 'password'
+                          ? PasswordInput
+                          : Input
+                "
                 :id="id"
                 v-model="model"
                 v-bind="$attrs"

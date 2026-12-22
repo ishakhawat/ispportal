@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import { t } from '@/lib/i18n';
 
+/** A password box with a show/hide button. With a label, use TextField type="password". */
 defineOptions({ inheritAttrs: false });
 
 const props = defineProps<{
@@ -27,9 +28,9 @@ defineExpose({
         <Input
             v-focus="props.autofocus"
             ref="inputRef"
+            v-bind="$attrs"
             :type="showPassword ? 'text' : 'password'"
             :class="cn('pr-10', props.class)"
-            v-bind="$attrs"
         />
         <button
             type="button"
@@ -40,10 +41,9 @@ defineExpose({
                 )
             "
             :aria-label="showPassword ? t('Hide password') : t('Show password')"
-            :tabindex="-1"
         >
-            <EyeOff v-if="showPassword" class="size-4" />
-            <Eye v-else class="size-4" />
+            <EyeOff v-if="showPassword" aria-hidden="true" class="size-4" />
+            <Eye v-else aria-hidden="true" class="size-4" />
         </button>
     </div>
 </template>

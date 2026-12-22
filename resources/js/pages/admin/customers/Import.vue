@@ -1,8 +1,14 @@
 <script setup lang="ts">
 import { Form, Head, router as inertia, usePage } from '@inertiajs/vue3';
-import { Download, FileSpreadsheet, Router as RouterIcon } from '@lucide/vue';
+import {
+    Download,
+    FileSpreadsheet,
+    FileUp,
+    Router as RouterIcon,
+} from '@lucide/vue';
 import { computed, ref } from 'vue';
 import CustomerImportController from '@/actions/App/Http/Controllers/Admin/CustomerImportController';
+import FileDrop from '@/components/FileDrop.vue';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
 import SelectField from '@/components/SelectField.vue';
@@ -16,7 +22,6 @@ import {
     CardHeader,
     CardTitle,
 } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
 import {
@@ -58,6 +63,7 @@ const report = computed(
     () => (page.flash as { import_report?: Report }).import_report,
 );
 
+const file = ref<File | null>(null);
 const popId = ref(props.pops.length === 1 ? props.pops[0].value : '');
 const packageId = ref('');
 const status = ref('active');
@@ -192,15 +198,34 @@ function readRouter() {
                         </Button>
                         <div class="grid gap-2">
                             <Label for="import-file">File</Label>
-                            <Input
+                            <FileDrop
                                 id="import-file"
+                                v-model="file"
                                 name="file"
-                                type="file"
                                 accept=".csv,text/csv"
+                                types="CSV"
+                                :max-mb="4"
+                                :error="errors.file"
                                 required
-                                :aria-invalid="!!errors.file"
-                            />
-                            <InputError :message="errors.file" />
+                                box-class="min-h-32 flex-col gap-1 p-4 text-center text-sm"
+                            >
+                                <FileUp
+                                    aria-hidden="true"
+                                    class="size-6 text-primary"
+                                />
+                                <span
+                                    class="max-w-full font-medium break-words"
+                                >
+                                    {{ file?.name ?? 'Choose a CSV file' }}
+                                </span>
+                                <span class="text-muted-foreground">
+                                    {{
+                                        file
+                                            ? 'Click or drop to change it'
+                                            : 'or drop it here, up to 4 MB'
+                                    }}
+                                </span>
+                            </FileDrop>
                         </div>
                         <SelectField
                             id="import-pop"
