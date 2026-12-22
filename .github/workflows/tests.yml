@@ -31,8 +31,15 @@ jobs:
         with:
           node-version: '22'
 
+      - name: Setup pnpm
+        run: npm install --global pnpm@12.9.1
+
+      # Only this step needs a database file: the tests use their own in-memory one.
       - name: Setup Application
         run: composer setup
+        env:
+          DB_CONNECTION: sqlite
+          DB_DATABASE: ${{ github.workspace }}/database/database.sqlite
 
       - name: Run CI Checks
         run: composer ci:check
