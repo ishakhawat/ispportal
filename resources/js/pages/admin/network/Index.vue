@@ -252,7 +252,7 @@ const { copy, copied } = useClipboard();
     </div>
 
     <Dialog v-model:open="open">
-        <DialogContent class="sm:max-w-lg">
+        <DialogContent class="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
             <DialogHeader>
                 <DialogTitle>
                     {{

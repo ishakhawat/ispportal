@@ -107,6 +107,7 @@ resources/css/app.css      the only place colours, fonts, radius and dark mode a
 | `customers`                                       | code (POP-10000+id), name, phone, email, password (hashed), address, region_id (copied from the POP), pop_id, package_id, reseller_id, status, connection_type, pppoe_username, pppoe_password (encrypted), mac_address, nid (encrypted), nid_front/nid_back/photo, kyc_verified_at/by | one connection = one login; KYC images are encrypted files on the private disk. Later: router_id, balance, lat/lng |
 | `routers`                                         | pop_id, name, host (private IPv4, unique), port, api (rest or api), username, password (encrypted), radius_secret (encrypted), verify_tls, dns_servers, last check: status, version, model, cpu_load, sessions, checked_at                                                             | a FreeRADIUS `nas` row per router (nasname = host, secret)                                                         |
 | `ip_blocks` / `static_ips`                        | network, prefix, router_id, upstream, price · ip (unique), customer_id (unique), price, assigned_at, released_at                                                                                                                                                                       | 7-day rest after release                                                                                           |
+| `upstream_links`                                  | router_id, name (unique), type, provider, interface (unique per router), capacity_mbps, price, contract_ends_at, in_use, last check: status, download_bps, upload_bps                                                                                                                  | read by `routers:check`                                                                                            |
 | `invoices` / `invoice_lines`                      | customer_id, period, due_at, status, total (paisa) · description, amount                                                                                                                                                                                                               | add-ons as lines                                                                                                   |
 | `payments`                                        | invoice_id, method, gateway_txn_id (unique), amount, status, verified_at                                                                                                                                                                                                               | idempotent                                                                                                         |
 | `radcheck`, `radreply`, `radacct`, `radusergroup` | FreeRADIUS schema                                                                                                                                                                                                                                                                      | separate DB user                                                                                                   |
@@ -403,6 +404,13 @@ resources/css/app.css      the only place colours, fonts, radius and dark mode a
   transaction ids. Amounts and CSV also need Invoices & payments "view".
 - Shortcuts: no charts over several months; BTRC's monthly form and Mushak 6.3 are not
   laid out (their current formats must come from the regulator and your accountant).
+- Upstream & IIG (built): any number of links (`upstream_links`: IIG, BDIX or cache),
+  each on one router port, with capacity, price per Mbps and contract end.
+  `routers:check` also reads each port: up or down, and the speed from how far its byte
+  counters moved since the last check. Ports down and contracts ending within 30 days
+  show on the dashboard.
+- Shortcuts: "port up" is the cable to the provider, not a ping through it; no traffic
+  history; sharing and failover between links stay on the router until Stage 3.
 - **Done when:** a restore from last night's backup works on a clean server.
 
 ### Stage 2 — network depth (months 6–8)

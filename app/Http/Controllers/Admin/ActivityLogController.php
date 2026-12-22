@@ -15,6 +15,7 @@ use App\Enums\PackageStatus;
 use App\Enums\PackageType;
 use App\Enums\RouterApi;
 use App\Enums\Scope;
+use App\Enums\UpstreamType;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\Customer;
@@ -22,6 +23,7 @@ use App\Models\IpBlock;
 use App\Models\Region;
 use App\Models\Role;
 use App\Models\Router;
+use App\Models\UpstreamLink;
 use App\Models\User;
 use App\Support\Money;
 use App\Support\Settings;
@@ -61,6 +63,7 @@ class ActivityLogController extends Controller
     private const SUBJECT_ENUM_KEYS = [
         Customer::class => ['status' => CustomerStatus::class, 'connection_type' => ConnectionType::class],
         Router::class => ['api' => RouterApi::class],
+        UpstreamLink::class => ['type' => UpstreamType::class],
     ];
 
     public function index(Request $request): Response

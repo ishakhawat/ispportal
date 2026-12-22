@@ -15,6 +15,7 @@ use App\Http\Controllers\Admin\SettingsController;
 use App\Http\Controllers\Admin\StaffController;
 use App\Http\Controllers\Admin\StaticIpController;
 use App\Http\Controllers\Admin\TicketController;
+use App\Http\Controllers\Admin\UpstreamController;
 use App\Models\Customer;
 use App\Models\Role;
 use App\Models\User;
@@ -57,6 +58,10 @@ Route::middleware(['auth', 'verified', 'two-factor'])->prefix('admin')->group(fu
         Route::post('routers', [RouterController::class, 'store'])->name('routers.store')->can('manage-network');
         Route::put('routers/{router}', [RouterController::class, 'update'])->name('routers.update')->can('manage-network');
         Route::post('routers/{router}/check', [RouterController::class, 'check'])->name('routers.check')->can('manage-network');
+
+        Route::get('upstream', [UpstreamController::class, 'index'])->name('upstream')->can('view-upstream');
+        Route::post('upstream-links', [UpstreamController::class, 'store'])->name('upstream-links.store')->can('manage-upstream');
+        Route::put('upstream-links/{upstreamLink}', [UpstreamController::class, 'update'])->name('upstream-links.update')->can('manage-upstream');
 
         // Blocks are never deleted: released addresses keep their history in them.
         Route::get('static-ips', [StaticIpController::class, 'index'])->name('static-ips')->can('view-network');
@@ -103,7 +108,6 @@ Route::middleware(['auth', 'verified', 'two-factor'])->prefix('admin')->group(fu
         // docs/WORKFLOW.md replaces its line here with the real controller.
         $planned = [
             'live-map' => ['Stage 2', 'network'],
-            'upstream' => ['Slice 5', 'upstream'],
         ];
 
         foreach ($planned as $path => [$slice, $area]) {

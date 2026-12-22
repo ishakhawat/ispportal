@@ -7,6 +7,7 @@ use App\Enums\CustomerStatus;
 use App\Enums\InvoiceStatus;
 use App\Enums\RouterStatus;
 use App\Enums\TicketStatus;
+use App\Enums\UpstreamStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Checkout;
 use App\Models\Customer;
@@ -14,6 +15,7 @@ use App\Models\Invoice;
 use App\Models\Payment;
 use App\Models\Router;
 use App\Models\Ticket;
+use App\Models\UpstreamLink;
 use App\Models\User;
 use App\Support\BillingCalendar;
 use App\Support\Money;
@@ -137,6 +139,29 @@ class DashboardController extends Controller
                     'text' => "At {$router->pop->name}. Last checked {$router->checked_at?->diffForHumans()}.",
                     'tone' => 'danger',
                     'url' => route('admin.network'),
+                ];
+            }
+        }
+
+        if ($actor->can('view-upstream')) {
+            $links = UpstreamLink::visibleTo($actor)->where('in_use', true)->orderBy('name')->get();
+            $soon = $this->calendar->today()->addDays(UpstreamLink::RENEW_DAYS)->toDateString();
+
+            foreach ($links->whereIn('status', [UpstreamStatus::Down, UpstreamStatus::Missing]) as $link) {
+                $items[] = [
+                    'title' => "Upstream {$link->name}: ".strtolower($link->status->label()),
+                    'text' => "{$link->interface}, checked {$link->checked_at?->diffForHumans()}.",
+                    'tone' => 'danger',
+                    'url' => route('admin.upstream'),
+                ];
+            }
+
+            foreach ($links->filter(fn (UpstreamLink $link) => $link->contract_ends_at && $link->contract_ends_at->toDateString() <= $soon) as $link) {
+                $items[] = [
+                    'title' => "Renew upstream {$link->name}",
+                    'text' => "The contract ends on {$link->contract_ends_at?->toFormattedDateString()}.",
+                    'tone' => 'warning',
+                    'url' => route('admin.upstream'),
                 ];
             }
         }

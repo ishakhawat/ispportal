@@ -4,6 +4,7 @@ use App\Actions\Billing\BillingAccess;
 use App\Actions\Billing\CompleteCheckout;
 use App\Actions\Billing\IssueInvoice;
 use App\Actions\Network\CheckRouter;
+use App\Actions\Network\CheckUpstreamLinks;
 use App\Actions\Radius\SyncRadiusLogin;
 use App\Actions\Sms\SendSms;
 use App\Actions\StaticIps\ReleaseStaticIp;
@@ -48,12 +49,13 @@ Artisan::command('radius:sync', function (SyncRadiusLogin $radius) {
 })->purpose('Rebuild the RADIUS login of every customer');
 
 // shortcut: routers are checked one after another (up to ~11 s each when down); move each check to a queued job once there are more than ~20 routers.
-Artisan::command('routers:check', function (CheckRouter $check) {
-    Router::query()->orderBy('id')->each(function (Router $router) use ($check) {
+Artisan::command('routers:check', function (CheckRouter $check, CheckUpstreamLinks $links) {
+    Router::query()->orderBy('id')->each(function (Router $router) use ($check, $links) {
         $error = $check->handle($router);
+        $links->handle($router);
         $this->line("{$router->name}: ".($error ?? $router->status->label()));
     });
-})->purpose('Check the health of every router');
+})->purpose('Check the health of every router and its upstream links');
 
 Schedule::command('routers:check')->everyThirtySeconds()->withoutOverlapping();
 

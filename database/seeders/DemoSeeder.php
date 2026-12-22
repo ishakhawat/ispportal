@@ -5,6 +5,7 @@ namespace Database\Seeders;
 use App\Actions\Billing\RecordPayment;
 use App\Actions\Customers\SaveCustomer;
 use App\Actions\Network\SaveRouter;
+use App\Actions\Network\SaveUpstreamLink;
 use App\Actions\Packages\SavePackage;
 use App\Actions\Packages\UpgradePackage;
 use App\Actions\StaticIps\AssignStaticIp;
@@ -27,6 +28,8 @@ use App\Enums\RouterStatus;
 use App\Enums\SettingGroup;
 use App\Enums\TicketCategory;
 use App\Enums\TicketStatus;
+use App\Enums\UpstreamStatus;
+use App\Enums\UpstreamType;
 use App\Models\Checkout;
 use App\Models\Customer;
 use App\Models\Invoice;
@@ -35,6 +38,7 @@ use App\Models\Package;
 use App\Models\Pop;
 use App\Models\Region;
 use App\Models\Role;
+use App\Models\Router;
 use App\Models\Setting;
 use App\Models\User;
 use App\Support\BillingCalendar;
@@ -189,6 +193,31 @@ class DemoSeeder extends Seeder
         return $packages;
     }
 
+    /** Two IIG links, one of them down and up for renewal, BDIX and a cache. */
+    private function upstream(Router $router): void
+    {
+        $save = app(SaveUpstreamLink::class);
+
+        foreach ([
+            ['IIG link A', UpstreamType::Iig, 2000, 25000, 200, UpstreamStatus::Up, 1640, 210],
+            ['IIG link B', UpstreamType::Iig, 2000, 24000, 12, UpstreamStatus::Down, 0, 0],
+            ['BDIX', UpstreamType::Bdix, 1000, 3000, null, UpstreamStatus::Up, 460, 95],
+            ['Video cache', UpstreamType::Cache, 3000, 0, null, UpstreamStatus::Up, 1740, 60],
+        ] as $i => [$name, $type, $capacity, $price, $days, $status, $down, $up]) {
+            $save->handle([
+                'router_id' => $router->id,
+                'name' => $name,
+                'type' => $type,
+                'provider' => $type === UpstreamType::Iig ? 'Demo IIG' : null,
+                'interface' => 'sfp-sfpplus'.($i + 1),
+                'capacity_mbps' => $capacity,
+                'price' => $price,
+                'contract_ends_at' => $days === null ? null : now()->addDays($days)->toDateString(),
+                'in_use' => true,
+            ])->forceFill(['status' => $status, 'download_bps' => $down * 1_000_000, 'upload_bps' => $up * 1_000_000, 'checked_at' => now()])->save();
+        }
+    }
+
     private function network(): void
     {
         $saveRouter = app(SaveRouter::class);
@@ -224,6 +253,10 @@ class DemoSeeder extends Seeder
             // Documentation addresses (RFC 5737), never a real block.
             if ($i < 2) {
                 $saveBlock->handle(['router_id' => $router->id, 'network' => ['203.0.113.0', '198.51.100.0'][$i], 'prefix' => 27, 'upstream' => 'Demo IIG', 'price' => 50000]);
+            }
+
+            if ($code === 'MRP') {
+                $this->upstream($router);
             }
         }
     }

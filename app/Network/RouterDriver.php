@@ -34,6 +34,16 @@ interface RouterDriver
     public function queueRate(Router $router, string $queue): ?array;
 
     /**
+     * A port's state and byte counters since the router started, or null when the
+     * router has no port of this name.
+     *
+     * @return array{running: bool, rx: int, tx: int}|null
+     *
+     * @throws RouterError
+     */
+    public function port(Router $router, string $interface): ?array;
+
+    /**
      * Ends the DHCP lease of this MAC; the customer's router asks again.
      * Returns false when the MAC had no lease on this router.
      *

@@ -29,6 +29,8 @@ enum AuditAction: string
     case CustomerKicked = 'customer.kicked';
     case RouterCreated = 'router.created';
     case RouterUpdated = 'router.updated';
+    case UpstreamLinkCreated = 'upstream.created';
+    case UpstreamLinkUpdated = 'upstream.updated';
     case IpBlockCreated = 'ip_block.created';
     case IpBlockUpdated = 'ip_block.updated';
     case StaticIpAssigned = 'static_ip.assigned';
@@ -62,6 +64,8 @@ enum AuditAction: string
             self::CustomerKicked => 'Disconnected customer',
             self::RouterCreated => 'Added router',
             self::RouterUpdated => 'Edited router',
+            self::UpstreamLinkCreated => 'Added upstream link',
+            self::UpstreamLinkUpdated => 'Edited upstream link',
             self::IpBlockCreated => 'Added IP block',
             self::IpBlockUpdated => 'Edited IP block',
             self::StaticIpAssigned => 'Assigned static IP',

@@ -67,6 +67,17 @@ abstract class RouterOsDriver implements RouterDriver
         return ['upload' => (int) $upload, 'download' => (int) $download];
     }
 
+    public function port(Router $router, string $interface): ?array
+    {
+        $row = $this->print($router, 'interface', ['name' => $interface], ['running', 'rx-byte', 'tx-byte'])[0] ?? null;
+
+        return $row === null ? null : [
+            'running' => ($row['running'] ?? 'false') === 'true',
+            'rx' => (int) ($row['rx-byte'] ?? 0),
+            'tx' => (int) ($row['tx-byte'] ?? 0),
+        ];
+    }
+
     public function endLease(Router $router, string $mac): bool
     {
         return $this->removeWhere($router, 'ip/dhcp-server/lease', ['mac-address' => $mac]);

@@ -11,6 +11,13 @@ export function formatBytes(bytes: number): string {
         : `${Math.round(bytes / 1e6)} MB`;
 }
 
+/** 1640000000 bits per second as "1.6 Gbps"; 460000000 as "460 Mbps". */
+export function formatSpeed(bits: number): string {
+    return bits >= 1e9
+        ? `${oneDecimal.format(bits / 1e9)} Gbps`
+        : `${formatMbps(bits)} Mbps`;
+}
+
 /** 14800000 bits per second as "14.8" (Mbps). */
 export function formatMbps(bits: number): string {
     return oneDecimal.format(bits / 1e6);
