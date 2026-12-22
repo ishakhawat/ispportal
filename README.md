@@ -7,6 +7,7 @@ portal, with MikroTik and FreeRADIUS control, bandwidth packages and automated p
 Built with Laravel 13, Inertia, Vue 3, TypeScript, Tailwind CSS 4 and shadcn-vue.
 
 - [Build workflow](docs/WORKFLOW.md): the ordered plan, slice by slice
+- [Operations](docs/OPERATIONS.md): server setup, backups, monitoring and go-live
 - [Code conventions](docs/CONVENTIONS.md): how code in this repository is written
 
 ## Local setup

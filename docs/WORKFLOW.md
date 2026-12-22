@@ -411,6 +411,14 @@ resources/css/app.css      the only place colours, fonts, radius and dark mode a
   show on the dashboard.
 - Shortcuts: "port up" is the cable to the provider, not a ping through it; no traffic
   history; sharing and failover between links stay on the router until Stage 3.
+- Backups (built): `backup:run` every night at 02:30 stores the database and uploaded
+  files on the `BACKUP_DISK`, compressed and encrypted before they leave the server
+  (`EncryptedArchive`), and deletes those older than `BACKUP_KEEP_DAYS`.
+  `backup:restore` works only into an empty database and storage folder, and reads the
+  whole backup first, so a damaged one changes nothing. The dashboard warns on a live
+  system when the scheduler stops or a day has no backup.
+- Server setup, restore steps, monitoring and the go-live checklist:
+  [OPERATIONS.md](OPERATIONS.md).
 - **Done when:** a restore from last night's backup works on a clean server.
 
 ### Stage 2 — network depth (months 6–8)
@@ -490,6 +498,7 @@ Public partner API, advanced analytics, self-service KYC.
 - Zero-downtime deploys; migrations backward-compatible.
 - Queue workers via Horizon; scheduler via cron every minute.
 - Nightly encrypted off-site backups; restore tested monthly.
+- How to do each of these: [OPERATIONS.md](OPERATIONS.md).
 - Monitoring: Zabbix/LibreNMS for the network, Grafana for app metrics, error tracking.
 - Go-live: import checked, gateways in live mode, SMS sender approved, staff trained,
   rollback plan written.

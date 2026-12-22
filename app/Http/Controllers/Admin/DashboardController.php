@@ -17,11 +17,13 @@ use App\Models\Router;
 use App\Models\Ticket;
 use App\Models\UpstreamLink;
 use App\Models\User;
+use App\Support\Backups;
 use App\Support\BillingCalendar;
 use App\Support\Money;
 use App\Support\Settings;
 use App\Support\UsageHistory;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -126,11 +128,32 @@ class DashboardController extends Controller
     /**
      * What someone should act on now, most urgent first.
      *
-     * @return list<array{title: string, text: string, tone: string, url: string}>
+     * @return list<array{title: string, text: string, tone: string, url: string|null}>
      */
     private function attention(User $actor): array
     {
         $items = [];
+
+        // A development machine has neither the scheduler nor backups.
+        if ($actor->can('manage-settings') && app()->isProduction()) {
+            if (Cache::get('schedule:last', 0) < now()->subMinutes(5)->timestamp) {
+                $items[] = [
+                    'title' => 'Automatic work has stopped',
+                    'text' => 'No bills, suspensions or router checks run until the scheduler is started on the server.',
+                    'tone' => 'danger',
+                    'url' => null,
+                ];
+            }
+
+            if (Cache::get(Backups::LAST, 0) < now()->subHours(26)->timestamp) {
+                $items[] = [
+                    'title' => 'No backup in the last day',
+                    'text' => 'Run backup:run on the server to see why.',
+                    'tone' => 'danger',
+                    'url' => null,
+                ];
+            }
+        }
 
         if ($actor->can('view-network')) {
             foreach (Router::visibleTo($actor)->with('pop:id,name')->where('status', RouterStatus::Unreachable)->orderBy('name')->get() as $router) {

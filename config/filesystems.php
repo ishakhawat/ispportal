@@ -47,6 +47,14 @@ return [
             'report' => false,
         ],
 
+        // Local copies only protect against mistakes; see BACKUP_DISK in config/backup.php.
+        'backups' => [
+            'driver' => 'local',
+            'root' => storage_path('backups'),
+            'throw' => false,
+            'report' => false,
+        ],
+
         's3' => [
             'driver' => 's3',
             'key' => env('AWS_ACCESS_KEY_ID'),

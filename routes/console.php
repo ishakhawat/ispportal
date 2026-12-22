@@ -1,5 +1,7 @@
 <?php
 
+use App\Actions\Backup\CreateBackup;
+use App\Actions\Backup\RestoreBackup;
 use App\Actions\Billing\BillingAccess;
 use App\Actions\Billing\CompleteCheckout;
 use App\Actions\Billing\IssueInvoice;
@@ -29,6 +31,7 @@ use App\Support\BillingCalendar;
 use App\Support\Settings;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schedule;
 
@@ -172,3 +175,18 @@ Artisan::command('usage:collect', function (CollectUsage $collect, ApplyFairUse 
 })->purpose('Add new traffic from RADIUS accounting to customers\' daily usage and apply fair use');
 
 Schedule::command('usage:collect')->everyFiveMinutes()->withoutOverlapping();
+
+Artisan::command('backup:run', function (CreateBackup $backup) {
+    $this->info('Stored backup '.$backup->handle().'.');
+})->purpose('Store an encrypted backup of the database and uploaded files');
+
+// 02:30 in Bangladesh, the quietest hour. On one server only: each would store the same data.
+Schedule::command('backup:run')->dailyAt('02:30')->timezone('Asia/Dhaka')->onOneServer()->withoutOverlapping();
+
+Artisan::command('backup:restore {name : Such as 2026-12-22-203000} {--database= : Restore only the database, into this empty one, to test a backup}', function (RestoreBackup $restore, string $name, ?string $database = null) {
+    $restore->handle($name, $database);
+    $this->info('Restored.');
+})->purpose('Restore a backup into an empty database and storage folder');
+
+// Shown on the dashboard when it stops: without the scheduler no bills, suspensions or router checks happen.
+Schedule::call(fn () => Cache::forever('schedule:last', now()->timestamp))->everyMinute()->name('schedule:last');

@@ -67,7 +67,7 @@ const props = defineProps<{
         title: string;
         text: string;
         tone: StatusValue['tone'];
-        url: string;
+        url: string | null;
     }[];
     canCreate: boolean;
     traffic?: UsageBar[] | null;
@@ -233,9 +233,11 @@ const badges: Record<StatusValue['tone'], string> = {
                     <CardContent>
                         <ul v-if="attention.length" class="grid gap-2">
                             <li v-for="item in attention" :key="item.title">
-                                <Link
+                                <component
+                                    :is="item.url ? Link : 'div'"
                                     :href="item.url"
-                                    class="flex items-center gap-3 rounded-lg border p-3 hover:bg-accent"
+                                    class="flex items-center gap-3 rounded-lg border p-3"
+                                    :class="{ 'hover:bg-accent': item.url }"
                                 >
                                     <span class="grid min-w-0 flex-1 gap-1">
                                         <StatusBadge
@@ -252,10 +254,11 @@ const badges: Record<StatusValue['tone'], string> = {
                                         >
                                     </span>
                                     <ChevronRight
+                                        v-if="item.url"
                                         class="size-4 shrink-0 text-muted-foreground"
                                         aria-hidden="true"
                                     />
-                                </Link>
+                                </component>
                             </li>
                         </ul>
                         <p v-else class="text-sm text-muted-foreground">

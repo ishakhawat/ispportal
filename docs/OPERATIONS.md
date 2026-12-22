@@ -1,0 +1,136 @@
+# Operations
+
+How to run the portal on real servers: setup, backups, monitoring and going live.
+
+## 1. Server setup
+
+PHP 8.3+ with the MySQL, GD, sodium, zlib, mbstring and OpenSSL extensions, MySQL 8,
+nginx, Node (build only), and the `mysqldump`, `mysql` and `tar` commands.
+
+`.env` on a live system:
+
+| Setting                                            | Value                                                     |
+| -------------------------------------------------- | --------------------------------------------------------- |
+| `APP_ENV`, `APP_DEBUG`                             | `production`, `false`                                     |
+| `APP_URL`                                          | the `https://` address customers use                      |
+| `APP_KEY`                                          | made once with `php artisan key:generate`, never changed  |
+| `AUTH_STAFF_TWO_FACTOR`                            | `true`                                                    |
+| `SESSION_SECURE_COOKIE`                            | `true`                                                    |
+| `LOG_LEVEL`                                        | `warning`                                                 |
+| `MAIL_*`                                           | a real mail server: sign-in codes and staff resets use it |
+| `NETWORK_RADIUS_ADDRESS`, `NETWORK_PORTAL_ADDRESS` | the management VPN addresses                              |
+| `BACKUP_KEY`, `BACKUP_DISK`                        | see Backups                                               |
+
+Each release:
+
+```bash
+composer install --no-dev --optimize-autoloader
+pnpm install --frozen-lockfile && pnpm run build
+php artisan migrate --force
+php artisan storage:link
+php artisan optimize
+php artisan queue:restart
+```
+
+Always running:
+
+- cron, every minute: `php artisan schedule:run`. Bills, suspensions, router checks,
+  usage, night boost and backups all depend on it.
+- a queue worker kept alive by systemd or Supervisor:
+  `php artisan queue:work --tries=3 --max-time=3600`. SMS and email depend on it.
+
+nginx: HTTPS only, redirect HTTP, and send these headers:
+
+```nginx
+add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+add_header X-Content-Type-Options "nosniff" always;
+add_header X-Frame-Options "DENY" always;
+add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+```
+
+With a load balancer in front, name its addresses in `bootstrap/app.php`
+(`$middleware->trustProxies(at: [...])`). Without it sign-in limits count every visitor
+as one. Never use `*`.
+
+Only ports 80 and 443 face the internet. MySQL, RADIUS and the router APIs stay on the
+management network.
+
+## 2. Backups
+
+Set up once:
+
+1. `openssl rand -base64 32` → `BACKUP_KEY`.
+2. Keep `BACKUP_KEY` **and** `APP_KEY` in a password manager, away from the servers.
+   Without the first no backup opens; without the second the router, gateway and
+   customer passwords and the ID photos inside it stay unreadable.
+3. Send backups to another place. For S3 or anything that speaks it:
+   `composer require league/flysystem-aws-s3-v3`, set `AWS_*` and `BACKUP_DISK=s3`. Give
+   the bucket its own login, private access and object lock, so someone who gets into
+   the server cannot destroy old backups. The default disk (`storage/backups`) is on the
+   server itself and does not survive losing it.
+4. `php artisan backup:run`, then do the monthly test below once.
+
+Every night at 02:30 Bangladesh time the database and uploaded files are stored as
+`2026-12-22-203000-database.sql.gz.enc` and `…-files.tar.gz.enc` (the name is UTC).
+
+**Test every month**, on any server with the key:
+
+```bash
+mysql -e "CREATE DATABASE restore_test"
+php artisan backup:restore 2026-12-22-203000 --database=restore_test
+mysql restore_test -e "SELECT COUNT(*) FROM customers; SELECT MAX(created_at) FROM payments"
+mysql -e "DROP DATABASE restore_test"
+```
+
+**After losing the server:**
+
+1. Set up a new one as in section 1, with the old `APP_KEY` and `BACKUP_KEY` and an
+   empty database. Do not run `migrate`, cron or the queue worker yet.
+2. `php artisan backup:restore <name>`: database and files.
+3. `php artisan migrate --force`, then `php artisan radius:sync`.
+4. Payments made after the backup are missing: compare with the bKash, Nagad and card
+   merchant panels from that time on, and record them by hand.
+5. Start cron and the queue worker.
+
+A nightly backup loses up to a day. A MySQL replica, or binary logs copied off the
+server, is what closes that gap.
+
+## 3. Monitoring
+
+- `GET /up` answers 200 while the app runs: point an uptime service at it.
+- The dashboard warns those who manage settings when the scheduler stops or a day has
+  no backup, and network staff when a router or upstream port is down.
+- `php artisan queue:failed` lists SMS and emails that were not sent.
+- `storage/logs/laravel.log`: watch it for `ERROR`.
+- Disk space, MySQL and FreeRADIUS: Zabbix or LibreNMS, together with the routers.
+
+## 4. Go-live checklist
+
+Network, on a test router first:
+
+- [ ] FreeRADIUS reads the database with its own limited user (WORKFLOW.md section 7).
+- [ ] Each router added, its setup commands run, and its status is Online.
+- [ ] A test PPPoE and a test DHCP customer connect at the package's speed.
+- [ ] Suspend, restore, a speed change and a static IP each reach a live session.
+- [ ] Each upstream link shows live use that matches the router.
+
+Money:
+
+- [ ] Company details, VAT, billing rules and packages checked by the accountant.
+- [ ] bKash, Nagad and card gateways in live mode; one small real payment and refund each.
+- [ ] A bill, a reminder and a suspension watched from start to end on a test customer.
+
+Messages:
+
+- [ ] SMS sender name approved; a sign-in code arrives on every operator.
+- [ ] Sign-in code email arrives and is not marked as spam.
+- [ ] Bangla text read by a native speaker.
+
+People and safety:
+
+- [ ] No demo data: `db:seed` never run here.
+- [ ] Every staff member has their own account, role, region and two-factor sign-in.
+- [ ] Backups go off the server and one was restored.
+- [ ] Both keys are stored away from the servers.
+- [ ] Customers imported and spot-checked; `php artisan radius:sync` run.
+- [ ] A way back is written down: who decides, and how the old system takes over again.
