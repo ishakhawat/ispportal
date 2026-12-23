@@ -6,6 +6,7 @@ import PopController from '@/actions/App/Http/Controllers/Admin/PopController';
 import RegionController from '@/actions/App/Http/Controllers/Admin/RegionController';
 import Heading from '@/components/Heading.vue';
 import ListTable from '@/components/ListTable.vue';
+import LocationField from '@/components/LocationField.vue';
 import SelectField from '@/components/SelectField.vue';
 import TextField from '@/components/TextField.vue';
 import { Button } from '@/components/ui/button';
@@ -33,7 +34,8 @@ type PopRow = {
     id: number;
     name: string;
     code: string;
-    location: string | null;
+    latitude: number | null;
+    longitude: number | null;
     region: { id: number; name: string };
     customers: number;
 };
@@ -223,15 +225,11 @@ const action = computed(() =>
                     autocapitalize="characters"
                     placeholder="MRP"
                 />
-                <TextField
+                <LocationField
                     id="pop-location"
-                    label="Location (optional)"
-                    name="location"
-                    :default-value="editing?.location ?? ''"
-                    :error="errors.latitude ?? errors.longitude"
-                    hint="For the live map. In Google Maps, press and hold the place and copy its two numbers."
-                    autocomplete="off"
-                    placeholder="23.8042, 90.3667"
+                    :latitude="editing?.latitude"
+                    :longitude="editing?.longitude"
+                    :errors="errors"
                 />
                 <DialogFooter>
                     <Button type="submit" :disabled="processing">

@@ -118,7 +118,7 @@ class ActivityLogController extends Controller
             return $subject->cidr();
         }
 
-        return $subject->name ?? $log->before['name'] ?? '#'.$log->getAttribute('subject_id');
+        return $subject->name ?? $subject->code ?? $log->before['name'] ?? $log->before['code'] ?? '#'.$log->getAttribute('subject_id');
     }
 
     /**
@@ -208,6 +208,7 @@ class ActivityLogController extends Controller
             'scope' => __('Which records'),
             'pop' => __('POP'),
             'pops' => __('POPs'),
+            'drop_length' => __('Cable to the home (m)'),
             'customers' => __('Customers'),
             'due_on' => __('Date'),
             'nid' => __('NID number'),

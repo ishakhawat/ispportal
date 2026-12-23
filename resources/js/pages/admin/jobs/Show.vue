@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { Form, Head, Link } from '@inertiajs/vue3';
-import { LocateFixed, MapPin, Phone, X } from '@lucide/vue';
+import { LocateFixed, Navigation, Phone, X } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import FieldJobController from '@/actions/App/Http/Controllers/Admin/FieldJobController';
+import FiberPortFields from '@/components/FiberPortFields.vue';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
 import JobPlanFields from '@/components/JobPlanFields.vue';
@@ -17,8 +18,9 @@ import {
     CardTitle,
 } from '@/components/ui/card';
 import { Spinner } from '@/components/ui/spinner';
+import { directionsUrl } from '@/lib/maps';
 import { show as showCustomer } from '@/routes/admin/customers';
-import type { FieldJobSummary, Option } from '@/types';
+import type { FiberBoxOption, FieldJobSummary, Option } from '@/types';
 
 const props = defineProps<{
     job: FieldJobSummary & {
@@ -42,7 +44,12 @@ const props = defineProps<{
         package: string;
         pop: string;
         connection_type: string;
+        fiber_box_id: number | null;
+        fiber_port: number | null;
+        drop_length: number | null;
     };
+    /** At the customer's POP, with a free port. */
+    boxes: FiberBoxOption[];
     /** Finishing this job makes the waiting customer active. */
     turnsOn: boolean;
     canFinish: boolean;
@@ -51,18 +58,18 @@ const props = defineProps<{
     technicians: Option[];
 }>();
 
-const mapUrl = computed(
-    () =>
-        'https://www.google.com/maps/search/?api=1&query=' +
-        encodeURIComponent(
-            props.customer.latitude !== null &&
-                props.customer.longitude !== null
-                ? `${props.customer.latitude},${props.customer.longitude}`
-                : props.customer.address,
-        ),
-);
-
 const place = ref<{ latitude: number; longitude: number } | null>(null);
+/** Where the technician stands now, or the saved home. */
+const near = computed(() => {
+    const { latitude, longitude } = props.customer;
+
+    return (
+        place.value ??
+        (latitude !== null && longitude !== null
+            ? { latitude, longitude }
+            : null)
+    );
+});
 const locating = ref(false);
 const locationProblem = ref<string>();
 
@@ -134,9 +141,13 @@ function locate() {
                             </a>
                         </Button>
                         <Button variant="outline" as-child>
-                            <a :href="mapUrl" target="_blank" rel="noreferrer">
-                                <MapPin aria-hidden="true" />
-                                Open map
+                            <a
+                                :href="directionsUrl(customer)"
+                                target="_blank"
+                                rel="noreferrer"
+                            >
+                                <Navigation aria-hidden="true" />
+                                Directions
                                 <span class="sr-only">(new tab)</span>
                             </a>
                         </Button>
@@ -270,6 +281,17 @@ function locate() {
                                     errors.latitude ??
                                     errors.longitude
                                 "
+                            />
+                        </div>
+                        <div
+                            v-if="boxes.length"
+                            class="grid gap-4 sm:grid-cols-2"
+                        >
+                            <FiberPortFields
+                                :boxes="boxes"
+                                :near="near"
+                                :saved="customer"
+                                :errors="errors"
                             />
                         </div>
                         <Button

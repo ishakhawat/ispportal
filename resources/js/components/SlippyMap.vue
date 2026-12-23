@@ -3,17 +3,21 @@ import { Minus, Plus } from '@lucide/vue';
 import { useElementSize } from '@vueuse/core';
 import { computed, ref, useTemplateRef, watch } from 'vue';
 import { Button } from '@/components/ui/button';
-import type { MapPoint } from '@/types';
+import type { MapLine, MapPoint } from '@/types';
 
-/** A map to drag and zoom, with the slot drawn at each point. Pictures come from `url` ({z}/{x}/{y}). */
+/** A map to drag and zoom, with the slot standing on each point. Pictures come from `url` ({z}/{x}/{y}). */
 const props = defineProps<{
     label: string;
     url: string;
     credit: string;
     points: T[];
+    /** Drawn under the points. */
+    lines?: MapLine[];
     /** The map moves to show these; again whenever `fitKey` changes. */
     fit: MapPoint[];
     fitKey: string;
+    /** Pixels at the bottom that something covers, kept free when the map moves. */
+    covered?: number;
 }>();
 
 const TILE = 256;
@@ -87,9 +91,12 @@ const tiles = computed(() => {
     return list;
 });
 
+/** Nothing until the size is known: the server cannot place points. */
+const sized = computed(() => width.value > 0);
+
 /** Only the points on screen are drawn. */
 const visible = computed(() =>
-    props.points
+    (sized.value ? props.points : [])
         .map((point) => {
             const { x, y } = project(point);
 
@@ -98,10 +105,26 @@ const visible = computed(() =>
         .filter(
             ({ left, top }) =>
                 left > -80 &&
-                top > -40 &&
+                top > -30 &&
                 left < width.value + 80 &&
-                top < height.value + 40,
+                top < height.value + 60,
         ),
+);
+
+/** Softly bent, so lines that share an end stay apart. */
+const paths = computed(() =>
+    (sized.value ? (props.lines ?? []) : []).map((line) => {
+        const [a, b] = [project(line.from), project(line.to)].map((place) => ({
+            x: place.x - corner.value.x,
+            y: place.y - corner.value.y,
+        }));
+        const bend = 0.12;
+
+        return {
+            ...line,
+            d: `M${a.x} ${a.y}Q${(a.x + b.x) / 2 - (b.y - a.y) * bend} ${(a.y + b.y) / 2 + (b.x - a.x) * bend} ${b.x} ${b.y}`,
+        };
+    }),
 );
 
 /** Zooms in or out by one step, keeping what is under (x, y) in place. */
@@ -231,13 +254,13 @@ function key(event: KeyboardEvent) {
 }
 
 watch(
-    [() => props.fitKey, () => width.value > 0],
+    [() => props.fitKey, sized],
     () => {
         if (!props.fit.length || !width.value) {
             return;
         }
 
-        let level = 15;
+        let level = 17;
         let box = { left: 0, right: 0, top: 0, bottom: 0 };
 
         for (; level >= MIN_ZOOM; level--) {
@@ -253,7 +276,7 @@ watch(
 
             if (
                 box.right - box.left < width.value - 140 &&
-                box.bottom - box.top < height.value - 100
+                box.bottom - box.top < height.value - 140 - (props.covered ?? 0)
             ) {
                 break;
             }
@@ -263,7 +286,7 @@ watch(
         zoom.value = level;
         center.value = unproject(
             (box.left + box.right) / 2,
-            (box.top + box.bottom) / 2,
+            (box.top + box.bottom + (props.covered ?? 0)) / 2,
             level,
         );
     },
@@ -272,7 +295,8 @@ watch(
 </script>
 
 <template>
-    <div class="relative isolate overflow-hidden bg-muted">
+    <!-- Clip, not hidden: focus on a pin at the edge must not scroll the map away. -->
+    <div class="relative isolate overflow-clip bg-muted">
         <div
             ref="surface"
             role="group"
@@ -295,13 +319,28 @@ watch(
                 alt=""
                 draggable="false"
                 referrerpolicy="strict-origin-when-cross-origin"
-                class="pointer-events-none absolute size-64 max-w-none dark:brightness-75 dark:saturate-50"
+                class="pointer-events-none absolute size-64 max-w-none opacity-65 saturate-50 dark:opacity-45 dark:hue-rotate-180 dark:invert"
                 :style="{ left: `${tile.left}px`, top: `${tile.top}px` }"
             />
+            <svg
+                class="pointer-events-none absolute inset-0 size-full fill-none stroke-3"
+                stroke-linecap="round"
+                aria-hidden="true"
+            >
+                <path
+                    v-for="line in paths"
+                    :key="line.key"
+                    :d="line.d"
+                    :class="
+                        line.broken ? 'stroke-destructive' : 'stroke-primary/70'
+                    "
+                    :stroke-dasharray="line.broken ? '1 8' : undefined"
+                />
+            </svg>
             <div
                 v-for="{ point, left, top } in visible"
                 :key="point.key"
-                class="absolute -translate-1/2"
+                class="absolute -translate-x-1/2 -translate-y-full hover:z-10 has-aria-pressed:z-20"
                 :style="{ left: `${left}px`, top: `${top}px` }"
             >
                 <slot :point="point" />

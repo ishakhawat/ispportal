@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Actions\Customers\FinishFieldJob;
+use App\Concerns\FiberPortValidationRules;
+use App\Concerns\LocationValidationRules;
 use App\Enums\AuditAction;
 use App\Enums\CustomerStatus;
 use App\Enums\FieldJobStatus;
@@ -10,12 +12,14 @@ use App\Enums\FieldJobType;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\Customer;
+use App\Models\FiberBox;
 use App\Models\FieldJob;
 use App\Models\User;
 use App\Support\BillingCalendar;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
@@ -27,6 +31,8 @@ use Inertia\Response;
  */
 class FieldJobController extends Controller
 {
+    use FiberPortValidationRules, LocationValidationRules;
+
     public function __construct(private BillingCalendar $calendar) {}
 
     public function index(Request $request): Response
@@ -75,11 +81,12 @@ class FieldJobController extends Controller
                 'created_by' => $job->creator->name,
             ],
             'customer' => [
-                ...$customer->only(['id', 'code', 'name', 'phone', 'address', 'latitude', 'longitude', 'pppoe_username', 'mac_address']),
+                ...$customer->only(['id', 'code', 'name', 'phone', 'address', 'latitude', 'longitude', 'pppoe_username', 'mac_address', 'fiber_box_id', 'fiber_port', 'drop_length']),
                 'package' => $customer->package->name,
                 'pop' => $customer->pop->name,
                 'connection_type' => $customer->connection_type->label(),
             ],
+            'boxes' => $open ? FiberBox::options($customer->pop_id, $customer) : [],
             'turnsOn' => $job->type === FieldJobType::Installation && $customer->status === CustomerStatus::Pending,
             'canFinish' => $open && $this->canFinish($actor, $job),
             'canTake' => $open && $job->assigned_to === null && ! $canPlan,
@@ -135,12 +142,13 @@ class FieldJobController extends Controller
 
         $values = $request->validate([
             'result' => ['required', 'string', 'max:500'],
-            'latitude' => ['nullable', 'required_with:longitude', 'numeric', 'between:-90,90'],
-            'longitude' => ['nullable', 'required_with:latitude', 'numeric', 'between:-180,180'],
-        ], ['result.required' => __('Write what you did.')]);
+            ...$this->locationRules(),
+            ...$this->fiberPortRules($job->customer->pop_id, $request->integer('fiber_box_id'), $job->customer),
+        ], ['result.required' => __('Write what you did.'), ...$this->locationMessages(), ...$this->fiberPortMessages()]);
 
-        $place = isset($values['latitude'], $values['longitude']) ? ['latitude' => (float) $values['latitude'], 'longitude' => (float) $values['longitude']] : null;
-        $finish->handle($job, $values['result'], $place, $actor);
+        // No place sent keeps the saved one.
+        $found = Arr::except($values, ['result', ...(isset($values['latitude']) ? [] : ['latitude', 'longitude'])]);
+        $finish->handle($job, $values['result'], $found, $actor);
 
         return $this->done(__('Job finished.'), to_route('admin.jobs', ['status' => FieldJobStatus::Open->value]));
     }

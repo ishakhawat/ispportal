@@ -28,6 +28,10 @@ class DemoSeederTest extends TestCase
 
         $this->assertTrue(Customer::query()->where('phone', DemoSeeder::HEAVY_PHONE)->sole()->over_fair_use);
 
+        // The live map has a box where everyone is offline.
+        $this->actingAs(User::query()->where('email', 'test@example.com')->sole(), 'web')->get(route('admin.fiber-boxes.index', ['search' => 'MRP-B4']))
+            ->assertInertia(fn ($page) => $page->has('boxes.data', 1)->where('boxes.data.0.online', 0)->where('boxes.data.0.offline', fn ($offline) => $offline > 1));
+
         $payer = Customer::query()->where('phone', DemoSeeder::PHONE)->sole();
         $this->assertSame(CustomerStatus::Active, $payer->status);
         $this->assertSame(1, $payer->invoices()->where('status', InvoiceStatus::Unpaid)->count());

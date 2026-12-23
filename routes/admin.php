@@ -6,6 +6,7 @@ use App\Http\Controllers\Admin\BillingController;
 use App\Http\Controllers\Admin\CustomerController;
 use App\Http\Controllers\Admin\CustomerImportController;
 use App\Http\Controllers\Admin\DashboardController;
+use App\Http\Controllers\Admin\FiberBoxController;
 use App\Http\Controllers\Admin\FieldJobController;
 use App\Http\Controllers\Admin\LiveMapController;
 use App\Http\Controllers\Admin\PackageController;
@@ -117,6 +118,16 @@ Route::middleware(['auth', 'verified', 'two-factor'])->prefix('admin')->group(fu
         Route::get('pops', [PopController::class, 'index'])->name('pops.index')->can('view-network');
         Route::post('pops', [PopController::class, 'store'])->name('pops.store')->can('manage-network');
         Route::put('pops/{pop}', [PopController::class, 'update'])->name('pops.update')->can('manage-network');
+
+        // A box is deleted only while nobody is connected to it.
+        Route::get('fiber-boxes', [FiberBoxController::class, 'index'])->name('fiber-boxes.index')->can('view-network');
+        Route::post('fiber-boxes', [FiberBoxController::class, 'store'])->name('fiber-boxes.store')->can('manage-network');
+        Route::get('fiber-boxes/{fiberBox}', [FiberBoxController::class, 'show'])->name('fiber-boxes.show')->can('view-network');
+        Route::put('fiber-boxes/{fiberBox}', [FiberBoxController::class, 'update'])->name('fiber-boxes.update')->can('manage-network');
+        Route::delete('fiber-boxes/{fiberBox}', [FiberBoxController::class, 'destroy'])->name('fiber-boxes.destroy')->can('manage-network');
+        Route::put('customers/{customer}/fiber-port', [FiberBoxController::class, 'connect'])->name('customers.fiber-port.update')->can('view', 'customer')->middleware('can:manage-network');
+        Route::delete('customers/{customer}/fiber-port', [FiberBoxController::class, 'disconnect'])->name('customers.fiber-port.destroy')->can('view', 'customer')->middleware('can:manage-network');
+
         Route::post('regions', [RegionController::class, 'store'])->name('regions.store')->can('manage-regions');
         Route::put('regions/{region}', [RegionController::class, 'update'])->name('regions.update')->can('manage-regions');
 

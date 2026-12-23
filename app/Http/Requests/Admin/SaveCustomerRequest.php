@@ -2,6 +2,8 @@
 
 namespace App\Http\Requests\Admin;
 
+use App\Concerns\FiberPortValidationRules;
+use App\Concerns\LocationValidationRules;
 use App\Enums\AccessLevel;
 use App\Enums\Area;
 use App\Enums\ConnectionType;
@@ -24,6 +26,8 @@ use Illuminate\Validation\Validator;
  */
 class SaveCustomerRequest extends FormRequest
 {
+    use FiberPortValidationRules, LocationValidationRules;
+
     /** MikroTik and RADIUS take printable ASCII without spaces. */
     /** Printable ASCII without spaces: RouterOS and RADIUS take it as it is. */
     public const PASSWORD = 'regex:/^[\x21-\x7E]+$/';
@@ -72,7 +76,9 @@ class SaveCustomerRequest extends FormRequest
             // Customers sign in with it. ASCII only: MySQL finds joé@… when asked for joe@….
             'email' => ['nullable', 'string', 'ascii', 'email', 'max:255'],
             'address' => ['required', 'string', 'max:255'],
+            ...$this->locationRules(),
             'pop_id' => ['required', 'integer', Rule::in(Pop::visibleTo($this->actor())->pluck('id'))],
+            ...$this->fiberPortRules($this->integer('pop_id'), $this->integer('fiber_box_id'), $customer),
             'package_id' => ['required', 'integer', 'exists:packages,id'],
             // New customers start waiting for installation or already active.
             'status' => ['required', Rule::enum(CustomerStatus::class)
@@ -99,6 +105,8 @@ class SaveCustomerRequest extends FormRequest
     {
         return [
             'phone.regex' => __('Type the phone number with digits only, e.g. 01711000000.'),
+            ...$this->locationMessages(),
+            ...$this->fiberPortMessages(),
             'pop_id.in' => __('Choose a POP in your area.'),
             'pppoe_username.regex' => __('Use 3–32 lowercase letters, digits, dots, dashes or underscores, starting with a letter or digit.'),
             'pppoe_username.unique' => __('Another customer already has this username.'),
@@ -171,7 +179,7 @@ class SaveCustomerRequest extends FormRequest
     {
         $type = $this->enum('connection_type', ConnectionType::class);
 
-        return collect($this->safe()->only(['name', 'phone', 'email', 'address', 'pop_id', 'package_id', 'status', 'connection_type', 'pppoe_username', 'pppoe_password', 'mac_address', 'nid']))
+        return collect($this->safe()->only(['name', 'phone', 'email', 'address', 'latitude', 'longitude', 'pop_id', 'fiber_box_id', 'fiber_port', 'drop_length', 'package_id', 'status', 'connection_type', 'pppoe_username', 'pppoe_password', 'mac_address', 'nid']))
             ->reject(fn ($value, string $key) => in_array($key, ['pppoe_username', 'pppoe_password', 'nid'], true) && blank($value))
             ->merge($type === ConnectionType::Pppoe ? [] : ['pppoe_username' => null, 'pppoe_password' => null])
             ->merge($type === ConnectionType::Dhcp ? [] : ['mac_address' => null])

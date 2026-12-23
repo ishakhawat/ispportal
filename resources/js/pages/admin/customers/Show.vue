@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Form, Head, Link, usePage } from '@inertiajs/vue3';
-import { BadgeCheck, KeyRound, Pencil, Unplug } from '@lucide/vue';
+import { BadgeCheck, KeyRound, Navigation, Pencil, Unplug } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
 import CustomerController from '@/actions/App/Http/Controllers/Admin/CustomerController';
 import StaticIpController from '@/actions/App/Http/Controllers/Admin/StaticIpController';
@@ -22,6 +22,7 @@ import {
 import { Spinner } from '@/components/ui/spinner';
 import { staticIps } from '@/routes/admin';
 import { edit } from '@/routes/admin/customers';
+import { show as showBox } from '@/routes/admin/fiber-boxes';
 import { show as showInvoice } from '@/routes/admin/invoices';
 import type {
     CustomerJobs,
@@ -31,6 +32,7 @@ import type {
     StatusValue,
 } from '@/types';
 import { formatBytes } from '@/lib/format';
+import { directionsUrl } from '@/lib/maps';
 
 const props = defineProps<{
     customer: {
@@ -40,6 +42,11 @@ const props = defineProps<{
         phone: string;
         email: string | null;
         address: string;
+        latitude: number | null;
+        longitude: number | null;
+        fiber_box: { id: number; code: string } | null;
+        fiber_port: number | null;
+        drop_length: number | null;
         status: StatusValue;
         connection_type: string;
         pppoe_username: string | null;
@@ -67,6 +74,7 @@ const props = defineProps<{
     } | null;
     ipBlocks: (Option & { price: string; next_free: string | null })[];
     canManageIps: boolean;
+    canSeeNetwork: boolean;
     currency: string;
     restDays: number;
     billing: {
@@ -231,6 +239,28 @@ const kycReady = computed(
                                 {{ customer.region }}
                             </dd>
                         </div>
+                        <div v-if="customer.fiber_box">
+                            <dt class="text-muted-foreground">Fiber box</dt>
+                            <dd class="font-medium">
+                                <Link
+                                    v-if="canSeeNetwork"
+                                    :href="showBox(customer.fiber_box.id)"
+                                    class="underline underline-offset-4"
+                                    >{{ customer.fiber_box.code }}</Link
+                                >
+                                <template v-else>{{
+                                    customer.fiber_box.code
+                                }}</template>
+                                port {{ customer.fiber_port }}
+                            </dd>
+                            <dd
+                                v-if="customer.drop_length"
+                                class="text-muted-foreground"
+                            >
+                                {{ customer.drop_length }} m of cable to the
+                                home
+                            </dd>
+                        </div>
                         <div v-if="customer.reseller">
                             <dt class="text-muted-foreground">Sold by</dt>
                             <dd class="font-medium">
@@ -271,6 +301,19 @@ const kycReady = computed(
                             <dt class="text-muted-foreground">Address</dt>
                             <dd class="font-medium whitespace-pre-line">
                                 {{ customer.address }}
+                            </dd>
+                            <dd class="mt-3">
+                                <Button variant="outline" size="sm" as-child>
+                                    <a
+                                        :href="directionsUrl(customer)"
+                                        target="_blank"
+                                        rel="noreferrer"
+                                    >
+                                        <Navigation aria-hidden="true" />
+                                        Directions
+                                        <span class="sr-only">(new tab)</span>
+                                    </a>
+                                </Button>
                             </dd>
                         </div>
                     </dl>
@@ -322,6 +365,7 @@ const kycReady = computed(
                 class="lg:col-span-2"
                 :customer-id="customer.id"
                 :jobs="jobs"
+                :fiber-box="customer.fiber_box?.code"
             />
 
             <Card v-if="staticIp || canManageIps" class="lg:col-span-2">

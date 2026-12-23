@@ -94,6 +94,33 @@ class CustomerManagementTest extends TestCase
         $this->assertSame('rahim@example.com', AuditLog::where('action', AuditAction::CustomerUpdated)->sole()->before['email'] ?? null);
     }
 
+    public function test_staff_set_change_and_clear_where_the_home_is()
+    {
+        $this->actingAs($this->staffWithRole('Manager'))->post(route('admin.customers.store'), $this->form(['latitude' => '23.8042', 'longitude' => '90.3667']))->assertSessionHasNoErrors();
+        $customer = Customer::sole();
+        $place = fn () => [$customer->refresh()->latitude, $customer->longitude];
+        $save = fn (?string $latitude, ?string $longitude) => $this->put(route('admin.customers.update', $customer), $this->form(['latitude' => $latitude, 'longitude' => $longitude]));
+        $this->assertSame([23.8042, 90.3667], $place());
+
+        $this->get(route('admin.customers.edit', $customer))->assertInertia(fn (Assert $page) => $page->where('customer.latitude', 23.8042)->where('customer.longitude', 90.3667));
+
+        $save('near the market', '90.3667')->assertSessionHasErrors('latitude');
+        $save('95.1', '90.3667')->assertSessionHasErrors('latitude');
+        $save('', '90.3667')->assertSessionHasErrors('latitude');
+        $save('23.8042', '')->assertSessionHasErrors('longitude');
+
+        // Saved without the boxes: kept.
+        $this->put(route('admin.customers.update', $customer), $this->form())->assertSessionHasNoErrors();
+        $this->assertSame([23.8042, 90.3667], $place());
+
+        $save('23.8759', '90.3795')->assertSessionHasNoErrors();
+        $this->assertSame([23.8759, 90.3795], $place());
+        $this->assertSame(23.8759, AuditLog::latest('id')->first()->after['latitude']);
+
+        $save('', '')->assertSessionHasNoErrors();
+        $this->assertSame([null, null], $place());
+    }
+
     public function test_a_blank_username_becomes_the_customer_id()
     {
         $manager = $this->staffWithRole('Manager');

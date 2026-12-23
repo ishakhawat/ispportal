@@ -35,6 +35,9 @@ use Illuminate\Support\Carbon;
  * @property float|null $longitude
  * @property int $region_id
  * @property int $pop_id
+ * @property int|null $fiber_box_id
+ * @property int|null $fiber_port
+ * @property int|null $drop_length metres of cable from the box to the home
  * @property int $package_id
  * @property int|null $reseller_id
  * @property CustomerStatus $status
@@ -56,11 +59,12 @@ use Illuminate\Support\Carbon;
  * @property Carbon $created_at
  * @property-read Region $region
  * @property-read Pop $pop
+ * @property-read FiberBox|null $fiberBox
  * @property-read Package $package
  * @property-read User|null $reseller
  * @property-read User|null $kycVerifier
  */
-#[Fillable(['name', 'phone', 'email', 'address', 'pop_id', 'package_id', 'status', 'connection_type', 'pppoe_username', 'pppoe_password', 'mac_address', 'nid', 'expires_at'])]
+#[Fillable(['name', 'phone', 'email', 'address', 'latitude', 'longitude', 'pop_id', 'fiber_box_id', 'fiber_port', 'drop_length', 'package_id', 'status', 'connection_type', 'pppoe_username', 'pppoe_password', 'mac_address', 'nid', 'expires_at'])]
 #[Hidden(['password', 'pppoe_password', 'nid'])]
 class Customer extends Model implements AuthenticatableContract
 {
@@ -88,6 +92,17 @@ class Customer extends Model implements AuthenticatableContract
                 $customer->suspended_at = $suspended ? now() : null;
                 $customer->closed_at = $customer->status === CustomerStatus::Closed ? now() : null;
                 $customer->suspended_unpaid = $suspended && $customer->suspended_unpaid;
+            }
+
+            // Leaving, or moving to another POP, frees the port for the next customer.
+            if (($customer->status === CustomerStatus::Closed && $customer->isDirty(['status', 'fiber_box_id']))
+                || ($customer->exists && $customer->isDirty('pop_id') && ! $customer->isDirty('fiber_box_id'))) {
+                $customer->fiber_box_id = null;
+            }
+
+            if ($customer->fiber_box_id === null && $customer->isDirty(['fiber_box_id', 'drop_length'])) {
+                $customer->fiber_port = null;
+                $customer->drop_length = null;
             }
 
             // A new number may be a new person: the password of the old one must not open the account.
@@ -126,6 +141,22 @@ class Customer extends Model implements AuthenticatableContract
     public function pop(): BelongsTo
     {
         return $this->belongsTo(Pop::class);
+    }
+
+    /** @return BelongsTo<FiberBox, $this> */
+    public function fiberBox(): BelongsTo
+    {
+        return $this->belongsTo(FiberBox::class);
+    }
+
+    /**
+     * Where their cable goes, for the activity log.
+     *
+     * @return array<string, mixed>
+     */
+    public function fiberSnapshot(): array
+    {
+        return ['fiber_box' => $this->fiberBox?->code, 'fiber_port' => $this->fiber_port, 'drop_length' => $this->drop_length];
     }
 
     /** @return BelongsTo<Package, $this> */

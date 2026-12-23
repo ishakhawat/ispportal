@@ -121,3 +121,30 @@ export type CustomerJobs = {
 
 /** Something drawn on a map. */
 export type MapPoint = { key: string; latitude: number; longitude: number };
+
+/** A line between two places on a map; broken ones are red and dotted. */
+export type MapLine = {
+    key: string;
+    from: Omit<MapPoint, 'key'>;
+    to: Omit<MapPoint, 'key'>;
+    broken: boolean;
+};
+
+/** A fiber box with free ports, to connect a customer to (App\Models\FiberBox::options). */
+export type FiberBoxOption = Option & {
+    latitude: number | null;
+    longitude: number | null;
+    free: number[];
+};
+
+/** How a part of a fiber line looks: working, the one to check, or nobody knows. */
+export type FiberPartState = 'ok' | 'check' | 'unknown';
+
+/** By App\Enums\FiberFault: what to check, in words and for each part of the line. */
+export type FiberGuide = Record<
+    string,
+    {
+        advice: string;
+        parts: Record<'zone' | 'main' | 'box' | 'home', FiberPartState>;
+    }
+>;

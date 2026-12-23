@@ -2,6 +2,7 @@ import {
     BarChart3,
     Boxes,
     Building2,
+    Cable,
     CircleCheckBig,
     CreditCard,
     History,
@@ -35,6 +36,7 @@ import { edit as settings } from '@/routes/admin/settings';
 import { index as paymentMethods } from '@/routes/admin/settings/payment-methods';
 import { index as activity } from '@/routes/admin/activity';
 import { index as customers } from '@/routes/admin/customers';
+import { index as fiberBoxes } from '@/routes/admin/fiber-boxes';
 import { index as packages } from '@/routes/admin/packages';
 import { index as pops } from '@/routes/admin/pops';
 import { index as roles } from '@/routes/admin/roles';
@@ -109,6 +111,12 @@ export const adminNavigation: NavGroup[] = [
                 title: 'POPs',
                 href: pops(),
                 icon: Building2,
+                area: 'network',
+            },
+            {
+                title: 'Fiber boxes',
+                href: fiberBoxes(),
+                icon: Cable,
                 area: 'network',
             },
             {

@@ -16,20 +16,20 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * Closes a visit. A finished new connection turns the waiting customer on, and billing
- * starts by itself. The place the technician stood is kept for the live map.
+ * starts by itself. The place the technician stood and the fiber port are kept for the live map.
  */
 class FinishFieldJob
 {
     public function __construct(private SyncRadiusLogin $radius) {}
 
     /**
-     * @param  array{latitude: float, longitude: float}|null  $place
+     * @param  array<string, mixed>  $found  customer columns the technician filled in: the place and the fiber port
      *
      * @throws ValidationException when it is no longer open
      */
-    public function handle(FieldJob $job, string $result, ?array $place, User $by): void
+    public function handle(FieldJob $job, string $result, array $found, User $by): void
     {
-        DB::transaction(function () use ($job, $result, $place, $by) {
+        DB::transaction(function () use ($job, $result, $found, $by) {
             $customer = Customer::query()->lockForUpdate()->findOrFail($job->customer_id);
             $job = FieldJob::query()->lockForUpdate()->findOrFail($job->id);
 
@@ -46,20 +46,19 @@ class FinishFieldJob
             ]);
 
             $before = $customer->status;
-
-            if ($place) {
-                $customer->forceFill($place)->save();
-            }
+            $fiber = $customer->fiberSnapshot();
+            $customer->forceFill($found)->save();
 
             if ($job->type === FieldJobType::Installation && $before === CustomerStatus::Pending) {
                 $customer->forceFill(['status' => CustomerStatus::Active])->save();
                 $this->radius->handle($customer);
             }
 
-            AuditLog::record(AuditAction::FieldJobFinished, $customer, ['status' => $before->value], [
+            AuditLog::record(AuditAction::FieldJobFinished, $customer, ['status' => $before->value, ...$fiber], [
                 'status' => $customer->status->value,
                 'job' => $job->type->label(),
                 'result' => $result,
+                ...$customer->refresh()->fiberSnapshot(),
             ], $by);
         });
     }

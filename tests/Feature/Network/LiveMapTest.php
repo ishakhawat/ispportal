@@ -86,10 +86,11 @@ class LiveMapTest extends TestCase
         $customer->forceFill(['latitude' => 23.8042, 'longitude' => 90.3667])->save();
 
         $this->actingAs($this->staffWithRole('Manager'))->get(route('admin.live-map', ['pop' => $pop->id]))
-            ->assertInertia(fn ($page) => $page->has('customers', 1)->where('customers.0.online', true));
+            ->assertInertia(fn ($page) => $page->has('customers', 1)->where('customers.0.online', true)
+                ->where('customers.0.phone', $customer->phone)->where('customers.0.fault', 'none'));
 
-        $this->put(route('admin.pops.update', $pop), ['region_id' => $pop->region_id, 'name' => 'Mirpur', 'code' => 'MRP', 'location' => 'near the market'])->assertSessionHasErrors('latitude');
-        $this->put(route('admin.pops.update', $pop), ['region_id' => $pop->region_id, 'name' => 'Mirpur', 'code' => 'MRP', 'location' => '23.8, 90.36'])->assertSessionHasNoErrors();
+        $this->put(route('admin.pops.update', $pop), ['region_id' => $pop->region_id, 'name' => 'Mirpur', 'code' => 'MRP', 'latitude' => 'near the market', 'longitude' => '90.36'])->assertSessionHasErrors('latitude');
+        $this->put(route('admin.pops.update', $pop), ['region_id' => $pop->region_id, 'name' => 'Mirpur', 'code' => 'MRP', 'latitude' => '23.8', 'longitude' => '90.36'])->assertSessionHasNoErrors();
         $this->assertSame([23.8, 90.36], [$pop->refresh()->latitude, $pop->longitude]);
     }
 }

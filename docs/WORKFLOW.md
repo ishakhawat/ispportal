@@ -105,6 +105,7 @@ resources/css/app.css      the only place colours, fonts, radius and dark mode a
 | `payment_methods`                                 | gateway (unique), enabled, mode, credentials (encrypted)                                                                                                                                                                                                                               |                                                                                                                            |
 | `packages` / `package_region`                     | name, type, status, download/upload/burst kbps, burst seconds, night boost (start, end, speed, nights), price, reseller price, fair use GB, after-limit, self_upgrade · regions offered in                                                                                             | kbps and paisa (integers); no rows in `package_region` = every region                                                      |
 | `customers`                                       | code (POP-10000+id), name, phone, email, password (hashed), address, region_id (copied from the POP), pop_id, package_id, reseller_id, status, connection_type, pppoe_username, pppoe_password (encrypted), mac_address, nid (encrypted), nid_front/nid_back/photo, kyc_verified_at/by | one connection = one login; KYC images are encrypted files on the private disk. latitude/longitude saved by the technician |
+| `fiber_boxes`                                     | pop_id, code (unique), ports (8, 16 or 32), place, latitude, longitude                                                                                                                                                                                                                 | customers point at it with fiber_box_id, fiber_port, drop_length (metres)                                                  |
 | `routers`                                         | pop_id, name, host (private IPv4, unique), port, api (rest or api), username, password (encrypted), radius_secret (encrypted), verify_tls, dns_servers, last check: status, version, model, cpu_load, sessions, checked_at                                                             | a FreeRADIUS `nas` row per router (nasname = host, secret)                                                                 |
 | `ip_blocks` / `static_ips`                        | network, prefix, router_id, upstream, price · ip (unique), customer_id (unique), price, assigned_at, released_at                                                                                                                                                                       | 7-day rest after release                                                                                                   |
 | `upstream_links`                                  | router_id, name (unique), type, provider, interface (unique per router), capacity_mbps, price, contract_ends_at, in_use, last check: status, download_bps, upload_bps                                                                                                                  | read by `routers:check`                                                                                                    |
@@ -446,6 +447,7 @@ Built:
 - Technician jobs (`field_jobs`): planned from the customer page, for one technician or
   anyone in the region. The job page has the phone number, a map link and "Save this
   place". Finishing a new connection turns the customer on and starts billing.
+  Office staff can also paste the place on the customer's form.
 - Reseller wallets (`wallet_entries`): a bill paid from the wallet costs the reseller
   price; when the customer pays you directly, the margin is added as commission. The
   margin is stored on the bill (`invoices.reseller_margin`, package line only), so a
@@ -453,6 +455,14 @@ Built:
 - Live map and outages: `network:outages` runs every minute and opens an outage when at
   least 5 customers of a POP, and at least as many as are still online, drop together.
   The hint only says whether the POP's router still answers.
+- Fiber boxes (`fiber_boxes`): each customer can be on one port of a box at their POP
+  (`fiber_box_id` and `fiber_port`, unique together), set on the customer's form, on the
+  box's page or by the technician who finishes the job. Closing a customer or moving them
+  to another POP frees the port; a box with customers cannot be deleted. The live map shows
+  the zone, its boxes and, when a box is pressed, its customers.
+- What to check (`FiberCheck`, `FiberFault`) is a guess from who else is offline: one home →
+  its cable, everyone on the box → the box or its cable, nobody in the zone → the zone's
+  router. Every box is fed straight from its POP; boxes behind other boxes are not modelled.
 - Shortcuts: static IP customers send no reports, so the map cannot count them; if the
   RADIUS server itself stops, every POP looks down; the default OpenStreetMap tiles are
   for light use (`MAP_TILE_URL`).

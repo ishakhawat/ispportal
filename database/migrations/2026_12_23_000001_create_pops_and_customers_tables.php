@@ -22,6 +22,18 @@ return new class extends Migration
             $table->unique(['region_id', 'name']);
         });
 
+        // Where a main cable from the POP is split into one cable for each home.
+        Schema::create('fiber_boxes', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('pop_id')->constrained()->restrictOnDelete();
+            $table->string('code', 20)->unique();
+            $table->unsignedTinyInteger('ports');
+            $table->string('place', 120)->nullable();
+            $table->decimal('latitude', 9, 6)->nullable();
+            $table->decimal('longitude', 9, 6)->nullable();
+            $table->timestamps();
+        });
+
         Schema::create('customers', function (Blueprint $table) {
             $table->id();
             // Set right after insert from the POP code and the id; never changes.
@@ -33,12 +45,16 @@ return new class extends Migration
             // Optional, for My account; the router login is pppoe_password.
             $table->string('password')->nullable();
             $table->string('address', 255);
-            // Where a technician stood when finishing a job; for the live map.
+            // Typed by staff, or where a technician stood when finishing a job; for the live map.
             $table->decimal('latitude', 9, 6)->nullable();
             $table->decimal('longitude', 9, 6)->nullable();
             // Copied from the POP on save, so region scoping is one indexed column.
             $table->foreignId('region_id')->constrained()->restrictOnDelete();
             $table->foreignId('pop_id')->constrained()->restrictOnDelete();
+            $table->foreignId('fiber_box_id')->nullable()->constrained()->restrictOnDelete();
+            $table->unsignedTinyInteger('fiber_port')->nullable();
+            // Metres of cable from the box to the home.
+            $table->unsignedSmallInteger('drop_length')->nullable();
             $table->foreignId('package_id')->constrained()->restrictOnDelete();
             $table->foreignId('reseller_id')->nullable()->constrained('users')->nullOnDelete();
             $table->string('status', 20)->index();
@@ -59,12 +75,15 @@ return new class extends Migration
             $table->timestamp('kyc_verified_at')->nullable();
             $table->foreignId('kyc_verified_by')->nullable()->constrained('users')->nullOnDelete();
             $table->timestamps();
+
+            $table->unique(['fiber_box_id', 'fiber_port']);
         });
     }
 
     public function down(): void
     {
         Schema::dropIfExists('customers');
+        Schema::dropIfExists('fiber_boxes');
         Schema::dropIfExists('pops');
     }
 };

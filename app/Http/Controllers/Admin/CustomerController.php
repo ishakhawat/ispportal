@@ -20,6 +20,7 @@ use App\Http\Requests\Admin\ChangeCustomersRequest;
 use App\Http\Requests\Admin\SaveCustomerRequest;
 use App\Models\AuditLog;
 use App\Models\Customer;
+use App\Models\FiberBox;
 use App\Models\FieldJob;
 use App\Models\Invoice;
 use App\Models\IpBlock;
@@ -180,7 +181,7 @@ class CustomerController extends Controller
 
     public function create(Request $request): Response
     {
-        return $this->form($this->actor($request));
+        return $this->form($request);
     }
 
     public function store(SaveCustomerRequest $request, SaveCustomer $save): RedirectResponse
@@ -203,6 +204,8 @@ class CustomerController extends Controller
                 'phone' => $customer->phone,
                 'email' => $customer->email,
                 'address' => $customer->address,
+                ...$customer->only(['latitude', 'longitude', 'fiber_port', 'drop_length']),
+                'fiber_box' => $customer->fiberBox?->only(['id', 'code']),
                 'status' => $this->status($customer->status),
                 'connection_type' => $customer->connection_type->label(),
                 'pppoe_username' => $customer->pppoe_username,
@@ -225,6 +228,7 @@ class CustomerController extends Controller
             'staticIp' => $this->staticIp($customer),
             'ipBlocks' => $canManageIps && ! $customer->staticIp ? $this->ipBlocksFor($customer) : [],
             'canManageIps' => $canManageIps,
+            'canSeeNetwork' => Gate::allows('view-network'),
             'currency' => $this->settings->currency()->symbol(),
             'restDays' => IpBlock::REST_DAYS,
             'billing' => Gate::allows('view-billing') ? $this->billing($customer) : null,
@@ -255,7 +259,7 @@ class CustomerController extends Controller
 
     public function edit(Request $request, Customer $customer): Response
     {
-        return $this->form($this->actor($request), $customer);
+        return $this->form($request, $customer);
     }
 
     public function update(SaveCustomerRequest $request, Customer $customer, SaveCustomer $save): RedirectResponse
@@ -382,8 +386,12 @@ class CustomerController extends Controller
         return back();
     }
 
-    private function form(User $actor, ?Customer $customer = null): Response
+    private function form(Request $request, ?Customer $customer = null): Response
     {
+        $actor = $this->actor($request);
+        $pops = Pop::options($actor);
+        // The page asks again with ?pop= when another POP is chosen: only its boxes are sent.
+        $popId = $request->validate(['pop' => ['nullable', 'integer']])['pop'] ?? $customer->pop_id ?? (count($pops) === 1 ? $pops[0]['value'] : 0);
         $currency = $this->settings->currency();
 
         return Inertia::render('admin/customers/Edit', [
@@ -394,7 +402,10 @@ class CustomerController extends Controller
                 'phone' => $customer->phone,
                 'email' => $customer->email,
                 'address' => $customer->address,
+                'latitude' => $customer->latitude,
+                'longitude' => $customer->longitude,
                 'pop_id' => (string) $customer->pop_id,
+                ...$customer->only(['fiber_box_id', 'fiber_port', 'drop_length']),
                 'package_id' => (string) $customer->package_id,
                 'status' => $customer->status->value,
                 'connection_type' => $customer->connection_type->value,
@@ -403,7 +414,8 @@ class CustomerController extends Controller
                 'nid' => $this->maskedNid($customer),
             ] : null,
             'documents' => $this->documents($customer),
-            'pops' => Pop::options($actor),
+            'pops' => $pops,
+            'boxes' => in_array((string) $popId, array_column($pops, 'value'), true) ? FiberBox::options((int) $popId, $customer) : [],
             // Archived packages take no one new, but a customer keeps the one they have.
             'packages' => Package::query()
                 ->where(fn ($query) => $query->where('status', '!=', PackageStatus::Archived)->orWhereKey($customer->package_id ?? 0))

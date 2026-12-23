@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Form, Link } from '@inertiajs/vue3';
+import { Form, Link, usePage } from '@inertiajs/vue3';
 import { Wrench } from '@lucide/vue';
 import { ref, watch } from 'vue';
 import FieldJobController from '@/actions/App/Http/Controllers/Admin/FieldJobController';
@@ -30,9 +30,23 @@ import type { CustomerJobs } from '@/types';
 defineOptions({ inheritAttrs: false });
 
 /** The latest technician visits to one customer, and a window to send someone. */
-const props = defineProps<{ customerId: number; jobs: CustomerJobs }>();
+const props = defineProps<{
+    customerId: number;
+    jobs: CustomerJobs;
+    /** The code of their fiber box. */
+    fiberBox?: string;
+}>();
 
-const open = ref(false);
+// "Send technician" on the live map and the box page opens the window at once: ?technician=1,
+// or =box when everyone on the box is offline.
+const asked = new URLSearchParams(usePage().url.split('?')[1]).get(
+    'technician',
+);
+const note =
+    asked === 'box' && props.fiberBox
+        ? `Everyone on box ${props.fiberBox} is offline. Check the box and its cable first.`
+        : undefined;
+const open = ref(asked !== null && props.jobs.canPlan);
 const type = ref(props.jobs.type);
 watch(open, () => (type.value = props.jobs.type));
 </script>
@@ -101,6 +115,7 @@ watch(open, () => (type.value = props.jobs.type));
                 />
                 <JobPlanFields
                     :technicians="jobs.technicians"
+                    :note="note"
                     :errors="errors"
                 />
                 <DialogFooter>

@@ -1,8 +1,11 @@
 <script setup lang="ts">
+import { router } from '@inertiajs/vue3';
 import { computed, ref, watch } from 'vue';
 import CustomerController from '@/actions/App/Http/Controllers/Admin/CustomerController';
+import FiberPortFields from '@/components/FiberPortFields.vue';
 import FormPage from '@/components/FormPage.vue';
 import KycImages from '@/components/KycImages.vue';
+import LocationField from '@/components/LocationField.vue';
 import SelectField from '@/components/SelectField.vue';
 import TextField from '@/components/TextField.vue';
 import {
@@ -12,7 +15,7 @@ import {
     CardHeader,
     CardTitle,
 } from '@/components/ui/card';
-import type { CustomerKyc, Option } from '@/types';
+import type { CustomerKyc, FiberBoxOption, Option } from '@/types';
 
 type PackageOption = Option & { price: number; regions: number[] };
 
@@ -24,7 +27,12 @@ const props = defineProps<{
         phone: string;
         email: string | null;
         address: string;
+        latitude: number | null;
+        longitude: number | null;
         pop_id: string;
+        fiber_box_id: number | null;
+        fiber_port: number | null;
+        drop_length: number | null;
         package_id: string;
         status: string;
         connection_type: string;
@@ -34,6 +42,8 @@ const props = defineProps<{
     } | null;
     documents: CustomerKyc['documents'];
     pops: (Option & { region: number })[];
+    /** The chosen POP's, with a free port. */
+    boxes: FiberBoxOption[];
     packages: PackageOption[];
     statuses: Option[];
     connectionTypes: Option[];
@@ -54,6 +64,14 @@ const status = ref(customer?.status ?? 'pending');
 const connectionType = ref(customer?.connection_type ?? 'pppoe');
 // Blank login fields keep what is saved; with nothing saved, one is made up.
 const hasLogin = !!customer?.pppoe_username;
+
+const place = ref(
+    customer?.latitude != null && customer.longitude != null
+        ? { latitude: customer.latitude, longitude: customer.longitude }
+        : null,
+);
+
+watch(popId, (pop) => router.reload({ only: ['boxes'], data: { pop } }));
 
 const region = computed(
     () => props.pops.find((pop) => pop.value === popId.value)?.region,
@@ -150,6 +168,13 @@ const cheaper = computed(() => {
                         maxlength="255"
                     />
                 </div>
+                <LocationField
+                    id="customer-location"
+                    :latitude="customer?.latitude"
+                    :longitude="customer?.longitude"
+                    :errors="errors"
+                    @place="place = $event"
+                />
             </CardContent>
         </Card>
 
@@ -203,6 +228,34 @@ const cheaper = computed(() => {
                         maxlength="255"
                     />
                 </div>
+            </CardContent>
+        </Card>
+
+        <Card>
+            <CardHeader>
+                <CardTitle>Fiber connection</CardTitle>
+                <CardDescription>
+                    Where their cable is plugged in. The live map uses it to say
+                    what to check when they are offline.
+                </CardDescription>
+            </CardHeader>
+            <CardContent class="grid gap-4 sm:grid-cols-3">
+                <FiberPortFields
+                    :boxes="boxes"
+                    :near="place"
+                    :saved="customer"
+                    :errors="errors"
+                />
+                <p
+                    v-if="!boxes.length"
+                    class="text-sm text-muted-foreground sm:col-span-full"
+                >
+                    {{
+                        popId
+                            ? 'This POP has no fiber box with a free port.'
+                            : 'Choose a POP first.'
+                    }}
+                </p>
             </CardContent>
         </Card>
 

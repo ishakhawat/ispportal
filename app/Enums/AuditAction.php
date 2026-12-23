@@ -25,8 +25,12 @@ enum AuditAction: string
     case RegionUpdated = 'region.updated';
     case PopCreated = 'pop.created';
     case PopUpdated = 'pop.updated';
+    case FiberBoxCreated = 'fiber_box.created';
+    case FiberBoxUpdated = 'fiber_box.updated';
+    case FiberBoxDeleted = 'fiber_box.deleted';
     case CustomerCreated = 'customer.created';
     case CustomerUpdated = 'customer.updated';
+    case FiberPortChanged = 'customer.fiber_port_changed';
     case KycVerified = 'customer.kyc_verified';
     case NidSent = 'customer.nid_sent';
     case CustomerKicked = 'customer.kicked';
@@ -73,8 +77,12 @@ enum AuditAction: string
             self::RegionUpdated => 'Edited region',
             self::PopCreated => 'Added POP',
             self::PopUpdated => 'Edited POP',
+            self::FiberBoxCreated => 'Added fiber box',
+            self::FiberBoxUpdated => 'Edited fiber box',
+            self::FiberBoxDeleted => 'Deleted fiber box',
             self::CustomerCreated => 'Added customer',
             self::CustomerUpdated => 'Edited customer',
+            self::FiberPortChanged => 'Changed their fiber port',
             self::KycVerified => 'Checked customer NID',
             self::NidSent => 'Sent their NID',
             self::CustomerKicked => 'Disconnected customer',

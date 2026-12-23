@@ -37,6 +37,7 @@ use App\Enums\UpstreamType;
 use App\Enums\WalletEntryKind;
 use App\Models\Checkout;
 use App\Models\Customer;
+use App\Models\FiberBox;
 use App\Models\FieldJob;
 use App\Models\Invoice;
 use App\Models\IpBlock;
@@ -483,16 +484,36 @@ class DemoSeeder extends Seeder
         app(ApplyFairUse::class)->handle();
     }
 
-    /** Homes spread around their POP, for the live map. */
+    /** Four fiber boxes around each POP with the homes near them, for the live map. One in nine has no box yet. */
     private function places(): void
     {
-        foreach (Customer::query()->with('pop')->get() as $customer) {
-            $angle = $customer->id * 2.4;
-            $far = 0.002 + ($customer->id % 7) * 0.0015;
-            $customer->forceFill([
-                'latitude' => round($customer->pop->latitude + sin($angle) * $far, 6),
-                'longitude' => round($customer->pop->longitude + cos($angle) * $far, 6),
-            ])->saveQuietly();
+        foreach (Pop::query()->with('customers')->get() as $pop) {
+            $boxes = [];
+
+            foreach (['Pole beside the mosque', 'Corner of the market', 'School gate', 'Behind the clinic'] as $i => $place) {
+                $boxes[] = FiberBox::query()->create([
+                    'pop_id' => $pop->id,
+                    'code' => "{$pop->code}-B".($i + 1),
+                    'ports' => 8,
+                    'place' => $place,
+                    'latitude' => round($pop->latitude + sin($i * 1.7 + 0.6) * 0.0045, 6),
+                    'longitude' => round($pop->longitude + cos($i * 1.7 + 0.6) * 0.006, 6),
+                ]);
+            }
+
+            foreach ($pop->customers->values() as $n => $customer) {
+                $box = $boxes[$n % 4];
+                $angle = $n * 2.4;
+                $far = 0.0009 + $n % 3 * 0.0004;
+                $connected = $n % 9 !== 8 && $customer->status !== CustomerStatus::Closed;
+                $customer->forceFill([
+                    'latitude' => round($box->latitude + sin($angle) * $far, 6),
+                    'longitude' => round($box->longitude + cos($angle) * $far, 6),
+                    'fiber_box_id' => $connected ? $box->id : null,
+                    'fiber_port' => $connected ? intdiv($n, 4) + 1 : null,
+                    'drop_length' => $connected ? 110 + $n % 3 * 45 : null,
+                ])->saveQuietly();
+            }
         }
     }
 
@@ -528,11 +549,11 @@ class DemoSeeder extends Seeder
         app(AddWalletEntry::class)->handle($staff['Reseller']->id, WalletEntryKind::TopUp, 500000, $staff['Billing officer'], null, null, 'DEMO-TOPUP-1');
     }
 
-    /** Two in three active customers are online now, except in Zindabazar, which has an outage; the demo routers send no accounting of their own. */
+    /** Two in three active customers are online now, except on box MRP-B4 and in Zindabazar, which has an outage; the demo routers send no accounting of their own. */
     private function sessions(): void
     {
-        $online = Customer::query()->where('status', CustomerStatus::Active)->whereNotNull('pppoe_username')->with('pop')->orderBy('id')->get()
-            ->reject(fn (Customer $customer) => $customer->id % 3 === 0);
+        $online = Customer::query()->where('status', CustomerStatus::Active)->whereNotNull('pppoe_username')->with('pop', 'fiberBox')->orderBy('id')->get()
+            ->reject(fn (Customer $customer) => $customer->id % 3 === 0 || $customer->fiberBox?->code === 'MRP-B4');
 
         DB::table('radacct')->insert($online->map(fn (Customer $customer) => [
             'acctsessionid' => "demo-{$customer->id}",

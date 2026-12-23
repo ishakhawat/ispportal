@@ -48,13 +48,16 @@ class PopSessions
         return $pops;
     }
 
-    /** @return array<int, bool> ids of the customers online at one POP */
-    public function onlineAt(int $popId): array
+    /**
+     * @param  list<int>  $popIds
+     * @return array<int, bool> ids of the customers online at these POPs
+     */
+    public function onlineAt(array $popIds): array
     {
         $ids = [];
 
         foreach ($this->perCustomer() as $customers) {
-            $ids += DB::query()->fromSub($customers, 'sessions')->where('pop_id', $popId)->where('online', 1)->pluck('id')->mapWithKeys(fn ($id) => [(int) $id => true])->all();
+            $ids += DB::query()->fromSub($customers, 'sessions')->whereIn('pop_id', $popIds)->where('online', 1)->pluck('id')->mapWithKeys(fn ($id) => [(int) $id => true])->all();
         }
 
         return $ids;
