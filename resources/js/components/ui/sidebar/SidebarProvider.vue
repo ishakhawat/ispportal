@@ -19,7 +19,8 @@ const emits = defineEmits<{
   "update:open": [open: boolean]
 }>()
 
-const isMobile = useMediaQuery("(max-width: 768px)")
+// The server draws the desktop menu, so the first render in the browser must match it.
+const isMobile = useMediaQuery("(max-width: 768px)", { ssrWidth: 1024 })
 const openMobile = ref(false)
 
 const open = useVModel(props, "open", emits, {

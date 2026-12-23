@@ -21,12 +21,19 @@ enum AuditAction: string
     case PaymentMethodUpdated = 'payment_method.updated';
     case PackageCreated = 'package.created';
     case PackageUpdated = 'package.updated';
+    case RegionCreated = 'region.created';
+    case RegionUpdated = 'region.updated';
     case PopCreated = 'pop.created';
     case PopUpdated = 'pop.updated';
     case CustomerCreated = 'customer.created';
     case CustomerUpdated = 'customer.updated';
     case KycVerified = 'customer.kyc_verified';
+    case NidSent = 'customer.nid_sent';
     case CustomerKicked = 'customer.kicked';
+    case SmsSent = 'customer.sms_sent';
+    case FieldJobPlanned = 'field_job.planned';
+    case FieldJobFinished = 'field_job.finished';
+    case FieldJobCancelled = 'field_job.cancelled';
     case RouterCreated = 'router.created';
     case RouterUpdated = 'router.updated';
     case UpstreamLinkCreated = 'upstream.created';
@@ -35,6 +42,7 @@ enum AuditAction: string
     case IpBlockUpdated = 'ip_block.updated';
     case StaticIpAssigned = 'static_ip.assigned';
     case StaticIpReleased = 'static_ip.released';
+    case WalletChanged = 'wallet.changed';
     case PaymentRecorded = 'payment.recorded';
     case RefundRecorded = 'payment.refunded';
     case CustomerSuspendedUnpaid = 'customer.suspended_unpaid';
@@ -42,6 +50,11 @@ enum AuditAction: string
     case RouterLoginChanged = 'customer.router_login_changed';
     case AccountPasswordChanged = 'customer.account_password_changed';
     case PackageUpgraded = 'customer.package_upgraded';
+    case ApprovalRequested = 'approval.requested';
+    case ApprovalGranted = 'approval.granted';
+    case ApprovalDeclined = 'approval.declined';
+    case ApprovalWithdrawn = 'approval.withdrawn';
+    case ApprovalNotNeeded = 'approval.not_needed';
 
     public function label(): string
     {
@@ -56,12 +69,19 @@ enum AuditAction: string
             self::PaymentMethodUpdated => 'Changed payment method',
             self::PackageCreated => 'Created package',
             self::PackageUpdated => 'Edited package',
+            self::RegionCreated => 'Added region',
+            self::RegionUpdated => 'Edited region',
             self::PopCreated => 'Added POP',
             self::PopUpdated => 'Edited POP',
             self::CustomerCreated => 'Added customer',
             self::CustomerUpdated => 'Edited customer',
             self::KycVerified => 'Checked customer NID',
+            self::NidSent => 'Sent their NID',
             self::CustomerKicked => 'Disconnected customer',
+            self::SmsSent => 'Sent an SMS to customers',
+            self::FieldJobPlanned => 'Planned a technician job',
+            self::FieldJobFinished => 'Finished a technician job',
+            self::FieldJobCancelled => 'Cancelled a technician job',
             self::RouterCreated => 'Added router',
             self::RouterUpdated => 'Edited router',
             self::UpstreamLinkCreated => 'Added upstream link',
@@ -70,6 +90,7 @@ enum AuditAction: string
             self::IpBlockUpdated => 'Edited IP block',
             self::StaticIpAssigned => 'Assigned static IP',
             self::StaticIpReleased => 'Released static IP',
+            self::WalletChanged => 'Changed a reseller\'s wallet',
             self::PaymentRecorded => 'Recorded payment',
             self::RefundRecorded => 'Recorded refund',
             self::CustomerSuspendedUnpaid => 'Suspended for an unpaid bill',
@@ -77,6 +98,11 @@ enum AuditAction: string
             self::RouterLoginChanged => 'Changed their router login',
             self::AccountPasswordChanged => 'Set their account password',
             self::PackageUpgraded => 'Upgraded their package',
+            self::ApprovalRequested => 'Asked for approval',
+            self::ApprovalGranted => 'Approved a request',
+            self::ApprovalDeclined => 'Declined a request',
+            self::ApprovalWithdrawn => 'Withdrew their request',
+            self::ApprovalNotNeeded => 'Went ahead, nobody else can approve',
         };
     }
 }

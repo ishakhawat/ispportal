@@ -2,6 +2,7 @@ import {
     BarChart3,
     Boxes,
     Building2,
+    CircleCheckBig,
     CreditCard,
     History,
     LayoutDashboard,
@@ -14,16 +15,21 @@ import {
     ShieldCheck,
     UserCog,
     Users,
+    Wallet,
+    Wrench,
 } from '@lucide/vue';
 import { dashboard } from '@/routes';
 import {
+    approvals,
     billing,
+    jobs,
     liveMap,
     network,
     reports,
     staticIps,
     tickets,
     upstream,
+    wallets,
 } from '@/routes/admin';
 import { edit as settings } from '@/routes/admin/settings';
 import { index as paymentMethods } from '@/routes/admin/settings/payment-methods';
@@ -53,6 +59,12 @@ export const adminNavigation: NavGroup[] = [
                 icon: MapPin,
                 area: 'network',
             },
+            {
+                title: 'Approvals',
+                href: approvals(),
+                icon: CircleCheckBig,
+                manages: ['refunds', 'packages', 'suspend'],
+            },
         ],
     },
     {
@@ -74,6 +86,12 @@ export const adminNavigation: NavGroup[] = [
                 title: 'Support tickets',
                 href: tickets(),
                 icon: LifeBuoy,
+                area: 'customers',
+            },
+            {
+                title: 'Technician jobs',
+                href: jobs(),
+                icon: Wrench,
                 area: 'customers',
             },
         ],
@@ -115,6 +133,12 @@ export const adminNavigation: NavGroup[] = [
                 href: billing(),
                 icon: CreditCard,
                 area: 'billing',
+            },
+            {
+                title: 'Reseller wallets',
+                href: wallets(),
+                icon: Wallet,
+                area: 'wallets',
             },
             {
                 title: 'Reports',
@@ -167,7 +191,9 @@ export function visibleNavigation(
             ...group,
             items: group.items.filter(
                 (item) =>
-                    !item.area || (access[item.area] ?? 'none') !== 'none',
+                    (!item.area || (access[item.area] ?? 'none') !== 'none') &&
+                    (!item.manages ||
+                        item.manages.some((area) => access[area] === 'manage')),
             ),
         }))
         .filter((group) => group.items.length > 0);

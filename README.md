@@ -53,6 +53,8 @@ tickets. It only runs with `APP_ENV=local`. Every password is in `DemoSeeder::PA
 | `01700000011` | Used up this month's fair use, so on half speed                           |
 
 SMS and email codes are not sent locally: read them in `storage/logs/laravel.log`.
+The demo also has technician jobs, a reseller wallet and an outage at Zindabazar on the
+live map.
 The demo routers do not exist, so checking or disconnecting on them fails.
 
 Colours, fonts and light/dark themes are set in one place: `resources/css/app.css`.

@@ -7,6 +7,7 @@ use App\Actions\Billing\CompleteCheckout;
 use App\Actions\Billing\IssueInvoice;
 use App\Actions\Network\CheckRouter;
 use App\Actions\Network\CheckUpstreamLinks;
+use App\Actions\Network\DetectOutages;
 use App\Actions\Radius\DeleteOldRecords;
 use App\Actions\Radius\SyncRadiusLogin;
 use App\Actions\Sms\SendSms;
@@ -53,23 +54,29 @@ Artisan::command('radius:sync', function (SyncRadiusLogin $radius) {
     $this->info("RADIUS rows rebuilt for {$count} customers.");
 })->purpose('Rebuild the RADIUS login of every customer');
 
+// withoutOverlapping(minutes): a run that was killed (a restart, a power cut) blocks the next ones no longer than this.
+
 // shortcut: routers are checked one after another (up to ~11 s each when down); move each check to a queued job once there are more than ~20 routers.
 Artisan::command('routers:check', function (CheckRouter $check, CheckUpstreamLinks $links) {
     Router::query()->orderBy('id')->each(function (Router $router) use ($check, $links) {
-        $error = $check->handle($router);
-        $links->handle($router);
-        $this->line("{$router->name}: ".($error ?? $router->status->label()));
+        Isolated::run($router, function () use ($router, $check, $links) {
+            $error = $check->handle($router);
+            $links->handle($router);
+            $this->line("{$router->name}: ".($error ?? $router->status->label()));
+        });
     });
 })->purpose('Check the health of every router and its upstream links');
 
-Schedule::command('routers:check')->everyThirtySeconds()->withoutOverlapping();
+Schedule::command('routers:check')->everyThirtySeconds()->withoutOverlapping(10);
 
 // Opens and closes night boost windows: new logins and online sessions get the boosted speed, then the normal one.
 Artisan::command('bandwidth:night-boost', function (SyncRadiusLogin $radius) {
-    Package::query()->where('night_boost', true)->each(fn (Package $package) => $radius->updateSpeed($package));
+    Package::query()->where('night_boost', true)->each(function (Package $package) use ($radius) {
+        Isolated::run($package, fn () => $radius->updateSpeed($package));
+    });
 })->purpose('Apply night boost speeds as windows open and close');
 
-Schedule::command('bandwidth:night-boost')->everyMinute()->withoutOverlapping();
+Schedule::command('bandwidth:night-boost')->everyMinute()->withoutOverlapping(10);
 
 // Bills active customers whose paid time runs out within IssueInvoice::DAYS_BEFORE days, and new ones.
 Artisan::command('billing:invoice', function (IssueInvoice $issue, BillingCalendar $calendar) {
@@ -145,10 +152,10 @@ Artisan::command('billing:suspend', function (BillingAccess $access, ReleaseStat
         });
 })->purpose('Suspend customers past their grace days');
 
-Schedule::command('billing:invoice')->hourly()->withoutOverlapping();
-Schedule::command('billing:remind')->hourly()->withoutOverlapping();
+Schedule::command('billing:invoice')->hourly()->withoutOverlapping(120);
+Schedule::command('billing:remind')->hourly()->withoutOverlapping(120);
 // The company's day starts at local midnight; at :05 past each hour, the first run of the new day suspends.
-Schedule::command('billing:suspend')->hourlyAt(5)->withoutOverlapping();
+Schedule::command('billing:suspend')->hourlyAt(5)->withoutOverlapping(120);
 
 // Settles online payments whose customer never came back from the gateway: the
 // gateway is asked, and CompleteCheckout credits or fails them as usual.
@@ -175,7 +182,7 @@ Artisan::command('payments:recheck', function (Gateways $gateways, CompleteCheck
         });
 })->purpose('Settle online payments whose callback never arrived');
 
-Schedule::command('payments:recheck')->everyTenMinutes()->withoutOverlapping();
+Schedule::command('payments:recheck')->everyTenMinutes()->withoutOverlapping(30);
 
 // Customers' daily usage, from the 5-minute accounting updates routers send to RADIUS, and the speed it leaves them.
 Artisan::command('usage:collect', function (CollectUsage $collect, ApplyFairUse $fairUse) {
@@ -183,21 +190,28 @@ Artisan::command('usage:collect', function (CollectUsage $collect, ApplyFairUse 
     $this->info($fairUse->handle().' customers reached or got back their fair use.');
 })->purpose('Add new traffic from RADIUS accounting to customers\' daily usage and apply fair use');
 
-Schedule::command('usage:collect')->everyFiveMinutes()->withoutOverlapping();
+Schedule::command('usage:collect')->everyFiveMinutes()->withoutOverlapping(30);
+
+// Groups of customers who lost their connection together, for the dashboard and the live map.
+Artisan::command('network:outages', function (DetectOutages $detect) {
+    $this->info($detect->handle().' open outages.');
+})->purpose('Find POPs where most customers went offline together');
+
+Schedule::command('network:outages')->everyMinute()->withoutOverlapping(10);
 
 Artisan::command('radius:clean', function (DeleteOldRecords $delete) {
     $this->info($delete->handle().' old connection records deleted.');
 })->purpose('Delete connection records older than RADIUS_KEEP_DAYS');
 
 // After the nightly backup, so the last copy of a deleted record is in it.
-Schedule::command('radius:clean')->dailyAt('03:30')->timezone('Asia/Dhaka')->onOneServer()->withoutOverlapping();
+Schedule::command('radius:clean')->dailyAt('03:30')->timezone('Asia/Dhaka')->onOneServer()->withoutOverlapping(120);
 
 Artisan::command('backup:run', function (CreateBackup $backup) {
     $this->info('Stored backup '.$backup->handle().'.');
 })->purpose('Store an encrypted backup of the database and uploaded files');
 
 // 02:30 in Bangladesh, the quietest hour. On one server only: each would store the same data.
-Schedule::command('backup:run')->dailyAt('02:30')->timezone('Asia/Dhaka')->onOneServer()->withoutOverlapping();
+Schedule::command('backup:run')->dailyAt('02:30')->timezone('Asia/Dhaka')->onOneServer()->withoutOverlapping(300);
 
 Artisan::command('backup:restore {name : Such as 2026-12-22-203000} {--database= : Restore only the database, into this empty one, to test a backup}', function (RestoreBackup $restore, string $name, ?string $database = null) {
     $restore->handle($name, $database);

@@ -31,6 +31,8 @@ use Illuminate\Support\Carbon;
  * @property string|null $email lower case; for signing in to My account
  * @property string|null $password for My account (hashed), optional: a code always works
  * @property string $address
+ * @property float|null $latitude
+ * @property float|null $longitude
  * @property int $region_id
  * @property int $pop_id
  * @property int $package_id
@@ -109,6 +111,8 @@ class Customer extends Model implements AuthenticatableContract
             'closed_at' => 'datetime',
             'suspended_unpaid' => 'boolean',
             'over_fair_use' => 'boolean',
+            'latitude' => 'float',
+            'longitude' => 'float',
         ];
     }
 
@@ -140,6 +144,12 @@ class Customer extends Model implements AuthenticatableContract
     public function tickets(): HasMany
     {
         return $this->hasMany(Ticket::class);
+    }
+
+    /** @return HasMany<FieldJob, $this> */
+    public function fieldJobs(): HasMany
+    {
+        return $this->hasMany(FieldJob::class);
     }
 
     /** @return HasOne<StaticIp, $this> */

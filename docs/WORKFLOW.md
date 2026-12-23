@@ -95,24 +95,27 @@ resources/css/app.css      the only place colours, fonts, radius and dark mode a
 
 ## 4. Data model (Stage 1)
 
-| Table                                             | Key columns                                                                                                                                                                                                                                                                            | Notes                                                                                                              |
-| ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `regions`                                         | name, code                                                                                                                                                                                                                                                                             | Dhaka, Chattogram…                                                                                                 |
-| `pops`                                            | region_id, name (unique per region), code (2–6 letters, unique)                                                                                                                                                                                                                        | points of presence; customer IDs start with the code                                                               |
-| `roles`                                           | name, permissions (json: area → level), scope, is_locked                                                                                                                                                                                                                               | Owner role is locked                                                                                               |
-| `users` (staff)                                   | role_id, region_id, 2FA columns, last_active_at                                                                                                                                                                                                                                        | Fortify                                                                                                            |
-| `settings`                                        | group (unique), values (encrypted json)                                                                                                                                                                                                                                                | one row per settings screen; read via `Settings`                                                                   |
-| `payment_methods`                                 | gateway (unique), enabled, mode, credentials (encrypted)                                                                                                                                                                                                                               |                                                                                                                    |
-| `packages` / `package_region`                     | name, type, status, download/upload/burst kbps, burst seconds, night boost (start, end, speed, nights), price, reseller price, fair use GB, after-limit, self_upgrade · regions offered in                                                                                             | kbps and paisa (integers); no rows in `package_region` = every region                                              |
-| `customers`                                       | code (POP-10000+id), name, phone, email, password (hashed), address, region_id (copied from the POP), pop_id, package_id, reseller_id, status, connection_type, pppoe_username, pppoe_password (encrypted), mac_address, nid (encrypted), nid_front/nid_back/photo, kyc_verified_at/by | one connection = one login; KYC images are encrypted files on the private disk. Later: router_id, balance, lat/lng |
-| `routers`                                         | pop_id, name, host (private IPv4, unique), port, api (rest or api), username, password (encrypted), radius_secret (encrypted), verify_tls, dns_servers, last check: status, version, model, cpu_load, sessions, checked_at                                                             | a FreeRADIUS `nas` row per router (nasname = host, secret)                                                         |
-| `ip_blocks` / `static_ips`                        | network, prefix, router_id, upstream, price · ip (unique), customer_id (unique), price, assigned_at, released_at                                                                                                                                                                       | 7-day rest after release                                                                                           |
-| `upstream_links`                                  | router_id, name (unique), type, provider, interface (unique per router), capacity_mbps, price, contract_ends_at, in_use, last check: status, download_bps, upload_bps                                                                                                                  | read by `routers:check`                                                                                            |
-| `invoices` / `invoice_lines`                      | customer_id, period, due_at, status, total (paisa) · description, amount                                                                                                                                                                                                               | add-ons as lines                                                                                                   |
-| `payments`                                        | invoice_id, method, gateway_txn_id (unique), amount, status, verified_at                                                                                                                                                                                                               | idempotent                                                                                                         |
-| `radcheck`, `radreply`, `radacct`, `radusergroup` | FreeRADIUS schema                                                                                                                                                                                                                                                                      | separate DB user                                                                                                   |
-| `audit_logs`                                      | user_id, action, subject, before, after, ip                                                                                                                                                                                                                                            | every money/router change                                                                                          |
-| `approvals`                                       | action, payload, requested_by, approved_by                                                                                                                                                                                                                                             | two-person rules                                                                                                   |
+| Table                                             | Key columns                                                                                                                                                                                                                                                                            | Notes                                                                                                                      |
+| ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `regions`                                         | name, code                                                                                                                                                                                                                                                                             | Dhaka, Chattogram…                                                                                                         |
+| `pops`                                            | region_id, name (unique per region), code (2–6 letters, unique)                                                                                                                                                                                                                        | points of presence; customer IDs start with the code; latitude/longitude for the live map                                  |
+| `roles`                                           | name, permissions (json: area → level), scope, is_locked                                                                                                                                                                                                                               | Owner role is locked                                                                                                       |
+| `users` (staff)                                   | role_id, region_id, 2FA columns, last_active_at                                                                                                                                                                                                                                        | Fortify                                                                                                                    |
+| `settings`                                        | group (unique), values (encrypted json)                                                                                                                                                                                                                                                | one row per settings screen; read via `Settings`                                                                           |
+| `payment_methods`                                 | gateway (unique), enabled, mode, credentials (encrypted)                                                                                                                                                                                                                               |                                                                                                                            |
+| `packages` / `package_region`                     | name, type, status, download/upload/burst kbps, burst seconds, night boost (start, end, speed, nights), price, reseller price, fair use GB, after-limit, self_upgrade · regions offered in                                                                                             | kbps and paisa (integers); no rows in `package_region` = every region                                                      |
+| `customers`                                       | code (POP-10000+id), name, phone, email, password (hashed), address, region_id (copied from the POP), pop_id, package_id, reseller_id, status, connection_type, pppoe_username, pppoe_password (encrypted), mac_address, nid (encrypted), nid_front/nid_back/photo, kyc_verified_at/by | one connection = one login; KYC images are encrypted files on the private disk. latitude/longitude saved by the technician |
+| `routers`                                         | pop_id, name, host (private IPv4, unique), port, api (rest or api), username, password (encrypted), radius_secret (encrypted), verify_tls, dns_servers, last check: status, version, model, cpu_load, sessions, checked_at                                                             | a FreeRADIUS `nas` row per router (nasname = host, secret)                                                                 |
+| `ip_blocks` / `static_ips`                        | network, prefix, router_id, upstream, price · ip (unique), customer_id (unique), price, assigned_at, released_at                                                                                                                                                                       | 7-day rest after release                                                                                                   |
+| `upstream_links`                                  | router_id, name (unique), type, provider, interface (unique per router), capacity_mbps, price, contract_ends_at, in_use, last check: status, download_bps, upload_bps                                                                                                                  | read by `routers:check`                                                                                                    |
+| `invoices` / `invoice_lines`                      | customer_id, period, due_at, status, total (paisa) · description, amount                                                                                                                                                                                                               | add-ons as lines                                                                                                           |
+| `payments`                                        | invoice_id, method, gateway_txn_id (unique), amount, status, verified_at                                                                                                                                                                                                               | idempotent                                                                                                                 |
+| `radcheck`, `radreply`, `radacct`, `radusergroup` | FreeRADIUS schema                                                                                                                                                                                                                                                                      | separate DB user                                                                                                           |
+| `audit_logs`                                      | user_id, action, subject, before, after, ip                                                                                                                                                                                                                                            | every money/router change                                                                                                  |
+| `approvals`                                       | action, subject, before, after, status, requested_by, decided_by                                                                                                                                                                                                                       | two-person rules                                                                                                           |
+| `field_jobs`                                      | customer_id, type, status, assigned_to, created_by, due_on, note, result, finished_at                                                                                                                                                                                                  | technician visits                                                                                                          |
+| `wallet_entries`                                  | reseller_id, kind, amount (paisa, + or −), invoice_id (unique), reference (unique per reseller), note                                                                                                                                                                                  | balance = sum of the entries; rows are never edited                                                                        |
+| `outages`                                         | pop_id, online_before, dropped, started_at, ended_at                                                                                                                                                                                                                                   | opened and closed by `network:outages`                                                                                     |
 
 ## 5. Permissions model
 
@@ -129,9 +132,19 @@ resources/css/app.css      the only place colours, fonts, radius and dark mode a
 - Regional models get an explicit `visibleTo($user)` query scope, called in every
   controller query. Not a global scope: those run inside auth lookups, queues and
   console commands where there is no signed-in user, and hide mistakes.
-- Risky actions (bulk suspend over 50, refund over ৳5,000, price change) create an
-  `Approval` instead of running. The `approvals` table arrives with the first of them
-  (bulk suspend, Slice 4).
+- Risky actions need a second person's yes (`ApprovalAction`, Admin › Approvals). Built:
+  a refund over ৳5,000 cannot be recorded before it is approved, and a new price on an
+  existing package waits while its other fields are saved, and suspending more than 50
+  customers at once (Customers › tick them, or all that match the filters) or moving
+  more than 50 to another package (Packages) waits too.
+    - Whoever may do it may approve it for someone else, never for themselves. A
+      changed request replaces the old one, which can then no longer be approved.
+    - Both keep the exact customers asked for (`ChangeManyCustomers`); once approved, the
+      queue changes those still active, or still on the old package, 100 per job. Only
+      all-region staff approve it, since it can cross regions. Restoring many and
+      sending an SMS to many work the same way but need no approval.
+    - When no other active staff member could approve, the request goes through and the
+      activity log says so.
 
 ## 6. Build stages
 
@@ -145,7 +158,7 @@ resources/css/app.css      the only place colours, fonts, radius and dark mode a
   (self-hosted Inter, Space Grotesk, Noto Sans Bengali), radius, light and dark themes.
 - Admin layout (sidebar that becomes a drawer on phones) with the full menu from the
   design, defined once in `resources/js/navigation/admin.ts`; breadcrumbs come from
-  the same menu. Screens not built yet show one shared "planned" page.
+  the same menu.
 - Public sign-up removed: staff accounts are created by an admin (Slice 1).
 - Shared components are added in the slice that first needs them, not before:
   `StatusBadge` (Slice 3), `StatCard` (Slice 4), customer portal layout with bottom
@@ -167,7 +180,8 @@ resources/css/app.css      the only place colours, fonts, radius and dark mode a
 - Frontend: Admin › Staff (invite by email link, role, region, turn off, 2FA status),
   Admin › Roles & access (permission matrix), Admin › Activity log; the menu hides
   what a role cannot open. Shared `SelectField`, `StatusBadge`, `SimplePagination`.
-- Regions are seeded only; editing them comes with POPs in Slice 4.
+- Regions are added and renamed on Admin › POPs (all-region staff with Routers &
+  network "manage").
 - **Done when:** a support agent gets 403 for refunds, settings and staff; regional
   staff see only their region's staff and activity; the Owner role cannot be edited
   and the last active owner cannot be demoted or turned off; nobody grants more than
@@ -204,8 +218,10 @@ resources/css/app.css      the only place colours, fonts, radius and dark mode a
   neither keeps the burst). The editor shows its output for each state.
 - `Package::isBoostedAt()` takes a time already in the company's time zone. A night
   belongs to the evening it starts on, so 01:00 Friday is Thursday night.
-- Customer counts per package and "move its customers to…" arrive with customers in
-  Slice 4.
+- "Move to another package" on the package page moves all its customers the staff member
+  may see (needs packages and customers). The speed changes now, the price on the next
+  bill, with nothing charged for days already billed. Those in a region where the new
+  package is not offered stay.
 - **Done when:** tests cover the rate-limit string for each case, burst above download,
   that packages cannot be deleted, and a night window that crosses midnight.
 
@@ -344,7 +360,7 @@ resources/css/app.css      the only place colours, fonts, radius and dark mode a
   to 3 days, and credits or fails them through the same `CompleteCheckout`. A gateway
   error or unclear answer never fails a payment: it stays pending and is asked about again.
 - Shortcuts: refunds are made in the merchant panel, not through the gateways' refund
-  APIs, and one person records them (the two-person rule above ৳5,000 is not built).
+  APIs.
 - Waiting on the business: bKash Pay Bill (bKash calls our biller API; its format
   comes with the biller agreement, not public).
 - **Done when:** a forged or replayed callback credits nothing and a real one credits
@@ -412,7 +428,7 @@ resources/css/app.css      the only place colours, fonts, radius and dark mode a
   counters moved since the last check. Ports down and contracts ending within 30 days
   show on the dashboard.
 - Shortcuts: "port up" is the cable to the provider, not a ping through it; no traffic
-  history; sharing and failover between links stay on the router until Stage 3.
+  history; sharing and failover between links stay on the router.
 - Backups (built): `backup:run` every night at 02:30 stores the database and uploaded
   files on the `BACKUP_DISK`, compressed and encrypted before they leave the server
   (`EncryptedArchive`), and deletes those older than `BACKUP_KEEP_DAYS`.
@@ -425,18 +441,43 @@ resources/css/app.css      the only place colours, fonts, radius and dark mode a
 
 ### Stage 2 — network depth (months 6–8)
 
-OLT integration (Huawei/ZTE GPON, VSOL/BDCOM EPON), live map with fiber-cut vs power-cut
-detection, NetFlow (GoFlow2 + ClickHouse), CGNAT logging, technician app (jobs and
-location capture), resellers with prepaid wallets.
+Built:
+
+- Technician jobs (`field_jobs`): planned from the customer page, for one technician or
+  anyone in the region. The job page has the phone number, a map link and "Save this
+  place". Finishing a new connection turns the customer on and starts billing.
+- Reseller wallets (`wallet_entries`): a bill paid from the wallet costs the reseller
+  price; when the customer pays you directly, the margin is added as commission. The
+  margin is stored on the bill (`invoices.reseller_margin`, package line only), so a
+  later price change does not alter it. Resellers cannot record cash.
+- Live map and outages: `network:outages` runs every minute and opens an outage when at
+  least 5 customers of a POP, and at least as many as are still online, drop together.
+  The hint only says whether the POP's router still answers.
+- Shortcuts: static IP customers send no reports, so the map cannot count them; if the
+  RADIUS server itself stops, every POP looks down; the default OpenStreetMap tiles are
+  for light use (`MAP_TILE_URL`).
+
+Waiting for equipment or decisions:
+
+- OLT integration (Huawei/ZTE GPON, VSOL/BDCOM EPON): needs an OLT to test on. Only the
+  OLT can tell a fiber cut from a power cut.
+- NetFlow (GoFlow2 + ClickHouse) and CGNAT logging: need servers, routers and the
+  regulator's log rules.
 
 ### Stage 3 — scale and apps (months 9–12)
 
-Flutter customer app, multi-IIG load balancing and failover automation, per-POP
-dashboards, SMS/email campaigns, Reverb if polling becomes heavy.
+Built: SMS to many customers (Customers › tick them or use the filters), sent between
+9 am and 9 pm, once per mobile number.
+
+Waiting: Flutter customer app (put off by the owner), multi-IIG load balancing and
+failover (needs live routers), email campaigns. Reverb is not needed while polling is
+light.
 
 ### Stage 4 — 12+ months
 
-Public partner API, advanced analytics, self-service KYC.
+Built: customers send their own NID (`/portal/nid`); staff still check it.
+
+Waiting: public partner API (no partner yet), advanced analytics.
 
 ## 7. Network integration
 

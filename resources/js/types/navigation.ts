@@ -15,6 +15,8 @@ export type NavItem = {
     exact?: boolean;
     /** Permission area that must be at least "view" for the item to show. */
     area?: string;
+    /** Shown instead to those who may "manage" any of these areas (approvals). */
+    manages?: string[];
     /** Sub-menu entries; the parent opens and closes them. */
     children?: NavItem[];
 };

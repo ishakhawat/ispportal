@@ -28,6 +28,18 @@ class BillingCalendar
         return $this->today()->startOfMonth()->addMonth();
     }
 
+    /** Now, or the next 9 am when it is night. */
+    public function daytime(): CarbonImmutable
+    {
+        $now = $this->settings->now()->toImmutable();
+
+        return match (true) {
+            $now->hour < 9 => $now->setTime(9, 0),
+            $now->hour >= 21 => $now->addDay()->setTime(9, 0),
+            default => $now,
+        };
+    }
+
     /** Customers get bills and reminders by SMS only from 9 am to 9 pm. */
     public function isDaytime(): bool
     {

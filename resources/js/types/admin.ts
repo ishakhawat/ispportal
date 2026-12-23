@@ -1,3 +1,5 @@
+import type { Option } from './auth';
+
 /** A staff member as listed on Admin › Staff. */
 export type StaffRow = {
     id: number;
@@ -82,3 +84,40 @@ export type BillDocument = {
         footer: string | null;
     };
 };
+
+/** What moving a package's customers to another package needs. */
+export type MoveCustomers = {
+    customers: number;
+    /** Above this many, a second person must approve. */
+    limit: number;
+    /** A sentence about a request that waits, or null. */
+    waiting: string | null;
+    /** Where they can go; `customers` is how many of them can. */
+    packages: (Option & { customers: number })[];
+};
+
+/** What staff can do to the customers they tick on the list. */
+export type BulkAction = 'bulk_suspend' | 'bulk_restore' | 'bulk_sms';
+
+/** A technician's visit, as lists show it (App\Models\FieldJob). */
+export type FieldJobSummary = {
+    id: number;
+    type: string;
+    status: StatusValue;
+    technician: string | null;
+    due: string | null;
+    late: boolean;
+};
+
+/** The jobs card on a customer's page. */
+export type CustomerJobs = {
+    latest: FieldJobSummary[];
+    canPlan: boolean;
+    types: Option[];
+    /** Chosen first: a new connection for a waiting customer, else a repair. */
+    type: string;
+    technicians: Option[];
+};
+
+/** Something drawn on a map. */
+export type MapPoint = { key: string; latitude: number; longitude: number };

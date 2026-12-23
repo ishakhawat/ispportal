@@ -2,19 +2,25 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Actions\Customers\ChangeManyCustomers;
 use App\Actions\Customers\SaveCustomer;
 use App\Actions\Customers\StoreKycDocument;
 use App\Actions\Network\KickCustomer;
+use App\Enums\ApprovalAction;
 use App\Enums\AuditAction;
 use App\Enums\ConnectionType;
 use App\Enums\CustomerStatus;
+use App\Enums\FieldJobType;
 use App\Enums\KycDocument;
 use App\Enums\PackageStatus;
+use App\Enums\Scope;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\AssignStaticIpRequest;
+use App\Http\Requests\Admin\ChangeCustomersRequest;
 use App\Http\Requests\Admin\SaveCustomerRequest;
 use App\Models\AuditLog;
 use App\Models\Customer;
+use App\Models\FieldJob;
 use App\Models\Invoice;
 use App\Models\IpBlock;
 use App\Models\Package;
@@ -25,6 +31,7 @@ use App\Support\BillingCalendar;
 use App\Support\Money;
 use App\Support\Settings;
 use App\Support\UsageHistory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
@@ -46,10 +53,9 @@ class CustomerController extends Controller
             'pop' => ['nullable', 'integer'],
         ]);
 
-        $customers = Customer::visibleTo($actor)
-            ->search($filters['search'] ?? null)
-            ->when($filters['status'] ?? null, fn ($query, string $status) => $query->where('status', $status))
-            ->when($filters['pop'] ?? null, fn ($query, int|string $pop) => $query->where('pop_id', $pop))
+        $bulk = $this->bulkActions($actor);
+
+        $customers = $this->matching($actor, $filters)
             ->with(['package:id,name', 'pop:id,name'])
             ->latest('id')
             ->paginate(25)
@@ -63,6 +69,7 @@ class CustomerController extends Controller
                 'package' => $customer->package->name,
                 'pop' => $customer->pop->name,
                 'status' => $this->status($customer->status),
+                'bulk' => array_column(array_filter($bulk, fn (ApprovalAction $action) => $action->fits($customer->status, $customer->suspended_unpaid)), 'value'),
             ]);
 
         /** @var array<string, int> $counts */
@@ -82,7 +89,93 @@ class CustomerController extends Controller
             'statuses' => CustomerStatus::options(),
             'pops' => Pop::options($actor),
             'canCreate' => $actor->can('create', Customer::class),
+            // For "select all"; empty hides the tick boxes.
+            'bulk' => (object) $this->bulkCounts($actor, $filters, $bulk),
+            'bulkLimit' => ChangeManyCustomers::WITHOUT_APPROVAL,
         ]);
+    }
+
+    /** Suspends, restores or texts the ticked customers, or all that match the filters. */
+    public function change(ChangeCustomersRequest $request, ApprovalAction $action, ChangeManyCustomers $change): RedirectResponse
+    {
+        $actor = $this->actor($request);
+        abort_unless(in_array($action, $this->bulkActions($actor), true), 403);
+
+        $all = $request->boolean('all');
+        $customers = $this->matching($actor, $all ? $request->validated() : [])
+            ->when(! $all, fn (Builder $query) => $query->whereKey($request->validated('ids')))
+            ->orderBy('id')->get(['id', 'phone', 'status', 'suspended_unpaid'])
+            ->filter(fn (Customer $customer) => $action->fits($customer->status, $customer->suspended_unpaid));
+        // One SMS to a person, however many connections they have.
+        $ids = array_values(($action === ApprovalAction::BulkSms ? $customers->unique('phone') : $customers)->modelKeys());
+
+        if ($ids === []) {
+            return back()->withErrors(['ids' => __('This no longer applies to any of these customers.')]);
+        }
+
+        $details = $request->safe()->only(['reason', 'message']);
+        $done = $change->handle($action, $actor, $ids, [], $details, $actor);
+
+        if ($done && $action === ApprovalAction::BulkSms) {
+            AuditLog::record(AuditAction::SmsSent, $actor, null, ['customers' => count($ids), ...$details]);
+        }
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => match (true) {
+            ! $done => __('Asked for approval: :what, :count.', ['what' => lcfirst($action->label()), 'count' => trans_choice('1 customer|:count customers', count($ids))]),
+            $action === ApprovalAction::BulkSms && ! $this->calendar->isDaytime() => __('The SMS goes out at 9 am.'),
+            $action === ApprovalAction::BulkSms => __('Sending the SMS to :count.', ['count' => trans_choice('1 customer|:count customers', count($ids))]),
+            count($ids) > ChangeManyCustomers::WITHOUT_APPROVAL => __('Started. This takes a few minutes.'),
+            default => __(':count :done.', ['count' => trans_choice('1 customer|:count customers', count($ids)), 'done' => $action === ApprovalAction::BulkSuspend ? __('suspended') : __('restored')]),
+        }]);
+
+        return back();
+    }
+
+    /**
+     * What this staff member may do to the customers they tick.
+     *
+     * @return list<ApprovalAction>
+     */
+    private function bulkActions(User $actor): array
+    {
+        return array_values(array_filter(ApprovalAction::ON_CUSTOMER_LIST, fn (ApprovalAction $action) => match (true) {
+            ! $actor->can('create', Customer::class) => false,
+            // The company pays for every SMS, so resellers do not send them.
+            $action === ApprovalAction::BulkSms => $actor->role?->scope !== Scope::Own,
+            default => $actor->can('manage-suspend'),
+        }));
+    }
+
+    /**
+     * How many customers matching the filters each action is for.
+     *
+     * @param  array<string, mixed>  $filters
+     * @param  list<ApprovalAction>  $actions
+     * @return array<string, int>
+     */
+    private function bulkCounts(User $actor, array $filters, array $actions): array
+    {
+        $groups = $this->matching($actor, $filters)->toBase()
+            ->selectRaw('status, suspended_unpaid, count(*) as total')
+            ->groupBy('status', 'suspended_unpaid')->get();
+
+        return collect($actions)->mapWithKeys(fn (ApprovalAction $action) => [$action->value => (int) $groups
+            ->filter(fn (object $group) => $action->fits(CustomerStatus::from($group->status), (bool) $group->suspended_unpaid))
+            ->sum('total')])->all();
+    }
+
+    /**
+     * The list's customers.
+     *
+     * @param  array<string, mixed>  $filters
+     * @return Builder<Customer>
+     */
+    private function matching(User $actor, array $filters): Builder
+    {
+        return Customer::visibleTo($actor)
+            ->search($filters['search'] ?? null)
+            ->when($filters['status'] ?? null, fn (Builder $query, string $status) => $query->where('status', $status))
+            ->when($filters['pop'] ?? null, fn (Builder $query, int|string $pop) => $query->where('pop_id', $pop));
     }
 
     public function create(Request $request): Response
@@ -135,6 +228,7 @@ class CustomerController extends Controller
             'currency' => $this->settings->currency()->symbol(),
             'restDays' => IpBlock::REST_DAYS,
             'billing' => Gate::allows('view-billing') ? $this->billing($customer) : null,
+            'jobs' => $this->fieldJobs($customer, $this->actor($request)),
         ]);
     }
 
@@ -182,6 +276,25 @@ class CustomerController extends Controller
             'Cache-Control' => 'private, no-store',
             'X-Content-Type-Options' => 'nosniff',
         ]);
+    }
+
+    /**
+     * The newest technician jobs, and what the "Send a technician" window needs.
+     *
+     * @return array<string, mixed>
+     */
+    private function fieldJobs(Customer $customer, User $actor): array
+    {
+        $canPlan = $actor->can('update', $customer);
+
+        return [
+            'latest' => FieldJob::visibleTo($actor)->where('customer_id', $customer->id)->with('technician:id,name')->latest('id')->limit(5)->get()
+                ->map(fn (FieldJob $job) => $job->summary($this->calendar->today()->toDateString())),
+            'canPlan' => $canPlan,
+            'types' => FieldJobType::options(),
+            'type' => $customer->status === CustomerStatus::Pending ? FieldJobType::Installation->value : FieldJobType::Repair->value,
+            'technicians' => $canPlan ? FieldJobController::technicians($customer) : [],
+        ];
     }
 
     /** Ends the customer's session or DHCP lease so their router connects again. */

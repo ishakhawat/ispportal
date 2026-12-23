@@ -35,6 +35,12 @@ return [
         ],
     ],
 
+    // The live map's pictures. OpenStreetMap's own server is for light use: set your own provider when many staff keep the map open.
+    'map' => [
+        'url' => env('MAP_TILE_URL', 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'),
+        'credit' => env('MAP_TILE_CREDIT', '© OpenStreetMap contributors'),
+    ],
+
     // Addresses on the management VPN, used in the setup commands shown for each router.
     'network' => [
         'radius_address' => env('NETWORK_RADIUS_ADDRESS'),

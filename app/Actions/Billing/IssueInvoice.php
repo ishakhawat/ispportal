@@ -12,6 +12,7 @@ use App\Models\Invoice;
 use App\Models\InvoiceLine;
 use App\Support\BillingCalendar;
 use App\Support\Settings;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 
@@ -94,6 +95,7 @@ class IssueInvoice
                     'subtotal' => $subtotal,
                     'vat' => $vat,
                     'total' => $total,
+                    'reseller_margin' => min($total, $this->margin($customer, $start, $end)),
                     ...($total === 0 ? ['status' => InvoiceStatus::Paid, 'paid_at' => now()] : []),
                 ]);
 
@@ -114,5 +116,18 @@ class IssueInvoice
             // Another run billed this period at the same moment.
             return null;
         }
+    }
+
+    /**
+     * The difference between the customer's and the reseller's price for this period.
+     * shortcut: the package only; an upgrade in the middle of a month earns from the next bill.
+     */
+    private function margin(Customer $customer, CarbonImmutable $start, CarbonImmutable $end): int
+    {
+        $package = $customer->package;
+
+        return $customer->reseller_id === null || $package->reseller_price === null
+            ? 0
+            : max(0, $this->calendar->prorate($package->price, $start, $end) - $this->calendar->prorate($package->reseller_price, $start, $end));
     }
 }

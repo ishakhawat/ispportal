@@ -1,13 +1,17 @@
 <?php
 
 use App\Http\Controllers\Admin\ActivityLogController;
+use App\Http\Controllers\Admin\ApprovalController;
 use App\Http\Controllers\Admin\BillingController;
 use App\Http\Controllers\Admin\CustomerController;
 use App\Http\Controllers\Admin\CustomerImportController;
 use App\Http\Controllers\Admin\DashboardController;
+use App\Http\Controllers\Admin\FieldJobController;
+use App\Http\Controllers\Admin\LiveMapController;
 use App\Http\Controllers\Admin\PackageController;
 use App\Http\Controllers\Admin\PaymentMethodController;
 use App\Http\Controllers\Admin\PopController;
+use App\Http\Controllers\Admin\RegionController;
 use App\Http\Controllers\Admin\ReportController;
 use App\Http\Controllers\Admin\RoleController;
 use App\Http\Controllers\Admin\RouterController;
@@ -16,6 +20,8 @@ use App\Http\Controllers\Admin\StaffController;
 use App\Http\Controllers\Admin\StaticIpController;
 use App\Http\Controllers\Admin\TicketController;
 use App\Http\Controllers\Admin\UpstreamController;
+use App\Http\Controllers\Admin\WalletController;
+use App\Models\Approval;
 use App\Models\Customer;
 use App\Models\Role;
 use App\Models\User;
@@ -38,9 +44,14 @@ Route::middleware(['auth', 'verified', 'two-factor'])->prefix('admin')->group(fu
 
         Route::get('activity', [ActivityLogController::class, 'index'])->name('activity.index')->can('view-activity');
 
+        Route::get('approvals', [ApprovalController::class, 'index'])->name('approvals')->can('viewAny', Approval::class);
+        Route::post('approvals/{approval}/approve', [ApprovalController::class, 'approve'])->name('approvals.approve')->can('approve', 'approval');
+        Route::post('approvals/{approval}/decline', [ApprovalController::class, 'decline'])->name('approvals.decline')->can('decline', 'approval');
+
         Route::get('customers', [CustomerController::class, 'index'])->name('customers.index')->can('viewAny', Customer::class);
         Route::get('customers/create', [CustomerController::class, 'create'])->name('customers.create')->can('create', Customer::class);
         Route::post('customers', [CustomerController::class, 'store'])->name('customers.store')->can('create', Customer::class);
+        Route::post('customers/bulk/{action}', [CustomerController::class, 'change'])->name('customers.bulk')->can('create', Customer::class);
         // Before customers/{customer}, which would otherwise take "import" as an id.
         Route::get('customers/import', [CustomerImportController::class, 'show'])->name('customers.import')->can('create', Customer::class);
         Route::get('customers/import/template', [CustomerImportController::class, 'template'])->name('customers.import.template')->can('create', Customer::class);
@@ -74,6 +85,12 @@ Route::middleware(['auth', 'verified', 'two-factor'])->prefix('admin')->group(fu
         Route::get('billing/invoices/{invoice}', [BillingController::class, 'show'])->name('invoices.show')->can('view-billing');
         Route::post('billing/invoices/{invoice}/payments', [BillingController::class, 'pay'])->name('invoices.pay')->can('manage-billing');
         Route::post('billing/checkouts/{checkout}/refund', [BillingController::class, 'refund'])->name('checkouts.refund')->can('manage-refunds');
+        Route::post('billing/checkouts/{checkout}/refund-approval', [BillingController::class, 'askRefund'])->name('checkouts.refund-approval')->can('manage-refunds');
+
+        Route::get('wallets', [WalletController::class, 'index'])->name('wallets')->can('view-wallets');
+        Route::get('wallets/{reseller}', [WalletController::class, 'show'])->name('wallets.show')->can('view-wallets');
+        Route::post('wallets/{reseller}', [WalletController::class, 'store'])->name('wallets.store')->can('manage-wallets');
+        Route::post('billing/invoices/{invoice}/wallet', [WalletController::class, 'pay'])->name('invoices.pay-from-wallet')->can('view-wallets');
 
         Route::get('reports', [ReportController::class, 'index'])->name('reports')->can('view-reports');
         Route::middleware(['can:view-reports', 'can:view-billing'])->group(function () {
@@ -87,10 +104,21 @@ Route::middleware(['auth', 'verified', 'two-factor'])->prefix('admin')->group(fu
         Route::post('tickets/{ticket}/messages', [TicketController::class, 'reply'])->name('tickets.reply')->can('viewAny', Customer::class);
         Route::post('tickets/{ticket}/close', [TicketController::class, 'close'])->name('tickets.close')->can('viewAny', Customer::class);
 
+        // The controller checks each job: technicians see their own and the free ones.
+        Route::get('jobs', [FieldJobController::class, 'index'])->name('jobs')->can('viewAny', Customer::class);
+        Route::get('jobs/{job}', [FieldJobController::class, 'show'])->name('jobs.show')->can('viewAny', Customer::class);
+        Route::post('customers/{customer}/jobs', [FieldJobController::class, 'store'])->name('jobs.store')->can('update', 'customer');
+        Route::put('jobs/{job}', [FieldJobController::class, 'update'])->name('jobs.update')->can('create', Customer::class);
+        Route::post('jobs/{job}/take', [FieldJobController::class, 'take'])->name('jobs.take')->can('viewAny', Customer::class);
+        Route::post('jobs/{job}/finish', [FieldJobController::class, 'finish'])->name('jobs.finish')->can('viewAny', Customer::class);
+        Route::post('jobs/{job}/cancel', [FieldJobController::class, 'cancel'])->name('jobs.cancel')->can('create', Customer::class);
+
         // POPs are never deleted: customers and routers point at them.
         Route::get('pops', [PopController::class, 'index'])->name('pops.index')->can('view-network');
         Route::post('pops', [PopController::class, 'store'])->name('pops.store')->can('manage-network');
         Route::put('pops/{pop}', [PopController::class, 'update'])->name('pops.update')->can('manage-network');
+        Route::post('regions', [RegionController::class, 'store'])->name('regions.store')->can('manage-regions');
+        Route::put('regions/{region}', [RegionController::class, 'update'])->name('regions.update')->can('manage-regions');
 
         // Packages are archived, never deleted: there is no destroy route.
         Route::get('packages', [PackageController::class, 'index'])->name('packages.index')->can('view-packages');
@@ -98,22 +126,13 @@ Route::middleware(['auth', 'verified', 'two-factor'])->prefix('admin')->group(fu
         Route::post('packages', [PackageController::class, 'store'])->name('packages.store')->can('manage-packages');
         Route::get('packages/{package}/edit', [PackageController::class, 'edit'])->name('packages.edit')->can('view-packages');
         Route::put('packages/{package}', [PackageController::class, 'update'])->name('packages.update')->can('manage-packages');
+        Route::post('packages/{package}/move', [PackageController::class, 'move'])->name('packages.move')->can('manage-packages')->middleware('can:create,'.Customer::class);
 
         Route::get('settings/payment-methods', [PaymentMethodController::class, 'index'])->name('settings.payment-methods.index')->can('view-settings');
         Route::put('settings/payment-methods/{gateway}', [PaymentMethodController::class, 'update'])->name('settings.payment-methods.update')->can('manage-settings');
         Route::get('settings/{group}', [SettingsController::class, 'edit'])->name('settings.edit')->can('view-settings');
         Route::put('settings/{group}', [SettingsController::class, 'update'])->name('settings.update')->can('manage-settings');
 
-        // shortcut: screens not built yet show a "planned" page; each slice in
-        // docs/WORKFLOW.md replaces its line here with the real controller.
-        $planned = [
-            'live-map' => ['Stage 2', 'network'],
-        ];
-
-        foreach ($planned as $path => [$slice, $area]) {
-            Route::inertia($path, 'admin/Planned', ['slice' => $slice])
-                ->name($path)
-                ->can("view-{$area}");
-        }
+        Route::get('live-map', LiveMapController::class)->name('live-map')->can('view-network');
     });
 });

@@ -17,7 +17,7 @@ class PaymentMethodController extends Controller
 {
     public function index(): Response
     {
-        $methods = collect(PaymentGateway::cases())->map(function (PaymentGateway $gateway) {
+        $methods = collect(PaymentGateway::cases())->reject(fn (PaymentGateway $gateway) => $gateway === PaymentGateway::Wallet)->values()->map(function (PaymentGateway $gateway) {
             $method = PaymentMethod::for($gateway);
 
             return [
@@ -45,6 +45,7 @@ class PaymentMethodController extends Controller
 
     public function update(UpdatePaymentMethodRequest $request, PaymentGateway $gateway, UpdatePaymentMethod $update): RedirectResponse
     {
+        abort_if($gateway === PaymentGateway::Wallet, 404);
         $update->handle($gateway, $request->validated());
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __(':method saved.', ['method' => $gateway->label()])]);

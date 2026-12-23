@@ -2,8 +2,11 @@
 
 namespace App\Actions\Billing;
 
+use App\Enums\ApprovalAction;
+use App\Enums\ApprovalStatus;
 use App\Enums\AuditAction;
 use App\Enums\CheckoutStatus;
+use App\Models\Approval;
 use App\Models\AuditLog;
 use App\Models\Checkout;
 use App\Models\User;
@@ -17,7 +20,7 @@ use Illuminate\Validation\ValidationException;
 class RecordRefund
 {
     /**
-     * @throws ValidationException when nothing is due back
+     * @throws ValidationException when nothing is due back, or a second person has not approved a large one
      */
     public function handle(Checkout $checkout, string $reference, User $by): Checkout
     {
@@ -26,6 +29,10 @@ class RecordRefund
 
             if ($checkout->status !== CheckoutStatus::RefundDue) {
                 throw ValidationException::withMessages(['reference' => __('This payment has no refund due.')]);
+            }
+
+            if ($checkout->refundNeedsApproval() && Approval::latestFor($checkout, ApprovalAction::Refund)?->status !== ApprovalStatus::Approved) {
+                throw ValidationException::withMessages(['reference' => __('A second person must approve this refund first.')]);
             }
 
             $checkout->update([

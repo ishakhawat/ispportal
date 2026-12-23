@@ -18,13 +18,20 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int $region_id
  * @property string $name
  * @property string $code
+ * @property float|null $latitude
+ * @property float|null $longitude
  * @property-read Region $region
  */
-#[Fillable(['region_id', 'name', 'code'])]
+#[Fillable(['region_id', 'name', 'code', 'latitude', 'longitude'])]
 class Pop extends Model
 {
     /** @use HasFactory<PopFactory> */
     use HasFactory;
+
+    protected function casts(): array
+    {
+        return ['latitude' => 'float', 'longitude' => 'float'];
+    }
 
     /** @return BelongsTo<Region, $this> */
     public function region(): BelongsTo
@@ -36,6 +43,12 @@ class Pop extends Model
     public function customers(): HasMany
     {
         return $this->hasMany(Customer::class);
+    }
+
+    /** @return HasMany<Router, $this> */
+    public function routers(): HasMany
+    {
+        return $this->hasMany(Router::class);
     }
 
     /**

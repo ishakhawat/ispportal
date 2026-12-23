@@ -5,6 +5,7 @@ import { computed, ref, watch } from 'vue';
 import FileDrop from '@/components/FileDrop.vue';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
+import { t } from '@/lib/i18n';
 
 /**
  * Drop or choose one image, with a preview of the saved or the newly chosen one.
@@ -82,7 +83,7 @@ watch(
                 class="absolute bottom-3 rounded-full bg-primary px-3 py-1 text-sm font-medium whitespace-nowrap text-primary-foreground"
                 aria-hidden="true"
             >
-                {{ over ? 'Drop here' : (addLabel ?? 'Add photo') }}
+                {{ over ? t('Drop here') : (addLabel ?? t('Add photo')) }}
             </span>
         </template>
 
@@ -92,22 +93,28 @@ watch(
                 v-if="file || removed"
                 class="truncate text-sm text-muted-foreground"
             >
-                {{ file ? `New: ${file.name}` : 'Removed when you save.' }}
+                {{
+                    file
+                        ? t('New: :file', { file: file.name })
+                        : t('Removed when you save.')
+                }}
             </p>
             <div v-if="preview || removed" class="flex flex-wrap gap-2">
                 <!-- For mouse and touch; the keyboard has the file input itself. -->
                 <Button v-if="preview" variant="outline" size="sm" as-child>
-                    <label :for="id" class="cursor-pointer">Change</label>
+                    <label :for="id" class="cursor-pointer">{{
+                        t('Change')
+                    }}</label>
                 </Button>
                 <Button
                     v-if="file || removed"
                     type="button"
                     variant="outline"
                     size="sm"
-                    :aria-label="`Undo ${label}`"
+                    :aria-label="`${t('Undo')} ${label}`"
                     @click="undo"
                 >
-                    Undo
+                    {{ t('Undo') }}
                 </Button>
                 <template v-else>
                     <Button variant="outline" size="sm" as-child>

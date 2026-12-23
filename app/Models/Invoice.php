@@ -25,6 +25,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int $subtotal
  * @property int $vat
  * @property int $total
+ * @property int $reseller_margin
  * @property CarbonImmutable|null $paid_at
  * @property CarbonImmutable $created_at
  * @property-read Customer $customer
@@ -44,6 +45,7 @@ class Invoice extends Model
             'subtotal' => 'integer',
             'vat' => 'integer',
             'total' => 'integer',
+            'reseller_margin' => 'integer',
             'paid_at' => 'datetime',
         ];
     }

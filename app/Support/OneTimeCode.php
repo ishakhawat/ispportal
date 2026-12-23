@@ -69,6 +69,12 @@ class OneTimeCode
     /** True once for the right code. A used, expired or too-often-guessed code is gone. */
     public function check(string $key, string $code): bool
     {
+        // One guess at a time: many sent at once would each count as the first.
+        return Cache::lock("sms-code-check:{$key}", 10)->block(5, fn () => $this->guess($key, $code));
+    }
+
+    private function guess(string $key, string $code): bool
+    {
         /** @var array{hash: string, guesses: int, expires: int}|null $stored */
         $stored = Cache::get("sms-code:{$key}");
 

@@ -11,6 +11,8 @@ enum PaymentGateway: string
     case Nagad = 'nagad';
     case SslCommerz = 'sslcommerz';
     case Cash = 'cash';
+    // Paid by a reseller for their customer; never a choice on the pay page or in settings.
+    case Wallet = 'wallet';
 
     public function label(): string
     {
@@ -19,6 +21,7 @@ enum PaymentGateway: string
             self::Nagad => 'Nagad',
             self::SslCommerz => __('Cards (SSLCommerz)'),
             self::Cash => __('Cash'),
+            self::Wallet => __('Reseller'),
         };
     }
 
@@ -29,12 +32,13 @@ enum PaymentGateway: string
             self::Nagad => 'Nagad online payment.',
             self::SslCommerz => 'Visa, Mastercard, Amex and other wallets through SSLCommerz.',
             self::Cash => 'Collected by staff and recorded in the admin console.',
+            self::Wallet => 'Paid from a reseller\'s wallet.',
         };
     }
 
     public function isOnline(): bool
     {
-        return $this !== self::Cash;
+        return ! in_array($this, [self::Cash, self::Wallet], true);
     }
 
     /**
@@ -62,7 +66,7 @@ enum PaymentGateway: string
                 $field('store_id', 'Store ID'),
                 $field('store_password', 'Store password'),
             ],
-            self::Cash => [],
+            self::Cash, self::Wallet => [],
         };
     }
 

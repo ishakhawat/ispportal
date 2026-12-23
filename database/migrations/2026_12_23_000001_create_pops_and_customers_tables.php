@@ -14,6 +14,9 @@ return new class extends Migration
             $table->string('name', 60);
             // Starts every customer code at this POP, e.g. MRP-10234.
             $table->string('code', 6)->unique();
+            // For the live map.
+            $table->decimal('latitude', 9, 6)->nullable();
+            $table->decimal('longitude', 9, 6)->nullable();
             $table->timestamps();
 
             $table->unique(['region_id', 'name']);
@@ -30,6 +33,9 @@ return new class extends Migration
             // Optional, for My account; the router login is pppoe_password.
             $table->string('password')->nullable();
             $table->string('address', 255);
+            // Where a technician stood when finishing a job; for the live map.
+            $table->decimal('latitude', 9, 6)->nullable();
+            $table->decimal('longitude', 9, 6)->nullable();
             // Copied from the POP on save, so region scoping is one indexed column.
             $table->foreignId('region_id')->constrained()->restrictOnDelete();
             $table->foreignId('pop_id')->constrained()->restrictOnDelete();

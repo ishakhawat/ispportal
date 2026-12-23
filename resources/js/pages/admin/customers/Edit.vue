@@ -1,9 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import CustomerController from '@/actions/App/Http/Controllers/Admin/CustomerController';
-import DocumentShape from '@/components/DocumentShape.vue';
 import FormPage from '@/components/FormPage.vue';
-import ImageField from '@/components/ImageField.vue';
+import KycImages from '@/components/KycImages.vue';
 import SelectField from '@/components/SelectField.vue';
 import TextField from '@/components/TextField.vue';
 import {
@@ -305,39 +304,7 @@ const cheaper = computed(() => {
                         autocomplete="off"
                     />
                 </div>
-                <!-- Each grows by its own shape, so all three are equally high. -->
-                <div class="grid gap-6 sm:flex sm:gap-4">
-                    <ImageField
-                        v-for="document in documents"
-                        :id="`customer-${document.key}`"
-                        :key="document.key"
-                        :label="document.label"
-                        :name="document.key"
-                        :url="document.url"
-                        :max-mb="5"
-                        :error="errors[document.key]"
-                        describedby="customer-documents-hint"
-                        :class="
-                            document.key === 'photo'
-                                ? 'w-1/2 sm:w-auto sm:flex-[0.75]'
-                                : 'sm:flex-[1.586]'
-                        "
-                        :box-class="
-                            document.key === 'photo'
-                                ? 'aspect-3/4'
-                                : 'aspect-[1.586]'
-                        "
-                    >
-                        <DocumentShape :kind="document.key" />
-                    </ImageField>
-                </div>
-                <p
-                    id="customer-documents-hint"
-                    class="text-sm text-muted-foreground"
-                >
-                    Click a card or drop a picture on it. A clear phone photo is
-                    fine: JPEG, PNG or WebP, up to 5 MB each.
-                </p>
+                <KycImages :documents="documents" :errors="errors" />
             </CardContent>
         </Card>
     </FormPage>

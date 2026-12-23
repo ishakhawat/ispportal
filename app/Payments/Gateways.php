@@ -16,7 +16,7 @@ class Gateways
             PaymentGateway::Bkash => app(BkashGateway::class),
             PaymentGateway::SslCommerz => app(SslCommerzGateway::class),
             PaymentGateway::Nagad => app(NagadGateway::class),
-            PaymentGateway::Cash => throw new InvalidArgumentException('Cash is not paid online.'),
+            PaymentGateway::Cash, PaymentGateway::Wallet => throw new InvalidArgumentException('Cash is not paid online.'),
         };
     }
 

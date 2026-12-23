@@ -2,6 +2,7 @@
 import { useEventListener } from '@vueuse/core';
 import { ref, watch } from 'vue';
 import InputError from '@/components/InputError.vue';
+import { t } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
 /**
@@ -40,11 +41,17 @@ function problemWith(picked: File): string {
         );
 
     if (!allowed) {
-        return `${picked.name} cannot be used. Choose a ${props.types} file.`;
+        return t(':file cannot be used. Choose a :types file.', {
+            file: picked.name,
+            types: props.types,
+        });
     }
 
     return picked.size > props.maxMb * 1024 * 1024
-        ? `${picked.name} is larger than ${props.maxMb} MB.`
+        ? t(':file is larger than :size MB.', {
+              file: picked.name,
+              size: props.maxMb,
+          })
         : '';
 }
 

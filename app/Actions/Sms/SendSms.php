@@ -28,13 +28,23 @@ class SendSms
             return;
         }
 
+        $this->text($customer, $template['template'] ?? $event->defaultTemplate(), $values);
+    }
+
+    /**
+     * Sends this text with {name}, {customer_id} and {package} filled in.
+     *
+     * @param  array<string, string>  $values
+     */
+    public function text(Customer $customer, string $template, array $values = []): void
+    {
         $placeholders = [
             'name' => $customer->name,
             'customer_id' => (string) $customer->code,
             'package' => $customer->package->name,
             ...$values,
         ];
-        $text = strtr($template['template'] ?? $event->defaultTemplate(), array_combine(
+        $text = strtr($template, array_combine(
             array_map(fn (string $key) => '{'.$key.'}', array_keys($placeholders)),
             $placeholders,
         ));

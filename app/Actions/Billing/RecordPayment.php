@@ -7,6 +7,7 @@ use App\Enums\AuditAction;
 use App\Enums\InvoiceStatus;
 use App\Enums\PaymentGateway;
 use App\Enums\SmsEvent;
+use App\Enums\WalletEntryKind;
 use App\Models\AuditLog;
 use App\Models\Customer;
 use App\Models\Invoice;
@@ -18,14 +19,15 @@ use Illuminate\Validation\ValidationException;
 /**
  * Pays an invoice in full and moves the customer's paid time to the end of its
  * period. The invoice row is locked, so it can never be paid twice. A customer
- * suspended for this bill gets back online.
+ * suspended for this bill gets back online. A reseller pays the bill less their margin
+ * from their wallet; when their customer pays us, the margin goes into it.
  */
 class RecordPayment
 {
-    public function __construct(private BillingAccess $access, private SendSms $sms) {}
+    public function __construct(private BillingAccess $access, private SendSms $sms, private AddWalletEntry $wallet) {}
 
     /**
-     * @throws ValidationException when the invoice is already paid
+     * @throws ValidationException when the invoice is already paid, or the wallet has too little
      */
     public function handle(Invoice $invoice, PaymentGateway $method, ?string $reference, ?User $receivedBy, ?string $gatewayTxnId = null): Payment
     {
@@ -51,6 +53,12 @@ class RecordPayment
 
             // Locked, so it is the customer as they are now: the suspension job may have just run.
             $customer = Customer::query()->lockForUpdate()->findOrFail($invoice->customer_id);
+
+            if ($method === PaymentGateway::Wallet) {
+                $this->wallet->handle((int) $customer->reseller_id, WalletEntryKind::Bill, $invoice->reseller_margin - $invoice->total, $receivedBy, $invoice);
+            } elseif ($customer->reseller_id !== null && $invoice->reseller_margin > 0) {
+                $this->wallet->handle($customer->reseller_id, WalletEntryKind::Commission, $invoice->reseller_margin, null, $invoice);
+            }
 
             if ($customer->expires_at === null || $customer->expires_at->lessThan($invoice->period_end)) {
                 $customer->forceFill(['expires_at' => $invoice->period_end])->save();

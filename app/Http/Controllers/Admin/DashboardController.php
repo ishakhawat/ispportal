@@ -2,16 +2,21 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Enums\ApprovalStatus;
 use App\Enums\CheckoutStatus;
 use App\Enums\CustomerStatus;
+use App\Enums\FieldJobStatus;
 use App\Enums\InvoiceStatus;
 use App\Enums\RouterStatus;
 use App\Enums\TicketStatus;
 use App\Enums\UpstreamStatus;
 use App\Http\Controllers\Controller;
+use App\Models\Approval;
 use App\Models\Checkout;
 use App\Models\Customer;
+use App\Models\FieldJob;
 use App\Models\Invoice;
+use App\Models\Outage;
 use App\Models\Payment;
 use App\Models\Router;
 use App\Models\Ticket;
@@ -156,6 +161,15 @@ class DashboardController extends Controller
         }
 
         if ($actor->can('view-network')) {
+            foreach (Outage::visibleTo($actor)->whereNull('ended_at')->with('pop.routers')->oldest('started_at')->get() as $outage) {
+                $items[] = [
+                    'title' => $this->count($outage->dropped, 'customer')." at {$outage->pop->name} went offline together",
+                    'text' => "Since {$outage->started_at->diffForHumans()}. {$outage->hint()}",
+                    'tone' => 'danger',
+                    'url' => route('admin.live-map', ['pop' => $outage->pop_id]),
+                ];
+            }
+
             foreach (Router::visibleTo($actor)->with('pop:id,name')->where('status', RouterStatus::Unreachable)->orderBy('name')->get() as $router) {
                 $items[] = [
                     'title' => "{$router->name} is unreachable",
@@ -189,6 +203,17 @@ class DashboardController extends Controller
             }
         }
 
+        $approvals = Approval::visibleTo($actor)->where('status', ApprovalStatus::Waiting)->where('requested_by', '!=', $actor->id)->count();
+
+        if ($approvals > 0) {
+            $items[] = [
+                'title' => $this->count($approvals, 'request').' waiting for approval',
+                'text' => 'A colleague needs a second person to say yes.',
+                'tone' => 'warning',
+                'url' => route('admin.approvals'),
+            ];
+        }
+
         if ($actor->can('view-billing')) {
             $refunds = Checkout::visibleTo($actor)->where('status', CheckoutStatus::RefundDue)->count();
 
@@ -214,6 +239,31 @@ class DashboardController extends Controller
                     'url' => route('admin.tickets', ['status' => TicketStatus::Open->value]),
                 ];
             }
+        }
+
+        if ($actor->can('create', Customer::class)) {
+            $unchecked = Customer::visibleTo($actor)->whereNull('kyc_verified_at')->whereNotNull('nid')->whereNotNull('nid_front')->whereNotNull('nid_back')->whereNot('status', CustomerStatus::Closed);
+            $first = (clone $unchecked)->oldest('id')->first();
+
+            if ($first) {
+                $items[] = [
+                    'title' => $this->count($unchecked->count(), 'NID').' to check',
+                    'text' => "Start with {$first->name}. The next one shows here when it is done.",
+                    'tone' => 'neutral',
+                    'url' => route('admin.customers.show', $first),
+                ];
+            }
+        }
+
+        $jobs = FieldJob::query()->where('status', FieldJobStatus::Open)->where('assigned_to', $actor->id)->count();
+
+        if ($jobs > 0) {
+            $items[] = [
+                'title' => $this->count($jobs, 'technician job').' for you',
+                'text' => 'Visits given to you that are not finished.',
+                'tone' => 'warning',
+                'url' => route('admin.jobs', ['status' => FieldJobStatus::Open->value]),
+            ];
         }
 
         if ($actor->can('view-billing')) {

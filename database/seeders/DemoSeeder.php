@@ -2,8 +2,10 @@
 
 namespace Database\Seeders;
 
+use App\Actions\Billing\AddWalletEntry;
 use App\Actions\Billing\RecordPayment;
 use App\Actions\Customers\SaveCustomer;
+use App\Actions\Network\DetectOutages;
 use App\Actions\Network\SaveRouter;
 use App\Actions\Network\SaveUpstreamLink;
 use App\Actions\Packages\SavePackage;
@@ -20,6 +22,8 @@ use App\Enums\BoostSpeed;
 use App\Enums\CheckoutStatus;
 use App\Enums\ConnectionType;
 use App\Enums\CustomerStatus;
+use App\Enums\FieldJobStatus;
+use App\Enums\FieldJobType;
 use App\Enums\InvoiceStatus;
 use App\Enums\PackageStatus;
 use App\Enums\PackageType;
@@ -30,8 +34,10 @@ use App\Enums\TicketCategory;
 use App\Enums\TicketStatus;
 use App\Enums\UpstreamStatus;
 use App\Enums\UpstreamType;
+use App\Enums\WalletEntryKind;
 use App\Models\Checkout;
 use App\Models\Customer;
+use App\Models\FieldJob;
 use App\Models\Invoice;
 use App\Models\IpBlock;
 use App\Models\Package;
@@ -103,7 +109,10 @@ class DemoSeeder extends Seeder
                 $this->history($staff, $packages);
                 $this->tickets($staff['Support agent']);
                 $this->usage();
+                $this->places();
                 $this->sessions();
+                $this->jobs($staff);
+                $this->wallet($staff);
                 $this->refundDue();
             });
         } finally {
@@ -224,12 +233,12 @@ class DemoSeeder extends Seeder
         $saveBlock = app(SaveIpBlock::class);
 
         foreach ([
-            ['DHA', 'Mirpur', 'MRP', RouterStatus::Online, 23],
-            ['DHA', 'Uttara', 'UTR', RouterStatus::HighLoad, 91],
-            ['CTG', 'Agrabad', 'AGB', RouterStatus::Online, 35],
-            ['SYL', 'Zindabazar', 'ZBR', RouterStatus::Unreachable, null],
-        ] as $i => [$region, $name, $code, $status, $cpu]) {
-            $pop = Pop::query()->create(['region_id' => Region::query()->where('code', $region)->firstOrFail()->id, 'name' => $name, 'code' => $code]);
+            ['DHA', 'Mirpur', 'MRP', RouterStatus::Online, 23, 23.8069, 90.3687],
+            ['DHA', 'Uttara', 'UTR', RouterStatus::HighLoad, 91, 23.8759, 90.3795],
+            ['CTG', 'Agrabad', 'AGB', RouterStatus::Online, 35, 22.3252, 91.8123],
+            ['SYL', 'Zindabazar', 'ZBR', RouterStatus::Unreachable, null, 24.8949, 91.8687],
+        ] as $i => [$region, $name, $code, $status, $cpu, $latitude, $longitude]) {
+            $pop = Pop::query()->create(['region_id' => Region::query()->where('code', $region)->firstOrFail()->id, 'name' => $name, 'code' => $code, 'latitude' => $latitude, 'longitude' => $longitude]);
 
             $router = $saveRouter->handle([
                 'pop_id' => $pop->id,
@@ -474,10 +483,55 @@ class DemoSeeder extends Seeder
         app(ApplyFairUse::class)->handle();
     }
 
-    /** Two in three active customers are online now; the demo routers send no accounting of their own. */
+    /** Homes spread around their POP, for the live map. */
+    private function places(): void
+    {
+        foreach (Customer::query()->with('pop')->get() as $customer) {
+            $angle = $customer->id * 2.4;
+            $far = 0.002 + ($customer->id % 7) * 0.0015;
+            $customer->forceFill([
+                'latitude' => round($customer->pop->latitude + sin($angle) * $far, 6),
+                'longitude' => round($customer->pop->longitude + cos($angle) * $far, 6),
+            ])->saveQuietly();
+        }
+    }
+
+    /** @param  array<string, User>  $staff */
+    private function jobs(array $staff): void
+    {
+        $dhaka = Customer::query()->where('region_id', $staff['Field technician']->region_id)->where('status', CustomerStatus::Active)->orderBy('id')->limit(3)->get();
+        $pending = Customer::query()->where('phone', '01700000009')->firstOrFail();
+
+        foreach ([
+            [$pending, FieldJobType::Installation, FieldJobStatus::Open, 1, 'Third floor, call before you come.', null],
+            [$dhaka[0], FieldJobType::Repair, FieldJobStatus::Open, -1, 'Internet drops when it rains.', null],
+            [$dhaka[1], FieldJobType::Other, FieldJobStatus::Open, null, 'Move the router to another room.', null],
+            [$dhaka[2], FieldJobType::Repair, FieldJobStatus::Done, -4, 'No light on the box.', 'Changed the power adapter.'],
+        ] as [$customer, $type, $status, $days, $note, $result]) {
+            FieldJob::query()->create([
+                'customer_id' => $customer->id,
+                'type' => $type,
+                'status' => $status,
+                'assigned_to' => $days === null ? null : $staff['Field technician']->id,
+                'created_by' => $staff['Support agent']->id,
+                'due_on' => $days === null ? null : now()->addDays($days)->toDateString(),
+                'note' => $note,
+                'result' => $result,
+                'finished_at' => $result ? now()->addDays((int) $days) : null,
+            ]);
+        }
+    }
+
+    /** @param  array<string, User>  $staff */
+    private function wallet(array $staff): void
+    {
+        app(AddWalletEntry::class)->handle($staff['Reseller']->id, WalletEntryKind::TopUp, 500000, $staff['Billing officer'], null, null, 'DEMO-TOPUP-1');
+    }
+
+    /** Two in three active customers are online now, except in Zindabazar, which has an outage; the demo routers send no accounting of their own. */
     private function sessions(): void
     {
-        $online = Customer::query()->where('status', CustomerStatus::Active)->whereNotNull('pppoe_username')->orderBy('id')->get()
+        $online = Customer::query()->where('status', CustomerStatus::Active)->whereNotNull('pppoe_username')->with('pop')->orderBy('id')->get()
             ->reject(fn (Customer $customer) => $customer->id % 3 === 0);
 
         DB::table('radacct')->insert($online->map(fn (Customer $customer) => [
@@ -485,8 +539,10 @@ class DemoSeeder extends Seeder
             'acctuniqueid' => "demo-{$customer->id}",
             'username' => $customer->pppoe_username,
             'acctstarttime' => now()->subHours($customer->id % 48 + 1),
-            'acctupdatetime' => now(),
+            // Never reported, so they stay online; Zindabazar went quiet 20 minutes ago.
+            'acctupdatetime' => $customer->pop->code === 'ZBR' ? now()->subMinutes(20) : null,
         ])->all());
+        app(DetectOutages::class)->handle();
     }
 
     /** Someone paid the same bill twice, so the Billing page has a refund to look at. */

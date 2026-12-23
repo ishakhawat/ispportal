@@ -47,7 +47,10 @@ class HandleInertiaRequests extends Middleware
                 'user' => $request->user('web')?->only(['id', 'name', 'email', 'email_verified_at', 'created_at', 'updated_at']),
                 // area => none|view|manage; the menu hides what the user cannot open.
                 // Display only: every route checks its own permission on the server.
-                'access' => $request->user('web')?->role?->permissionMap() ?? [],
+                'access' => [
+                    ...$request->user('web')?->role?->permissionMap() ?? [],
+                    'wallets' => $request->user('web')?->can('view-wallets') ? 'view' : 'none',
+                ],
             ],
             // The customer signed in to the portal, if any: their name for the sidebar.
             'customer' => function () use ($request) {

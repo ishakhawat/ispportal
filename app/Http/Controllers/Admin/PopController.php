@@ -11,6 +11,7 @@ use App\Models\Region;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -36,12 +37,15 @@ class PopController extends Controller
                     'id' => $pop->id,
                     'name' => $pop->name,
                     'code' => $pop->code,
+                    'location' => $pop->latitude === null ? null : "{$pop->latitude}, {$pop->longitude}",
                     'region' => ['id' => $pop->region_id, 'name' => $pop->region->name],
                     'customers' => $pop->getAttribute('customers_count'),
                 ]),
             'regions' => Region::visibleTo($actor)->orderBy('name')->get(['id', 'name'])
                 ->map(fn (Region $region) => ['value' => (string) $region->id, 'label' => $region->name]),
             'canManage' => Gate::allows('manage-network'),
+            // Null for regional staff: regions are the whole company's.
+            'allRegions' => Gate::allows('manage-regions') ? Region::query()->orderBy('name')->get(['id', 'name', 'code']) : null,
         ]);
     }
 
@@ -59,8 +63,17 @@ class PopController extends Controller
         abort_unless(Pop::visibleTo($request->user('web'))->whereKey($pop->id)->exists(), 403);
 
         $before = $this->snapshot($pop);
-        $pop->update($request->validated());
-        AuditLog::record(AuditAction::PopUpdated, $pop, $before, $this->snapshot($pop));
+
+        DB::transaction(function () use ($request, $pop, $before) {
+            $pop->update($request->validated());
+
+            // Customers carry their POP's region: it decides which staff see them.
+            if ($pop->wasChanged('region_id')) {
+                $pop->customers()->update(['region_id' => $pop->region_id]);
+            }
+
+            AuditLog::record(AuditAction::PopUpdated, $pop, $before, $this->snapshot($pop));
+        });
 
         return $this->saved(__('POP :name saved.', ['name' => $pop->name]));
     }

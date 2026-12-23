@@ -4,7 +4,7 @@ How to run the portal on real servers: setup, backups, monitoring and going live
 
 ## 1. Server setup
 
-PHP 8.3+ with the MySQL, GD, sodium, zlib, mbstring and OpenSSL extensions, MySQL 8,
+PHP 8.4.1+ with the MySQL, GD, sodium, zlib, mbstring and OpenSSL extensions, MySQL 8,
 nginx, Node (build only), and the `mysqldump`, `mysql` and `tar` commands.
 
 `.env` on a live system:
@@ -20,6 +20,7 @@ nginx, Node (build only), and the `mysqldump`, `mysql` and `tar` commands.
 | `MAIL_*`                                           | a real mail server: sign-in codes and staff resets use it |
 | `NETWORK_RADIUS_ADDRESS`, `NETWORK_PORTAL_ADDRESS` | the management VPN addresses                              |
 | `RADIUS_KEEP_DAYS`                                 | days to keep connection records: what BTRC asks of you    |
+| `MAP_TILE_URL`, `MAP_TILE_CREDIT`                  | your map provider, when many staff keep the live map open |
 | `BACKUP_KEY`, `BACKUP_DISK`                        | see Backups                                               |
 
 Each release:

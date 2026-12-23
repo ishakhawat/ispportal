@@ -1,11 +1,14 @@
 <script setup lang="ts">
+import { Hourglass } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import PackageController from '@/actions/App/Http/Controllers/Admin/PackageController';
 import FormPage from '@/components/FormPage.vue';
 import InputError from '@/components/InputError.vue';
+import MoveCustomersCard from '@/components/MoveCustomersCard.vue';
 import SelectField from '@/components/SelectField.vue';
 import SwitchField from '@/components/SwitchField.vue';
 import TextField from '@/components/TextField.vue';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import {
     Card,
     CardContent,
@@ -15,7 +18,7 @@ import {
 } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
-import type { Option } from '@/types';
+import type { MoveCustomers, Option } from '@/types';
 
 /** Creates a package, or edits one when `package` is given. */
 const props = defineProps<{
@@ -51,6 +54,10 @@ const props = defineProps<{
     regions: Option[];
     currencySymbol: string;
     canManage: boolean;
+    /** A new price a second person has not approved yet. */
+    waitingPrice: { now: string; new: string; by: string } | null;
+    /** Null when there is no one to move, or this role may not. */
+    move: MoveCustomers | null;
 }>();
 
 // Computed, not read once: after "create", Inertia reuses this page for the
@@ -270,6 +277,15 @@ const rateLines = computed(() =>
                 <CardTitle>Price & rules</CardTitle>
             </CardHeader>
             <CardContent class="grid gap-6">
+                <Alert v-if="waitingPrice">
+                    <Hourglass aria-hidden="true" />
+                    <AlertTitle>A new price waits for approval</AlertTitle>
+                    <AlertDescription>
+                        {{ waitingPrice.by }} asked for {{ waitingPrice.new }}.
+                        Until a second person says yes, the price stays
+                        {{ waitingPrice.now }}.
+                    </AlertDescription>
+                </Alert>
                 <div class="grid gap-4 sm:grid-cols-2">
                     <TextField
                         id="package-price"
@@ -391,5 +407,11 @@ const rateLines = computed(() =>
                 </p>
             </CardContent>
         </Card>
+
+        <MoveCustomersCard
+            v-if="pkg && move"
+            :package-id="pkg.id"
+            :move="move"
+        />
     </FormPage>
 </template>

@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Portal\HomeController;
 use App\Http\Controllers\Portal\LoginController;
+use App\Http\Controllers\Portal\NidController;
 use App\Http\Controllers\Portal\PackageController;
 use App\Http\Controllers\Portal\PasswordController;
 use App\Http\Controllers\Portal\RouterLoginController;
@@ -42,6 +43,8 @@ Route::prefix('portal')->name('portal.')->group(function () {
         Route::get('router', [RouterLoginController::class, 'show'])->name('router');
         Route::post('router/code', [RouterLoginController::class, 'code'])->name('router.code')->middleware('throttle:20,1');
         Route::put('router', [RouterLoginController::class, 'update'])->name('router.update')->middleware('throttle:30,1');
+        Route::get('nid', [NidController::class, 'show'])->name('nid');
+        Route::post('nid', [NidController::class, 'store'])->name('nid.store')->middleware('throttle:10,1');
         Route::get('password', [PasswordController::class, 'show'])->name('password');
         Route::post('password/code', [PasswordController::class, 'code'])->name('password.code')->middleware('throttle:20,1');
         Route::put('password', [PasswordController::class, 'update'])->name('password.update')->middleware('throttle:30,1');

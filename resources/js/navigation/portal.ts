@@ -3,6 +3,7 @@ import {
     Boxes,
     CreditCard,
     House,
+    IdCard,
     KeyRound,
     LifeBuoy,
     LockKeyhole,
@@ -11,6 +12,7 @@ import { t } from '@/lib/i18n';
 import {
     bills,
     home,
+    nid,
     packages,
     password,
     router,
@@ -29,6 +31,7 @@ export const portalNavigation = (): NavGroup[] => [
             { title: t('Usage'), href: usage(), icon: BarChart3 },
             { title: t('Packages'), href: packages(), icon: Boxes },
             { title: t('Router login'), href: router(), icon: KeyRound },
+            { title: t('NID'), href: nid(), icon: IdCard },
             { title: t('Support'), href: support(), icon: LifeBuoy },
             {
                 title: t('Account password'),

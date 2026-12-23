@@ -25,6 +25,8 @@ return new class extends Migration
             $table->integer('subtotal'); // paisa, before VAT
             $table->integer('vat');
             $table->integer('total');
+            // What the reseller earns when this bill is paid, at the prices of the day it was issued.
+            $table->integer('reseller_margin')->default(0);
             $table->timestamp('paid_at')->nullable();
             $table->timestamps();
 

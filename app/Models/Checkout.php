@@ -28,6 +28,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 class Checkout extends Model
 {
+    /** Refunds above this (paisa; online payments are always in taka) need a second person. */
+    public const REFUND_LIMIT = 500_000;
+
     protected $guarded = ['id'];
 
     protected function casts(): array
@@ -39,6 +42,11 @@ class Checkout extends Model
             'status' => CheckoutStatus::class,
             'refunded_at' => 'datetime',
         ];
+    }
+
+    public function refundNeedsApproval(): bool
+    {
+        return $this->amount > self::REFUND_LIMIT;
     }
 
     /** @return BelongsTo<Invoice, $this> */

@@ -1,9 +1,20 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
-import { Eye, Pencil, Plus, Upload } from '@lucide/vue';
+import {
+    Ban,
+    Check,
+    Eye,
+    MessageSquare,
+    Minus,
+    Pencil,
+    Plus,
+    RotateCcw,
+    Upload,
+} from '@lucide/vue';
 import { watchDebounced } from '@vueuse/core';
 import { computed, ref, watch } from 'vue';
 import CustomerImportController from '@/actions/App/Http/Controllers/Admin/CustomerImportController';
+import BulkChangeDialog from '@/components/BulkChangeDialog.vue';
 import Heading from '@/components/Heading.vue';
 import ListFilters from '@/components/ListFilters.vue';
 import ListTable from '@/components/ListTable.vue';
@@ -12,6 +23,8 @@ import SimplePagination from '@/components/SimplePagination.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Label } from '@/components/ui/label';
 import {
     TableBody,
     TableCell,
@@ -21,7 +34,7 @@ import {
     TableRow,
 } from '@/components/ui/table';
 import { create, edit, index, show } from '@/routes/admin/customers';
-import type { Option, Paginated, StatusValue } from '@/types';
+import type { BulkAction, Option, Paginated, StatusValue } from '@/types';
 
 type CustomerRow = {
     id: number;
@@ -32,6 +45,8 @@ type CustomerRow = {
     package: string;
     pop: string;
     status: StatusValue;
+    /** What can be done to them from the list. */
+    bulk: BulkAction[];
 };
 
 const props = defineProps<{
@@ -42,6 +57,10 @@ const props = defineProps<{
     statuses: Option[];
     pops: Option[];
     canCreate: boolean;
+    /** Per action, how many customers matching the filters it is for; empty when this role has none. */
+    bulk: Partial<Record<BulkAction, number>>;
+    /** Above this many at once, a second person must approve. */
+    bulkLimit: number;
 }>();
 
 // Select boxes cannot hold an empty value, so "all" stands for no filter.
@@ -66,6 +85,64 @@ function reload() {
 
 watchDebounced(search, reload, { debounce: 300 });
 watch([status, pop], reload);
+
+const ACTIONS = [
+    { value: 'bulk_sms', label: 'Send SMS', icon: MessageSquare },
+    { value: 'bulk_restore', label: 'Restore', icon: RotateCcw },
+    { value: 'bulk_suspend', label: 'Suspend', icon: Ban },
+] as const;
+
+// Only customers something can be done to can be ticked.
+const tickable = computed(() =>
+    props.customers.data
+        .filter((customer) => customer.bulk.length)
+        .map((customer) => customer.id),
+);
+/** Everyone who can be ticked, on every page. */
+const reachable = computed(() =>
+    Math.max(
+        props.bulk.bulk_sms ?? 0,
+        (props.bulk.bulk_suspend ?? 0) + (props.bulk.bulk_restore ?? 0),
+    ),
+);
+const ticked = ref<number[]>([]);
+/** Everyone who matches the filters, not only this page. */
+const everyone = ref(false);
+const changing = ref<BulkAction | null>(null);
+const chosen = computed(() =>
+    everyone.value ? reachable.value : ticked.value.length,
+);
+const pageTicked = computed(() =>
+    ticked.value.length === 0
+        ? false
+        : ticked.value.length === tickable.value.length || 'indeterminate',
+);
+
+/** How many of the chosen customers an action is for. */
+const counted = (action: BulkAction) =>
+    everyone.value
+        ? (props.bulk[action] ?? 0)
+        : props.customers.data.filter(
+              (customer) =>
+                  ticked.value.includes(customer.id) &&
+                  customer.bulk.includes(action),
+          ).length;
+
+function tick(ids: number[], on: boolean | 'indeterminate') {
+    everyone.value = false;
+    ticked.value = on
+        ? [...new Set([...ticked.value, ...ids])]
+        : ticked.value.filter((id) => !ids.includes(id));
+}
+
+// Another page, search or status shows other people: never keep hidden ones ticked.
+watch(
+    () => props.customers,
+    () => tick(ticked.value, false),
+);
+
+const people = (count: number) =>
+    `${count.toLocaleString()} ${count === 1 ? 'customer' : 'customers'}`;
 
 // Counts change as customers do, so the buttons follow the props.
 const chips = computed(() => [
@@ -121,7 +198,58 @@ const chips = computed(() => [
             />
         </ListFilters>
 
-        <Card class="overflow-hidden py-0">
+        <Card class="gap-0 overflow-hidden py-0">
+            <div
+                v-if="tickable.length"
+                class="flex min-h-14 flex-wrap items-center gap-x-4 gap-y-2 border-b px-4 py-2"
+            >
+                <div class="flex items-center gap-3">
+                    <Checkbox
+                        id="tick-page"
+                        :model-value="pageTicked"
+                        @update:model-value="(on) => tick(tickable, on)"
+                    >
+                        <Minus
+                            v-if="pageTicked === 'indeterminate'"
+                            class="size-3.5 text-foreground"
+                        />
+                        <Check v-else class="size-3.5" />
+                    </Checkbox>
+                    <Label for="tick-page" class="py-2">
+                        {{
+                            chosen
+                                ? `${people(chosen)} selected`
+                                : 'Select customers'
+                        }}
+                    </Label>
+                </div>
+                <Button
+                    v-if="
+                        pageTicked === true &&
+                        !everyone &&
+                        reachable > tickable.length
+                    "
+                    variant="link"
+                    size="sm"
+                    class="px-0"
+                    @click="everyone = true"
+                >
+                    Select all {{ reachable.toLocaleString() }} that match
+                </Button>
+                <div v-if="chosen" class="ml-auto flex flex-wrap gap-2">
+                    <template v-for="action in ACTIONS" :key="action.value">
+                        <Button
+                            v-if="counted(action.value)"
+                            variant="outline"
+                            size="sm"
+                            @click="changing = action.value"
+                        >
+                            <component :is="action.icon" aria-hidden="true" />
+                            {{ action.label }}
+                        </Button>
+                    </template>
+                </div>
+            </div>
             <ListTable class="min-w-[52rem]">
                 <TableHeader>
                     <TableRow>
@@ -141,14 +269,28 @@ const chips = computed(() => [
                         :key="customer.id"
                     >
                         <TableCell>
-                            <Link
-                                :href="show(customer.id)"
-                                class="row-link font-medium underline-offset-4 hover:underline"
-                                >{{ customer.name }}</Link
-                            >
-                            <div class="text-muted-foreground">
-                                {{ customer.code }} ·
-                                {{ customer.login }}
+                            <div class="flex items-start gap-3">
+                                <Checkbox
+                                    v-if="tickable.length"
+                                    class="relative mt-0.5 before:absolute before:-inset-3"
+                                    :aria-label="`Select ${customer.name}`"
+                                    :disabled="!customer.bulk.length"
+                                    :model-value="ticked.includes(customer.id)"
+                                    @update:model-value="
+                                        (on) => tick([customer.id], on)
+                                    "
+                                />
+                                <div class="min-w-0">
+                                    <Link
+                                        :href="show(customer.id)"
+                                        class="row-link font-medium underline-offset-4 hover:underline"
+                                        >{{ customer.name }}</Link
+                                    >
+                                    <div class="text-muted-foreground">
+                                        {{ customer.code }} ·
+                                        {{ customer.login }}
+                                    </div>
+                                </div>
                             </div>
                         </TableCell>
                         <TableCell class="tabular-nums">
@@ -207,5 +349,18 @@ const chips = computed(() => [
         </Card>
 
         <SimplePagination :page="customers" />
+
+        <BulkChangeDialog
+            :action="changing"
+            :count="changing ? counted(changing) : 0"
+            :limit="bulkLimit"
+            :ids="everyone ? null : ticked"
+            :filters="filters"
+            @close="changing = null"
+            @done="
+                changing = null;
+                tick(ticked, false);
+            "
+        />
     </div>
 </template>

@@ -2,19 +2,25 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Actions\Approvals\RequestApproval;
 use App\Actions\Billing\RecordPayment;
 use App\Actions\Billing\RecordRefund;
+use App\Enums\ApprovalAction;
+use App\Enums\ApprovalStatus;
 use App\Enums\CheckoutStatus;
 use App\Enums\InvoiceStatus;
 use App\Enums\PaymentGateway;
+use App\Enums\Scope;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\RecordPaymentRequest;
 use App\Http\Requests\Admin\RecordRefundRequest;
+use App\Models\Approval;
 use App\Models\Checkout;
 use App\Models\Customer;
 use App\Models\Invoice;
 use App\Models\Payment;
 use App\Models\User;
+use App\Models\WalletEntry;
 use App\Support\BillDocument;
 use App\Support\BillingCalendar;
 use App\Support\Money;
@@ -81,13 +87,14 @@ class BillingController extends Controller
                     'method' => $checkout->gateway->label(),
                     'amount' => Money::format($checkout->amount, $checkout->currency),
                     'customer' => ['id' => $checkout->customer->id, 'code' => $checkout->customer->code, 'name' => $checkout->customer->name],
+                    'approval' => $this->refundApproval($checkout),
                 ]),
             'canRefund' => Gate::allows('manage-refunds'),
             'filters' => ['search' => $filters['search'] ?? '', 'status' => $filters['status'] ?? ''],
         ]);
     }
 
-    public function show(Invoice $invoice, BillDocument $document): Response
+    public function show(Request $request, Invoice $invoice, BillDocument $document): Response
     {
         Gate::authorize('view', $invoice->customer);
         $invoice->load(['customer', 'lines', 'payments.receiver:id,name']);
@@ -100,13 +107,15 @@ class BillingController extends Controller
                 'payments' => $bill['payments']->map(fn (array $payment, int $index) => [...$payment, 'by' => $invoice->payments[$index]->receiver?->name]),
             ],
             'customer' => ['id' => $invoice->customer->id, 'paid_until' => $invoice->customer->expires_at?->format('j M Y')],
-            'canPay' => Gate::allows('manage-billing') && $invoice->status === InvoiceStatus::Unpaid,
+            'canPay' => $this->mayTakeCash() && $invoice->status === InvoiceStatus::Unpaid,
+            'wallet' => $this->wallet($invoice, $this->actor($request)),
         ]);
     }
 
     public function pay(RecordPaymentRequest $request, Invoice $invoice, RecordPayment $record): RedirectResponse
     {
         Gate::authorize('view', $invoice->customer);
+        abort_unless($this->mayTakeCash(), 403);
 
         $record->handle($invoice, PaymentGateway::Cash, $request->validated('reference'), $this->actor($request));
 
@@ -130,6 +139,61 @@ class BillingController extends Controller
         ])]);
 
         return back();
+    }
+
+    /** A large refund needs a second person's yes before anyone sends the money. */
+    public function askRefund(Request $request, Checkout $checkout, RequestApproval $ask): RedirectResponse
+    {
+        Gate::authorize('view', $checkout->customer);
+        abort_unless($checkout->status === CheckoutStatus::RefundDue && $checkout->refundNeedsApproval(), 404);
+
+        $approval = $ask->handle(ApprovalAction::Refund, $checkout, $this->actor($request), [], [
+            'invoice' => $checkout->invoice->number,
+            'amount' => $checkout->amount,
+            'method' => $checkout->gateway->value,
+        ]);
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => $approval->status === ApprovalStatus::Waiting
+            ? __('Asked for approval. Send the money only after someone says yes.')
+            : __('Nobody else can approve refunds, so you can go ahead.')]);
+
+        return back();
+    }
+
+    /** A reseller pays us from their wallet; the cash they take from a customer is their own. */
+    private function mayTakeCash(): bool
+    {
+        return Gate::allows('manage-billing') && request()->user('web')?->role?->scope !== Scope::Own;
+    }
+
+    /** @return array{cost: string, margin: string, balance: string, enough: bool}|null null unless their reseller is looking at an unpaid bill */
+    private function wallet(Invoice $invoice, User $actor): ?array
+    {
+        if ($invoice->status !== InvoiceStatus::Unpaid || $actor->role?->scope !== Scope::Own || $invoice->customer->reseller_id !== $actor->id) {
+            return null;
+        }
+
+        $cost = $invoice->total - $invoice->reseller_margin;
+        $balance = WalletEntry::balance($actor->id);
+
+        return [
+            'cost' => $this->money($cost, $invoice),
+            'margin' => $this->money($invoice->reseller_margin, $invoice),
+            'balance' => $this->money($balance, $invoice),
+            'enough' => $balance >= $cost,
+        ];
+    }
+
+    /** @return array{status: string, by: string|null}|null null when nobody has to approve it */
+    private function refundApproval(Checkout $checkout): ?array
+    {
+        if (! $checkout->refundNeedsApproval()) {
+            return null;
+        }
+
+        $approval = Approval::latestFor($checkout, ApprovalAction::Refund);
+
+        return ['status' => $approval->status->value ?? 'none', 'by' => $approval?->requester->name];
     }
 
     /**

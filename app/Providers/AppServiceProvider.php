@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Enums\AccessLevel;
 use App\Enums\Area;
+use App\Enums\Scope;
 use App\Models\User;
 use App\Support\Settings;
 use Carbon\CarbonImmutable;
@@ -43,6 +44,13 @@ class AppServiceProvider extends ServiceProvider
             Gate::define("view-{$area->value}", fn (User $user) => $user->canAccess($area));
             Gate::define("manage-{$area->value}", fn (User $user) => $user->canAccess($area, AccessLevel::Manage));
         }
+
+        // Regions are the whole company's, so regional staff do not change them.
+        Gate::define('manage-regions', fn (User $user) => $user->role?->scope === Scope::All && $user->canAccess(Area::Network, AccessLevel::Manage));
+
+        // Resellers see their own wallet; regional cash collectors see none.
+        Gate::define('view-wallets', fn (User $user) => in_array($user->role?->scope, [Scope::All, Scope::Own], true) && $user->canAccess(Area::Billing));
+        Gate::define('manage-wallets', fn (User $user) => $user->role?->scope === Scope::All && $user->canAccess(Area::Billing, AccessLevel::Manage));
     }
 
     /**

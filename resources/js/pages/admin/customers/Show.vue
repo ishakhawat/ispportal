@@ -4,6 +4,7 @@ import { BadgeCheck, KeyRound, Pencil, Unplug } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
 import CustomerController from '@/actions/App/Http/Controllers/Admin/CustomerController';
 import StaticIpController from '@/actions/App/Http/Controllers/Admin/StaticIpController';
+import CustomerJobsCard from '@/components/CustomerJobsCard.vue';
 import Heading from '@/components/Heading.vue';
 import ReleaseStaticIpButton from '@/components/ReleaseStaticIpButton.vue';
 import SelectField from '@/components/SelectField.vue';
@@ -22,7 +23,13 @@ import { Spinner } from '@/components/ui/spinner';
 import { staticIps } from '@/routes/admin';
 import { edit } from '@/routes/admin/customers';
 import { show as showInvoice } from '@/routes/admin/invoices';
-import type { CustomerKyc, FairUse, Option, StatusValue } from '@/types';
+import type {
+    CustomerJobs,
+    CustomerKyc,
+    FairUse,
+    Option,
+    StatusValue,
+} from '@/types';
 import { formatBytes } from '@/lib/format';
 
 const props = defineProps<{
@@ -72,6 +79,7 @@ const props = defineProps<{
             status: StatusValue;
         }[];
     } | null;
+    jobs: CustomerJobs;
 }>();
 
 // Assigning: the block picks the default price and the address offered.
@@ -309,6 +317,12 @@ const kycReady = computed(
                     </p>
                 </CardContent>
             </Card>
+
+            <CustomerJobsCard
+                class="lg:col-span-2"
+                :customer-id="customer.id"
+                :jobs="jobs"
+            />
 
             <Card v-if="staticIp || canManageIps" class="lg:col-span-2">
                 <CardHeader>

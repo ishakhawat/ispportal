@@ -64,6 +64,8 @@ const props = defineProps<{
         method: string;
         amount: string;
         customer: { id: number; code: string | null; name: string };
+        /** Set for large refunds, which need a second person's yes first. */
+        approval: { status: string; by: string | null } | null;
     }[];
     filters: { search: string; status: string };
 }>();
@@ -146,6 +148,7 @@ watch(status, reload);
                 <p>
                     They arrived after the bill was paid another way. Send each
                     back from the gateway's merchant panel, then record it here.
+                    Large refunds need a second person's approval first.
                 </p>
                 <ul class="mt-2 grid w-full gap-3">
                     <li
@@ -164,18 +167,55 @@ watch(status, reload);
                                 refund.transaction
                             }}</span>
                         </span>
-                        <Button
-                            v-if="canRefund"
-                            variant="outline"
-                            size="sm"
-                            class="text-foreground"
-                            @click="refunding = refund"
-                        >
-                            Record refund
-                            <span class="sr-only"
-                                >to {{ refund.customer.name }}</span
+                        <template v-if="canRefund">
+                            <span v-if="refund.approval?.status === 'waiting'">
+                                Waiting for approval, asked by
+                                {{ refund.approval.by }}
+                            </span>
+                            <Form
+                                v-else-if="
+                                    refund.approval &&
+                                    refund.approval.status !== 'approved'
+                                "
+                                v-bind="
+                                    BillingController.askRefund.form(refund.id)
+                                "
+                                :options="{ preserveScroll: true }"
+                                class="flex flex-wrap items-center gap-2"
+                                v-slot="{ processing }"
                             >
-                        </Button>
+                                <span
+                                    v-if="refund.approval.status === 'declined'"
+                                    >Declined</span
+                                >
+                                <Button
+                                    type="submit"
+                                    variant="outline"
+                                    size="sm"
+                                    class="text-foreground"
+                                    :disabled="processing"
+                                >
+                                    <Spinner v-if="processing" />
+                                    Ask for approval
+                                    <span class="sr-only"
+                                        >to refund
+                                        {{ refund.customer.name }}</span
+                                    >
+                                </Button>
+                            </Form>
+                            <Button
+                                v-else
+                                variant="outline"
+                                size="sm"
+                                class="text-foreground"
+                                @click="refunding = refund"
+                            >
+                                Record refund
+                                <span class="sr-only"
+                                    >to {{ refund.customer.name }}</span
+                                >
+                            </Button>
+                        </template>
                     </li>
                 </ul>
             </AlertDescription>

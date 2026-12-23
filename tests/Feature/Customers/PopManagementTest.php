@@ -3,9 +3,13 @@
 namespace Tests\Feature\Customers;
 
 use App\Enums\AuditAction;
+use App\Enums\Scope;
 use App\Models\AuditLog;
+use App\Models\Customer;
 use App\Models\Pop;
 use App\Models\Region;
+use App\Models\Role;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
@@ -82,5 +86,23 @@ class PopManagementTest extends TestCase
         $this->actingAs($this->staffWithRole('Manager'))
             ->delete('/admin/pops/'.$pop->id)
             ->assertMethodNotAllowed();
+    }
+
+    public function test_a_pop_takes_its_customers_to_its_new_region_and_only_all_region_staff_edit_regions()
+    {
+        $customer = Customer::factory()->create();
+        $pop = $customer->pop;
+        $manager = $this->staffWithRole('Manager');
+
+        $this->actingAs($manager)->post(route('admin.regions.store'), ['name' => 'Cumilla', 'code' => 'cum'])->assertSessionHasNoErrors();
+        $region = Region::query()->where('code', 'CUM')->sole();
+        $this->put(route('admin.pops.update', $pop), ['region_id' => $region->id, 'name' => $pop->name, 'code' => $pop->code])->assertSessionHasNoErrors();
+        $this->put(route('admin.regions.update', $region), ['name' => 'Comilla', 'code' => 'CUM'])->assertSessionHasNoErrors();
+
+        $this->assertSame([$region->id, 'Comilla'], [$customer->refresh()->region_id, $customer->region->name]);
+
+        $regional = User::factory()->staff(Role::factory()->create(['scope' => Scope::Region, 'permissions' => ['network' => 'manage']]), $region)->create();
+        $this->actingAs($regional)->post(route('admin.regions.store'), ['name' => 'Feni', 'code' => 'FEN'])->assertForbidden();
+        $this->get(route('admin.pops.index'))->assertInertia(fn (Assert $page) => $page->where('canManage', true)->where('allRegions', null));
     }
 }
