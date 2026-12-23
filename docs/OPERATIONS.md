@@ -23,6 +23,15 @@ nginx, Node (build only), and the `mysqldump`, `mysql` and `tar` commands.
 | `MAP_TILE_URL`, `MAP_TILE_CREDIT`                  | your map provider, when many staff keep the live map open |
 | `BACKUP_KEY`, `BACKUP_DISK`                        | see Backups                                               |
 
+First install only, after the first release's `migrate`:
+
+```bash
+php artisan db:seed --force   # regions, staff roles and the main admin; no demo data on a live system
+```
+
+It prints the main admin's email and a made-up password, once: save it in a password
+manager. Lost it? Use "Forgot password" at `/login`. Running the seeder again changes nothing.
+
 Each release:
 
 ```bash
@@ -135,7 +144,8 @@ Messages:
 
 People and safety:
 
-- [ ] No demo data: `db:seed` never run here.
+- [ ] `db:seed` run once with `APP_ENV=production`, so there is no demo data.
+- [ ] The main admin's password from `db:seed` is in a password manager, and nowhere else.
 - [ ] Every staff member has their own account, role, region and two-factor sign-in.
 - [ ] Backups go off the server and one was restored.
 - [ ] Both keys are stored away from the servers.

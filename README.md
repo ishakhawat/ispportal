@@ -17,6 +17,12 @@ composer setup   # install, .env, key, migrate, build
 composer dev     # app, queue, logs and Vite
 ```
 
+## Starting data
+
+`php artisan db:seed` adds what every install needs: the regions, the staff roles and the
+main admin (`database/seeders/AdminSeeder.php`). It is safe to run again. In development it
+also adds the demo data below.
+
 ## Demo data
 
 ```bash

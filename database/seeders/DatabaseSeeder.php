@@ -8,7 +8,8 @@ class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
-        $this->call([RegionSeeder::class, RoleSeeder::class]);
+        // Everything a new install needs. Settings and payment methods have defaults in code.
+        $this->call([RegionSeeder::class, RoleSeeder::class, AdminSeeder::class]);
 
         // Development only: staff to sign in as, customers and months of bills to try.
         if (app()->isLocal()) {
