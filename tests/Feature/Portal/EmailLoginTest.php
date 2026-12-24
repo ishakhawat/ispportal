@@ -86,13 +86,14 @@ class EmailLoginTest extends TestCase
         $this->app->setLocale('bn');
         $mail = (new SignInCode('123456', 'Demo Net'))->toMail();
         $this->assertSame('123456 আপনার সাইন ইন কোড', $mail->subject);
+        $this->assertStringContainsString('কারিগরি সহায়তায় Sabiha IT', (string) $mail->render());
     }
 
     private function sentCode(): string
     {
         $code = null;
         Notification::assertSentOnDemand(SignInCode::class, function (SignInCode $notification, array $channels, AnonymousNotifiable $to) use (&$code) {
-            $code = $notification->toMail()->greeting;
+            $code = $notification->toMail()->viewData['code'];
 
             return $to->routes['mail'] === self::EMAIL;
         });

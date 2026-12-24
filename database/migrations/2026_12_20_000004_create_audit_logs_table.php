@@ -18,6 +18,9 @@ return new class extends Migration
             $table->json('after')->nullable();
             $table->string('ip', 45)->nullable();
             $table->timestamp('created_at')->useCurrent()->index();
+
+            // The staff page reads each person's last sign-in.
+            $table->index(['user_id', 'action', 'created_at']);
         });
     }
 

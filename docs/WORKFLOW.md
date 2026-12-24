@@ -91,6 +91,7 @@ resources/js/
   pages/admin/…            one page per admin screen
   pages/portal/…           one page per customer screen
 resources/css/app.css      the only place colours, fonts, radius and dark mode are set
+resources/views/vendor/mail    email layout; its theme css repeats a few app.css colours (emails cannot read variables)
 ```
 
 ## 4. Data model (Stage 1)
@@ -123,11 +124,14 @@ resources/css/app.css      the only place colours, fonts, radius and dark mode a
 - `App\Enums\Area` lists the permission areas (Customers, Suspend & kick, Packages &
   prices, Routers & network, Upstream, Invoices & payments, Refunds, Company & payment
   settings, Staff & roles, Reports, Activity log).
-- `App\Enums\AccessLevel`: `None`, `View`, `Manage`.
+- `App\Enums\AccessLevel`: `None`, `View`, `Manage`. `Area::levels()` lists the ones that
+  make a difference in an area: Refunds has no View, Reports has no Manage.
 - `App\Enums\Scope`: `All`, `Region`, `Own` (resellers).
 - A `Role` stores `area → level`. Gates check, for example, `manage-customers`. The
   Owner role (`is_owner`) has every permission and cannot be edited or deleted.
-- Nobody can hand out more than they hold: a role or a staff member's role must be
+- `Area::needs()`: Suspend & kick and Invoices need View on Customers; Refunds needs View
+  on Invoices. `Area::isCompanyWide()`: only all-region roles manage packages and settings.
+- Nobody can hand out more than they hold, or change a role or person above them: a role or a staff member's role must be
   "within" the editor's own role (every area and the scope). Nobody edits their own
   access; only owners touch owners; there is always at least one active owner.
 - Regional models get an explicit `visibleTo($user)` query scope, called in every
@@ -178,11 +182,14 @@ resources/css/app.css      the only place colours, fonts, radius and dark mode a
 - Activity log: every sign-in (with IP), staff invite, access change and role change,
   with before/after values. Admin › Activity log shows it in words, filtered by action
   and person, limited to the viewer's region.
-- Frontend: Admin › Staff (invite by email link, role, region, turn off, 2FA status),
+- Frontend: Admin › Staff (invite by email link, send it again to someone who never
+  signed in, role, region, turn off, last sign-in from the activity log, 2FA status),
   Admin › Roles & access (permission matrix), Admin › Activity log; the menu hides
   what a role cannot open. Shared `SelectField`, `StatusBadge`, `SimplePagination`.
 - Regions are added and renamed on Admin › POPs (all-region staff with Routers &
   network "manage").
+- Admin › POPs shows a card for each POP, by region: customers online and offline, its
+  worst router, free fiber ports, and whether it is on the map.
 - **Done when:** a support agent gets 403 for refunds, settings and staff; regional
   staff see only their region's staff and activity; the Owner role cannot be edited
   and the last active owner cannot be demoted or turned off; nobody grants more than
@@ -191,11 +198,11 @@ resources/css/app.css      the only place colours, fonts, radius and dark mode a
 
 #### Slice 2 — Settings
 
-- Company (logo: PNG/JPEG/WebP checked by content and redrawn as a 512 px PNG on the
+- Company (logo saved as soon as it is chosen: PNG/JPEG/WebP checked by content and redrawn as a 512 px PNG on the
   public disk; SVG is refused), country & currency (time zone must belong to the
-  country), payment methods (encrypted keys, callback URL, cannot switch on until every
+  country), payment methods (a card each with a switch, keys in a popup; encrypted keys, callback URL, cannot switch on until every
   credential is saved), billing rules, tax & invoices, SMS & notifications (provider,
-  encrypted API key, one template per `SmsEvent`).
+  encrypted API key, one template per `SmsEvent`, which lists the words it can use).
 - Settings are read with `App\Support\Settings::get(SettingGroup)`: saved values over
   the enum's defaults. Every save writes a "Changed settings" activity entry with only
   the changed keys; secrets appear as "(changed)".
@@ -253,6 +260,8 @@ resources/css/app.css      the only place colours, fonts, radius and dark mode a
   broadcast). `Framed-IP-Address` goes in `radreply` and an online session is
   disconnected once to pick it up. Release rests the address for 7 days
   (`IpBlock::REST_DAYS`). The customer page shows IP, mask, gateway and DNS.
+- The page shows a card per block (fullest first) and finds who has an IP by address,
+  customer name or ID. Names of customers outside the viewer's access are never searched.
 - Guards: the block row is locked while picking, `static_ips.ip` and
   `static_ips.customer_id` are unique.
 - Later: customer requests from the portal (Slice 8), keeping a suspended
@@ -263,7 +272,7 @@ resources/css/app.css      the only place colours, fonts, radius and dark mode a
 
 - **Part 1:** `App\Network\RouterDriver` with `RestDriver` (RouterOS v7.9+, HTTPS,
   Basic auth, 3 s connect / 8 s timeout); routers on the Network & bandwidth page
-  (add/edit, region scoped, host must be a private management-VPN IPv4); saving
+  (add/edit, region scoped, host checked against the way it connects); saving
   registers the router in FreeRADIUS `nas` and checks it; `routers:check` every 30 s
   (needs the scheduler: `php artisan schedule:work` locally, cron in production) marks
   Online / High load (CPU ≥ 85%) / Unreachable; per-router setup commands (API user and
@@ -276,13 +285,22 @@ resources/css/app.css      the only place colours, fonts, radius and dark mode a
   or renamed login sends Disconnect, only to sessions open in `radacct`, on the
   router whose host matches `nasipaddress` (setup sets `src-address`). Speeds follow
   night boost: `bandwidth:night-boost` runs every minute and changes only rows that
-  differ. Needs a queue worker (`php artisan queue:work`).
+  differ. Needs a queue worker (`php artisan queue:work --queue=default,low`).
 - **Part 2b:** each router has a RouterOS version: v7 uses `RestDriver`, v6 uses
   `ApiDriver` (API over TLS, port 8729); both extend `RouterOsDriver`, which holds the
   commands once (health, PPPoE kick, DHCP lease end, DNS). Disconnect works for DHCP
   customers by ending their lease. Optional DNS servers per router (up to two IPv4);
   saving sends them to every PPP profile and DHCP network. Blank leaves the router's
   own setting. Setup commands follow the version (`www-ssl` or `api-ssl`).
+- **Part 3:** three ways to connect (`App\Enums\RouterConnection`): same network, WireGuard
+  (the portal picks the address, the router keeps its private key) and public IP.
+  `App\Network\RouterSetup` writes the commands: they may run again, replace only what
+  carries the comment "ISP portal", and stand above the router's own firewall rules. They
+  are fetched when opened and logged, never sent with the page. `RouterTls`: the first
+  certificate a router shows is saved and no other gets the password; over a public IP it
+  must match the code the router printed. `TestRouter` tries the answer, the sign-in,
+  RADIUS and speed changes. This server's addresses are in Network settings (a popup on the same page), not in
+  `.env`. Server steps: OPERATIONS.md, Connecting routers.
 - **Done when:** `Http::fake` tests pass for REST; kick and health check work against
   CHR v6 and v7; commands are built only from validated values.
 
@@ -310,17 +328,19 @@ resources/css/app.css      the only place colours, fonts, radius and dark mode a
   bills active customers 5 days before paid time runs out (new customers at once):
   one bill per customer per period (unique key), package plus static IP lines,
   a short first period prorated to the billing day, VAT added or included per
-  Settings › Tax, numbered `INV-yymm-000123`. A static IP added or released, or an
+  Settings › Tax (that page shows an example bill), numbered `INV-yymm-000123`. A static IP added or released, or an
   upgrade, from mid-period is charged or credited for the days left on the next bill;
   moving down gives nothing back. Billing page (collected this month, unpaid,
   overdue, search and status), bill page with "Record cash payment" (full amount
-  only, the invoice row is locked so it is never paid twice), Billing card on the
+  only, the invoice row is locked so it is never paid twice; gone when Cash is off in
+  Settings › Payment methods), Billing card on the
   customer page. "Paid until" on Add customer and in the import, for customers
   moving from another system.
 - Part 2 (built): SMS through the provider in Settings › SMS (test mode only logs;
   SSL Wireless and BulkSMSBD follow their published APIs), each event switchable
   with its own template, queued after commit and retried. Bills and reminders are
-  texted 9 am–9 pm only; one reminder per bill, "reminder days" before it is due.
+  texted 9 am–9 pm only; one reminder per bill, "reminder days" before it is due
+  (1 to 4, as bills are made 5 days before; 0 sends none).
   `billing:suspend` runs at :05 each hour, so 00:05 local is the first run of a day:
   a bill unpaid past its grace days suspends the customer. Suspended customers still
   log in at 256k with `Mikrotik-Address-List=unpaid`; the router setup commands let
@@ -419,14 +439,17 @@ resources/css/app.css      the only place colours, fonts, radius and dark mode a
 - Reports (built): one calendar month (company time zone) of the last 12, for the
   viewer's scope: active, joined and left (`customers.closed_at`), billed and how much
   of it is paid, collected by method, monthly value of active customers and the average
-  each, unpaid bills by age, all per POP. CSV of bills with VAT and of payments with
-  transaction ids. Amounts and CSV also need Invoices & payments "view".
-- Shortcuts: no charts over several months; BTRC's monthly form and Mushak 6.3 are not
+  each, unpaid bills by age, all per POP (most unpaid first), and a graph of billed and
+  collected by day or for six months. The page keeps the month's figures apart from today's. CSV
+  of bills with VAT and of payments with transaction ids. Amounts and CSV also need
+  Invoices & payments "view".
+- Shortcuts: BTRC's monthly form and Mushak 6.3 are not
   laid out (their current formats must come from the regulator and your accountant).
 - Upstream & IIG (built): any number of links (`upstream_links`: IIG, BDIX or cache),
   each on one router port, with capacity, price per Mbps and contract end.
   `routers:check` also reads each port: up or down, and the speed from how far its byte
-  counters moved since the last check. Ports down and contracts ending within 30 days
+  counters moved since the last check. Capacity counts only links that work, so one
+  that is down is not shown as free. Ports down and contracts ending within 30 days
   show on the dashboard.
 - Shortcuts: "port up" is the cable to the provider, not a ping through it; no traffic
   history; sharing and failover between links stay on the router.
@@ -448,10 +471,14 @@ Built:
   anyone in the region. The job page has the phone number, a map link and "Save this
   place". Finishing a new connection turns the customer on and starts billing.
   Office staff can also paste the place on the customer's form.
+- The billing page opens on unpaid bills, the longest late first. Cash is taken in the
+  list or on the bill with the same form (`CashForm.vue`), always the full amount.
 - Reseller wallets (`wallet_entries`): a bill paid from the wallet costs the reseller
   price; when the customer pays you directly, the margin is added as commission. The
   margin is stored on the bill (`invoices.reseller_margin`, package line only), so a
   later price change does not alter it. Resellers cannot record cash.
+  The list compares each balance with that reseller's unpaid bills and puts those who
+  need a top-up first; staff add or take out money in a popup (`WalletDialog.vue`).
 - Live map and outages: `network:outages` runs every minute and opens an outage when at
   least 5 customers of a POP, and at least as many as are still online, drop together.
   The hint only says whether the POP's router still answers.
@@ -460,6 +487,8 @@ Built:
   box's page or by the technician who finishes the job. Closing a customer or moving them
   to another POP frees the port; a box with customers cannot be deleted. The live map shows
   the zone, its boxes and, when a box is pressed, its customers.
+  The Fiber boxes page draws every port by zone; it finds boxes with someone offline
+  with one query (`PopSessions::offline`), by the same rule as `FiberCheck`.
 - What to check (`FiberCheck`, `FiberFault`) is a guess from who else is offline: one home →
   its cable, everyone on the box → the box or its cable, nobody in the zone → the zone's
   router. Every box is fed straight from its POP; boxes behind other boxes are not modelled.
@@ -516,11 +545,11 @@ Waiting: public partner API (no partner yet), advanced analytics.
       older than `RADIUS_KEEP_DAYS` (400; never under 90). BTRC's licence sets how long
       they must be kept: confirm it. Daily usage is kept.
 8. FreeRADIUS server setup (`mods-available/sql`, dialect `mysql`): its own DB user
-   with `SELECT` on `radcheck, radreply, radgroupcheck, radgroupreply, radusergroup`
+   with `SELECT` on `nas, radcheck, radreply, radgroupcheck, radgroupreply, radusergroup`
    and `SELECT, INSERT, UPDATE` on `radacct, radpostauth`, nothing else. Change the
-   `post-auth` query to store `''` instead of the password. Add each router as a
-   client with its own long random secret; RADIUS traffic stays on the management
-   network.
+   `post-auth` query to store `''` instead of the password. Set
+   `read_clients = yes`: the portal writes each router and its own random secret to `nas`,
+   and FreeRADIUS reads them when it starts.
 9. One PPPoE login, one router: RouterOS ignores a profile's `only-one` when RADIUS is
    used, so FreeRADIUS counts. Uncomment `sql` in the `session` section of the site. In
    `mods-config/sql/main/mysql/queries.conf` replace `simul_count_query` with the one

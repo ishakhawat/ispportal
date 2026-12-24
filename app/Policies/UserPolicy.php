@@ -22,14 +22,14 @@ class UserPolicy
     }
 
     /**
-     * Nobody changes their own access, staff outside their region, or an owner
-     * unless they are an owner themselves.
+     * Nobody changes their own access, staff outside their region, or someone
+     * with more access than they have. Only owners change owners.
      */
     public function update(User $actor, User $staff): bool
     {
         return $this->create($actor)
             && $actor->isNot($staff)
-            && (! $staff->isOwner() || $actor->isOwner())
-            && User::visibleTo($actor)->whereKey($staff->id)->exists();
+            && ($staff->role === null || ($actor->role !== null && $staff->role->isWithin($actor->role)))
+            && $staff->isVisibleTo($actor);
     }
 }

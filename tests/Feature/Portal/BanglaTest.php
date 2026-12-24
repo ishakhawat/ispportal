@@ -20,6 +20,7 @@ class BanglaTest extends TestCase
         'app/Enums/PaymentGateway.php', 'app/Enums/TicketCategory.php', 'app/Enums/TicketStatus.php', 'app/Http/Controllers/Pay',
         'app/Http/Controllers/Portal', 'app/Http/Requests/Portal', 'app/Http/Requests/QuickPayRequest.php',
         'app/Http/Requests/TicketMessageRequest.php', 'app/Models/Invoice.php', 'app/Notifications/SignInCode.php', 'app/Support/OneTimeCode.php',
+        'resources/views/mail/sign-in-code.blade.php',
     ];
 
     public function test_every_text_a_customer_sees_has_a_bangla_translation()

@@ -28,15 +28,16 @@ class SendSms
             return;
         }
 
-        $this->text($customer, $template['template'] ?? $event->defaultTemplate(), $values);
+        $this->text($customer, $template['template'] ?? $event->defaultTemplate(), $values, $event->required() ? 'default' : 'low');
     }
 
     /**
      * Sends this text with {name}, {customer_id} and {package} filled in.
      *
      * @param  array<string, string>  $values
+     * @param  string  $queue  "low" is worked only when "default" is empty: a sign-in code cannot wait behind thousands of bills
      */
-    public function text(Customer $customer, string $template, array $values = []): void
+    public function text(Customer $customer, string $template, array $values = [], string $queue = 'low'): void
     {
         $placeholders = [
             'name' => $customer->name,
@@ -49,7 +50,7 @@ class SendSms
             $placeholders,
         ));
 
-        DeliverSms::dispatch($customer->phone, $text)->afterCommit();
+        DeliverSms::dispatch($customer->phone, $text)->onQueue($queue)->afterCommit();
     }
 
     /** 100050 paisa as "1,000.50"; whole amounts without ".00". The templates say "Tk" themselves. */

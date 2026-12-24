@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\AccessLevel;
 use App\Enums\Area;
+use App\Enums\AuditAction;
 use App\Enums\Scope;
 use Database\Factories\UserFactory;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
@@ -30,6 +31,7 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property-read Region|null $region
  * @property Carbon|null $email_verified_at
  * @property string $password
+ * @property-read Carbon|null $last_sign_in_at only after withLastSignIn()
  * @property string|null $two_factor_secret
  * @property string|null $two_factor_recovery_codes
  * @property Carbon|null $two_factor_confirmed_at
@@ -83,6 +85,19 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
             && $this->role->level($area)->includes($level);
     }
 
+    /**
+     * Adds last_sign_in_at from the activity log; null for someone who never signed in.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeWithLastSignIn(Builder $query): void
+    {
+        $query->select('users.*')->selectSub(
+            AuditLog::query()->selectRaw('max(created_at)')->whereColumn('user_id', 'users.id')->where('action', AuditAction::SignedIn),
+            'last_sign_in_at',
+        )->withCasts(['last_sign_in_at' => 'datetime']);
+    }
+
     public function isOwner(): bool
     {
         return $this->role->is_owner ?? false;
@@ -103,6 +118,16 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
                 ? $query->where('region_id', $viewer->region_id)
                 : $query->whereKey($viewer->id),
             default => $query->whereKey($viewer->id),
+        };
+    }
+
+    /** The same rule as scopeVisibleTo, for one person who is already loaded. */
+    public function isVisibleTo(self $viewer): bool
+    {
+        return match ($viewer->role?->scope) {
+            Scope::All => true,
+            Scope::Region => $viewer->region_id ? $this->region_id === $viewer->region_id : $this->is($viewer),
+            default => $this->is($viewer),
         };
     }
 }

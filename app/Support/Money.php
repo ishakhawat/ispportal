@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Enums\Currency;
+use Illuminate\Support\Str;
 use InvalidArgumentException;
 
 /**
@@ -31,5 +32,11 @@ final class Money
     public static function format(int $minor, Currency $currency): string
     {
         return $currency->symbol().number_format($minor / 100, 2);
+    }
+
+    /** As format(), but whole amounts without ".00": figures on a screen read faster. */
+    public static function short(int $minor, Currency $currency): string
+    {
+        return Str::chopEnd(self::format($minor, $currency), '.00');
     }
 }

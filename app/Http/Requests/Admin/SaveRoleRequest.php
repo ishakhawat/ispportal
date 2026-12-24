@@ -25,7 +25,10 @@ class SaveRoleRequest extends FormRequest
             'description' => ['nullable', 'string', 'max:255'],
             'scope' => ['required', Rule::enum(Scope::class)],
             'permissions' => ['required', 'array:'.implode(',', $areas)],
-            'permissions.*' => ['required', Rule::enum(AccessLevel::class)],
+            'permissions.*' => ['required'],
+            ...collect(Area::cases())->mapWithKeys(fn (Area $area) => [
+                "permissions.{$area->value}" => [Rule::enum(AccessLevel::class)->only($area->levels())],
+            ]),
         ];
     }
 
@@ -48,6 +51,18 @@ class SaveRoleRequest extends FormRequest
 
             if ($actor->role === null || ! $draft->isWithin($actor->role)) {
                 $validator->errors()->add('permissions', __('A role cannot have more access than your own.'));
+            }
+
+            foreach (Area::cases() as $area) {
+                $needs = $area->needs();
+
+                if ($needs && $draft->level($area) !== AccessLevel::None && $draft->level($needs) === AccessLevel::None) {
+                    $validator->errors()->add("permissions.{$area->value}", __('Give at least View on :area too.', ['area' => $needs->label()]));
+                }
+
+                if ($area->isCompanyWide() && $draft->scope !== Scope::All && $this->input("permissions.{$area->value}") === AccessLevel::Manage->value) {
+                    $validator->errors()->add("permissions.{$area->value}", __('Only a role for all regions can manage this.'));
+                }
             }
         }];
     }

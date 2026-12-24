@@ -15,9 +15,11 @@ use App\Models\StaticIp;
 use App\Models\User;
 use App\Support\Money;
 use App\Support\Settings;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -27,52 +29,71 @@ use Inertia\Response;
  */
 class StaticIpController extends Controller
 {
-    public function __construct(private Settings $settings) {}
+    /** The list's filter values: rented addresses, and released ones nobody can get yet. */
+    private const USED = 'used';
 
-    public function index(Request $request): Response
+    private const RESTING = 'resting';
+
+    public function index(Request $request, Settings $settings): Response
     {
         /** @var User $actor */
         $actor = $request->user('web');
-        $currency = $this->settings->currency();
+        $currency = $settings->currency();
+        $timezone = $settings->now()->getTimezone();
+        $filters = $request->validate([
+            'search' => ['nullable', 'string', 'max:100'],
+            'status' => ['nullable', Rule::in([self::USED, self::RESTING])],
+        ]);
+        $status = $filters['status'] ?? self::USED;
 
         $blocks = IpBlock::visibleTo($actor)
-            ->with('router:id,name,pop_id', 'router.pop:id,name')
-            ->withCount(['staticIps as assigned_count' => fn ($query) => $query->whereNotNull('customer_id')])
-            ->withCount(['staticIps as taken_count' => fn ($query) => $query->taken()])
+            ->with(['router:id,name,pop_id', 'router.pop:id,name', 'staticIps' => fn ($query) => $query->taken()->select('id', 'ip_block_id', 'ip', 'customer_id')])
             ->orderBy('network')
             ->get();
 
-        $assigned = StaticIp::query()
-            ->whereNotNull('customer_id')
-            ->whereIn('ip_block_id', $blocks->modelKeys())
-            ->with('customer:id,code,name')
-            ->latest('assigned_at');
+        // Nobody finds a customer here they could not open.
+        $customers = Customer::visibleTo($actor)->when(Gate::denies('viewAny', Customer::class), fn (Builder $query) => $query->whereRaw('1 = 0'));
+        $ips = StaticIp::query()->whereIn('ip_block_id', $blocks->modelKeys());
+        $used = (clone $ips)->whereNotNull('customer_id');
+        $resting = (clone $ips)->taken()->whereNull('customer_id');
+        $income = (int) (clone $used)->sum('price');
 
         return Inertia::render('admin/static-ips/Index', [
-            'stats' => [
-                'in_use' => $blocks->sum('assigned_count'),
-                'usable' => $blocks->sum(fn (IpBlock $block) => $block->usable()),
-                'free' => $blocks->sum(fn (IpBlock $block) => $block->usable() - $block->getAttribute('taken_count')),
-                'income' => Money::format((int) (clone $assigned)->sum('price'), $currency),
-            ],
-            'blocks' => $blocks->map(fn (IpBlock $block) => [
-                'id' => $block->id,
-                'cidr' => $block->cidr(),
-                'gateway' => $block->gateway(),
-                'router' => ['id' => $block->router_id, 'name' => $block->router->name, 'pop' => $block->router->pop->name],
-                'upstream' => $block->upstream,
-                'used' => $block->getAttribute('assigned_count'),
-                'usable' => $block->usable(),
-                'price' => Money::format($block->price, $currency),
-                'price_value' => Money::toDecimal($block->price),
-            ]),
-            'assigned' => $assigned->paginate(50)->withQueryString()->through(fn (StaticIp $staticIp) => [
-                'id' => $staticIp->id,
-                'ip' => $staticIp->ip,
-                'customer' => ['id' => $staticIp->customer_id, 'code' => $staticIp->customer?->code, 'name' => $staticIp->customer?->name],
-                'since' => $staticIp->assigned_at?->format('j M Y'),
-                'price' => Money::format($staticIp->price, $currency),
-            ]),
+            'income' => $income > 0 ? Money::short($income, $currency) : null,
+            // The fullest block first: it is the next one to run out.
+            'blocks' => $blocks->map(function (IpBlock $block) use ($currency) {
+                $used = $block->staticIps->whereNotNull('customer_id')->count();
+
+                return [
+                    'id' => $block->id,
+                    'cidr' => $block->cidr(),
+                    'router' => ['name' => $block->router->name, 'pop' => $block->router->pop->name],
+                    'upstream' => $block->upstream,
+                    'used' => $used,
+                    'resting' => $block->staticIps->count() - $used,
+                    'free' => $block->usable() - $block->staticIps->count(),
+                    'usable' => $block->usable(),
+                    'next_free' => $block->nextFree($block->staticIps->pluck('ip')->all()),
+                    'price' => $block->price > 0 ? Money::short($block->price, $currency) : null,
+                    'price_value' => Money::toDecimal($block->price),
+                ];
+            })->sortBy(fn (array $block) => $block['free'] / $block['usable'])->values(),
+            'counts' => [self::USED => (clone $used)->count(), self::RESTING => (clone $resting)->count()],
+            'ips' => ($status === self::RESTING ? $resting->oldest('released_at') : $used->latest('assigned_at'))
+                ->when($filters['search'] ?? null, fn (Builder $query, string $text) => $query->where(fn (Builder $query) => $query
+                    ->where('ip', 'like', "%{$text}%")
+                    ->orWhereIn('customer_id', (clone $customers)->search($text)->select('id'))))
+                // Null for a customer this staff member may not see.
+                ->with(['customer' => fn ($query) => $query->select('id', 'code', 'name')->whereIn('id', (clone $customers)->select('id'))])
+                ->paginate(50)->withQueryString()->through(fn (StaticIp $staticIp) => [
+                    'id' => $staticIp->id,
+                    'ip' => $staticIp->ip,
+                    'customer' => $staticIp->customer?->only(['id', 'code', 'name']),
+                    'since' => ($staticIp->customer_id ? $staticIp->assigned_at : $staticIp->released_at)?->timezone($timezone)->format('j M Y'),
+                    'free_on' => $staticIp->customer_id ? null : $staticIp->released_at?->addDays(IpBlock::REST_DAYS)->timezone($timezone)->format('j M Y'),
+                    'price' => $staticIp->price > 0 ? Money::short($staticIp->price, $currency) : null,
+                ]),
+            'filters' => ['search' => $filters['search'] ?? '', 'status' => $status],
             'routers' => Router::visibleTo($actor)->with('pop:id,name')->orderBy('name')->get()
                 ->map(fn (Router $router) => ['value' => (string) $router->id, 'label' => "{$router->name} · {$router->pop->name}"]),
             'currency' => $currency->symbol(),
@@ -108,6 +129,7 @@ class StaticIpController extends Controller
     public function release(Request $request, StaticIp $staticIp, ReleaseStaticIp $release): RedirectResponse
     {
         $this->authorizeBlock($request, $staticIp->block);
+        Gate::authorize('view', $staticIp->customer);
         $release->handle($staticIp);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __(':ip released. It rests for :days days before anyone else can get it.', ['ip' => $staticIp->ip, 'days' => IpBlock::REST_DAYS])]);

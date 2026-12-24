@@ -10,6 +10,7 @@ import StatusBadge from '@/components/StatusBadge.vue';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import {
+    DialogBody,
     Dialog,
     DialogClose,
     DialogContent,
@@ -215,27 +216,6 @@ const open = computed({
                         {{ asking.approval.asked_by }}.
                     </DialogDescription>
                 </DialogHeader>
-                <dl class="grid gap-1 text-sm">
-                    <div
-                        v-for="change in asking.approval.changes"
-                        :key="change.label"
-                        class="flex justify-between gap-4"
-                    >
-                        <dt class="text-muted-foreground">
-                            {{ change.label }}
-                        </dt>
-                        <dd class="font-medium tabular-nums">
-                            {{
-                                change.from
-                                    ? `${change.from} to ${change.to}`
-                                    : change.to
-                            }}
-                        </dd>
-                    </div>
-                </dl>
-                <p v-if="asking.answer === 'approve'" class="text-sm">
-                    {{ asking.approval.effect }}
-                </p>
                 <Form
                     v-bind="
                         asking.answer === 'approve'
@@ -250,7 +230,30 @@ const open = computed({
                     @success="asking = null"
                     v-slot="{ errors, processing }"
                 >
-                    <InputError :message="errors.approval" class="mb-4" />
+                    <DialogBody>
+                        <dl class="grid gap-1 text-sm">
+                            <div
+                                v-for="change in asking.approval.changes"
+                                :key="change.label"
+                                class="flex justify-between gap-4"
+                            >
+                                <dt class="text-muted-foreground">
+                                    {{ change.label }}
+                                </dt>
+                                <dd class="font-medium tabular-nums">
+                                    {{
+                                        change.from
+                                            ? `${change.from} to ${change.to}`
+                                            : change.to
+                                    }}
+                                </dd>
+                            </div>
+                        </dl>
+                        <p v-if="asking.answer === 'approve'" class="text-sm">
+                            {{ asking.approval.effect }}
+                        </p>
+                        <InputError :message="errors.approval" />
+                    </DialogBody>
                     <DialogFooter>
                         <DialogClose as-child>
                             <Button type="button" variant="outline"

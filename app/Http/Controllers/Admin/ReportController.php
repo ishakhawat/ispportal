@@ -27,9 +27,12 @@ class ReportController extends Controller
 {
     private const MONTHS = 12;
 
-    public function __construct(private Settings $settings, private BillingCalendar $calendar) {}
+    /** Months in the chart, the picked one last. */
+    private const TREND = 6;
 
-    public function index(Request $request): Response
+    public function __construct(private BillingCalendar $calendar) {}
+
+    public function index(Request $request, Settings $settings): Response
     {
         $months = $this->months();
         $month = $request->validate(['month' => ['nullable', Rule::in(array_keys($months))]])['month'] ?? array_key_first($months);
@@ -37,6 +40,10 @@ class ReportController extends Controller
 
         $customers = $report->customers();
         $money = Gate::allows('view-billing') ? $report->money() : null;
+        $format = fn (int $amount): string => Money::short($amount, $settings->currency());
+        // The number draws the bar, the text is what people read.
+        $bar = fn (array $row): array => [...$row, 'value' => $row['amount'], 'amount' => $format($row['amount'])];
+        $point = fn (array $row): array => [...$row, 'billed_text' => $format($row['billed']), 'collected_text' => $format($row['collected'])];
         $sum = fn (array $rows, string $key): int => array_sum(array_column($rows, $key));
         $active = $sum($customers, 'active');
 
@@ -49,16 +56,20 @@ class ReportController extends Controller
                 'left' => $sum($customers, 'left'),
             ],
             'money' => $money === null ? null : [
-                'billed' => $this->format($sum($money, 'billed')),
-                'collected' => $this->format($sum($money, 'collected')),
-                'unpaid' => $this->format($sum($money, 'unpaid')),
+                'billed' => $format($sum($money, 'billed')),
+                'collected' => $format($sum($money, 'collected')),
+                'unpaid' => $format($sum($money, 'unpaid')),
                 'paid_percent' => $this->percent($sum($money, 'paid'), $sum($money, 'billed')),
-                'monthly_value' => $this->format($sum($customers, 'value')),
-                'average' => $this->format($active === 0 ? 0 : intdiv($sum($customers, 'value'), $active)),
-                'methods' => array_map(fn (array $row) => [...$row, 'amount' => $this->format($row['amount'])], $report->methods()),
-                'ageing' => array_map(fn (array $row) => [...$row, 'amount' => $this->format($row['amount'])], $report->ageing()),
+                'monthly_value' => $format($sum($customers, 'value')),
+                'average' => $format($active === 0 ? 0 : intdiv($sum($customers, 'value'), $active)),
+                'methods' => array_map($bar, $report->methods()),
+                'ageing' => array_map($bar, $report->ageing()),
+                'trend' => array_map($point, $report->trend(self::TREND)),
+                'days' => array_map($point, $report->days()),
+                'currency' => $settings->currency()->symbol(),
             ],
-            'pops' => $report->pops()->map(fn (Pop $pop) => [
+            // Most unpaid first, for those who may see amounts.
+            'pops' => $report->pops()->sortByDesc(fn (Pop $pop) => $money[$pop->id]['unpaid'] ?? 0)->values()->map(fn (Pop $pop) => [
                 'id' => $pop->id,
                 'name' => $pop->name,
                 'region' => $pop->region->name,
@@ -66,10 +77,10 @@ class ReportController extends Controller
                 'joined' => $customers[$pop->id]['joined'],
                 'left' => $customers[$pop->id]['left'],
                 'money' => $money === null ? null : [
-                    'billed' => $this->format($money[$pop->id]['billed']),
+                    'billed' => $format($money[$pop->id]['billed']),
                     'paid_percent' => $this->percent($money[$pop->id]['paid'], $money[$pop->id]['billed']),
-                    'collected' => $this->format($money[$pop->id]['collected']),
-                    'unpaid' => $this->format($money[$pop->id]['unpaid']),
+                    'collected' => $format($money[$pop->id]['collected']),
+                    'unpaid' => $format($money[$pop->id]['unpaid']),
                 ],
             ]),
         ]);
@@ -171,10 +182,5 @@ class ReportController extends Controller
     private function percent(int $part, int $whole): ?int
     {
         return $whole === 0 ? null : intdiv($part * 100, $whole);
-    }
-
-    private function format(int $amount): string
-    {
-        return Money::format($amount, $this->settings->currency());
     }
 }

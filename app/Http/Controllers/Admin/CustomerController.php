@@ -40,10 +40,11 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
+use stdClass;
 
 class CustomerController extends Controller
 {
-    public function __construct(private readonly Settings $settings, private readonly BillingCalendar $calendar, private readonly UsageHistory $usage) {}
+    public function __construct(private readonly Settings $settings, private readonly BillingCalendar $calendar) {}
 
     public function index(Request $request): Response
     {
@@ -105,10 +106,11 @@ class CustomerController extends Controller
         $all = $request->boolean('all');
         $customers = $this->matching($actor, $all ? $request->validated() : [])
             ->when(! $all, fn (Builder $query) => $query->whereKey($request->validated('ids')))
-            ->orderBy('id')->get(['id', 'phone', 'status', 'suspended_unpaid'])
-            ->filter(fn (Customer $customer) => $action->fits($customer->status, $customer->suspended_unpaid));
+            // Plain rows: as models, tens of thousands of customers use up PHP's memory.
+            ->orderBy('id')->toBase()->get(['id', 'phone', 'status', 'suspended_unpaid'])
+            ->filter(fn (stdClass $row) => $action->fits(CustomerStatus::from($row->status), (bool) $row->suspended_unpaid));
         // One SMS to a person, however many connections they have.
-        $ids = array_values(($action === ApprovalAction::BulkSms ? $customers->unique('phone') : $customers)->modelKeys());
+        $ids = array_values(($action === ApprovalAction::BulkSms ? $customers->unique('phone') : $customers)->pluck('id')->map(intval(...))->all());
 
         if ($ids === []) {
             return back()->withErrors(['ids' => __('This no longer applies to any of these customers.')]);
@@ -123,7 +125,7 @@ class CustomerController extends Controller
 
         Inertia::flash('toast', ['type' => 'success', 'message' => match (true) {
             ! $done => __('Asked for approval: :what, :count.', ['what' => lcfirst($action->label()), 'count' => trans_choice('1 customer|:count customers', count($ids))]),
-            $action === ApprovalAction::BulkSms && ! $this->calendar->isDaytime() => __('The SMS goes out at 9 am.'),
+            $action === ApprovalAction::BulkSms && ! $this->calendar->isDaytime() => __('The SMS goes out at 9 AM.'),
             $action === ApprovalAction::BulkSms => __('Sending the SMS to :count.', ['count' => trans_choice('1 customer|:count customers', count($ids))]),
             count($ids) > ChangeManyCustomers::WITHOUT_APPROVAL => __('Started. This takes a few minutes.'),
             default => __(':count :done.', ['count' => trans_choice('1 customer|:count customers', count($ids)), 'done' => $action === ApprovalAction::BulkSuspend ? __('suspended') : __('restored')]),
@@ -191,7 +193,7 @@ class CustomerController extends Controller
         return $this->saved($customer, $password, __('Customer :name added.', ['name' => $customer->name]));
     }
 
-    public function show(Request $request, Customer $customer): Response
+    public function show(Request $request, Customer $customer, UsageHistory $usage): Response
     {
         $customer->load(['package', 'pop.region', 'reseller:id,name', 'kycVerifier:id,name', 'staticIp.block.router']);
         $canManageIps = Gate::allows('manage-network');
@@ -215,12 +217,12 @@ class CustomerController extends Controller
                     'speed' => round($customer->package->download_kbps / 1000, 1).'M / '.round($customer->package->upload_kbps / 1000, 1).'M',
                     'price' => Money::format($customer->package->price, $this->settings->currency()),
                 ],
-                'used_this_month' => $this->usage->thisMonth($customer),
-                'fair_use' => $this->usage->fairUse($customer),
+                'used_this_month' => $usage->thisMonth($customer),
+                'fair_use' => $usage->fairUse($customer),
                 'pop' => $customer->pop->name,
                 'region' => $customer->pop->region->name,
                 'reseller' => $customer->reseller?->name,
-                'since' => $customer->created_at->format('j M Y'),
+                'since' => $customer->created_at->timezone($this->calendar->today()->getTimezone())->format('j M Y'),
                 'kyc' => $this->kyc($customer),
             ],
             'canEdit' => $this->actor($request)->can('update', $customer),
@@ -341,7 +343,7 @@ class CustomerController extends Controller
             'gateway' => $staticIp->block->gateway(),
             'dns' => $staticIp->block->router->dns_servers ? str_replace(',', ', ', $staticIp->block->router->dns_servers) : null,
             'price' => Money::format($staticIp->price, $this->settings->currency()),
-            'since' => $staticIp->assigned_at?->format('j M Y'),
+            'since' => $staticIp->assigned_at?->timezone($this->calendar->today()->getTimezone())->format('j M Y'),
         ];
     }
 
@@ -430,6 +432,7 @@ class CustomerController extends Controller
                     'regions' => $package->regions->pluck('id'),
                 ]),
             'connectionTypes' => ConnectionType::options(),
+            'canSetPaidUntil' => ! $customer && SaveCustomerRequest::maySetPaidUntil($actor),
             'statuses' => $customer
                 ? CustomerStatus::options()
                 : array_slice(CustomerStatus::options(), 0, 2),
@@ -455,7 +458,7 @@ class CustomerController extends Controller
         return [
             'nid' => $this->maskedNid($customer),
             'documents' => $this->documents($customer),
-            'verified_at' => $customer->kyc_verified_at?->format('j M Y'),
+            'verified_at' => $customer->kyc_verified_at?->timezone($this->calendar->today()->getTimezone())->format('j M Y'),
             'verified_by' => $customer->kycVerifier?->name,
         ];
     }
@@ -498,11 +501,5 @@ class CustomerController extends Controller
     private function status(CustomerStatus $status): array
     {
         return ['value' => $status->value, 'label' => $status->label(), 'tone' => $status->tone()];
-    }
-
-    private function actor(Request $request): User
-    {
-        /** @var User */
-        return $request->user('web');
     }
 }

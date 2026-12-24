@@ -28,11 +28,11 @@ enum PaymentGateway: string
     public function description(): string
     {
         return match ($this) {
-            self::Bkash => 'bKash tokenized checkout.',
-            self::Nagad => 'Nagad online payment.',
-            self::SslCommerz => 'Visa, Mastercard, Amex and other wallets through SSLCommerz.',
-            self::Cash => 'Collected by staff and recorded in the admin console.',
-            self::Wallet => 'Paid from a reseller\'s wallet.',
+            self::Bkash => 'Mobile wallet',
+            self::Nagad => 'Mobile wallet',
+            self::SslCommerz => 'Visa, Mastercard, Amex',
+            self::Cash => 'Collected by staff',
+            self::Wallet => 'Paid from a reseller\'s wallet',
         };
     }
 

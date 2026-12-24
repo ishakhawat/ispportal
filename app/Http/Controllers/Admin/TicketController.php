@@ -10,7 +10,6 @@ use App\Http\Requests\TicketMessageRequest;
 use App\Models\Customer;
 use App\Models\Ticket;
 use App\Models\TicketMessage;
-use App\Models\User;
 use App\Support\Settings;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -63,7 +62,7 @@ class TicketController extends Controller
                 'mine' => $message->user_id !== null,
                 'author' => $message->user->name ?? $ticket->customer->name,
                 'body' => $message->body,
-                'at' => $message->created_at->timezone($timezone)->format('j M Y, g:i a'),
+                'at' => $message->created_at->timezone($timezone)->format('j M Y, g:i A'),
             ]),
             'canAnswer' => Gate::allows('update', $ticket->customer),
             'wantsStaticIp' => $ticket->category === TicketCategory::StaticIp && ! $ticket->customer->staticIp()->exists(),
@@ -86,11 +85,5 @@ class TicketController extends Controller
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Ticket closed.')]);
 
         return to_route('admin.tickets', ['status' => TicketStatus::Open->value]);
-    }
-
-    private function actor(Request $request): User
-    {
-        /** @var User */
-        return $request->user('web');
     }
 }

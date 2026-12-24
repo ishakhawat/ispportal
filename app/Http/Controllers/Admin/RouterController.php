@@ -4,15 +4,22 @@ namespace App\Http\Controllers\Admin;
 
 use App\Actions\Network\CheckRouter;
 use App\Actions\Network\SaveRouter;
-use App\Actions\Radius\SyncRadiusLogin;
+use App\Actions\Network\TestRouter;
+use App\Enums\AuditAction;
 use App\Enums\RouterApi;
+use App\Enums\RouterConnection;
+use App\Enums\SettingGroup;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\CheckRouterRequest;
 use App\Http\Requests\Admin\SaveRouterRequest;
+use App\Models\AuditLog;
 use App\Models\Pop;
 use App\Models\Router;
-use App\Models\User;
 use App\Network\Drivers;
 use App\Network\RouterError;
+use App\Network\RouterSetup;
+use App\Support\Settings;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -24,72 +31,80 @@ use Inertia\Response;
  */
 class RouterController extends Controller
 {
-    /**
-     * Payment pages unpaid customers may still open; RouterOS resolves the names.
-     * shortcut: a card's 3-D Secure step runs on the card bank's own site, which is
-     * not listed, so walled-in customers pay by bKash; add hosts as they turn up.
-     */
-    private const PAY_SITES = [
-        'tokenized.pay.bka.sh', 'payment.bkash.com', 'tokenized.sandbox.bka.sh', 'sandbox.payment.bkash.com',
-        'api.mynagad.com', 'sandbox.mynagad.com',
-        'securepay.sslcommerz.com', 'sandbox.sslcommerz.com',
-    ];
+    public function __construct(private readonly Settings $settings) {}
 
     public function index(Request $request): Response
     {
-        /** @var User $actor */
-        $actor = $request->user('web');
         $canManage = Gate::allows('manage-network');
+        $settings = Gate::allows('view-settings') ? $this->settings->get(SettingGroup::Network) : null;
+        $routers = Router::visibleTo($this->actor($request))->with('pop:id,name')->orderBy('name')->get();
+        $checked = $routers->min('checked_at');
 
         return Inertia::render('admin/network/Index', [
-            'routers' => Router::visibleTo($actor)
-                ->with('pop:id,name')
-                ->orderBy('name')
-                ->get()
-                ->map(fn (Router $router) => [
-                    'id' => $router->id,
-                    'name' => $router->name,
-                    'pop' => ['id' => $router->pop_id, 'name' => $router->pop->name],
-                    'host' => $router->host,
-                    'port' => $router->port,
-                    'api' => $router->api->value,
-                    'username' => $router->username,
-                    'verify_tls' => $router->verify_tls,
-                    'dns_servers' => $router->dns_servers,
-                    'status' => ['value' => $router->status->value, 'label' => $router->status->label(), 'tone' => $router->status->tone()],
-                    'version' => $router->version,
-                    'model' => $router->model,
-                    'cpu_load' => $router->cpu_load,
-                    'sessions' => $router->sessions,
-                    'checked' => $router->checked_at?->diffForHumans(),
-                    // Holds the RADIUS secret, so only for staff who may change routers.
-                    'setup' => $canManage ? $this->setup($router) : null,
-                ]),
-            'pops' => Pop::options($actor),
+            'routers' => $routers->map(fn (Router $router) => [
+                'id' => $router->id,
+                'name' => $router->name,
+                'pop' => ['id' => $router->pop_id, 'name' => $router->pop->name],
+                'connection' => ['value' => $router->connection->value, 'label' => $router->connection->label()],
+                'host' => $router->host,
+                'port' => $router->port,
+                'api' => $router->api->value,
+                'username' => $router->username,
+                'verify_tls' => $router->verify_tls,
+                'dns_servers' => $router->dns_servers,
+                'status' => ['value' => $router->status->value, 'label' => $router->status->label(), 'tone' => $router->status->tone()],
+                'problem' => $router->problem,
+                'version' => $router->version,
+                'model' => $router->model,
+                'cpu_load' => $router->cpu_load,
+                'sessions' => $router->sessions,
+                'checked' => $router->checked_at?->diffForHumans(),
+            ]),
+            // The oldest check; they run every 30 seconds, so an old one means they stopped.
+            'stale' => $checked !== null && $checked->lessThan(now()->subMinutes(5)) ? $checked->diffForHumans() : null,
+            'pops' => Pop::options($this->actor($request)),
             'apis' => array_map(fn (RouterApi $api) => ['value' => $api->value, 'label' => $api->label(), 'port' => $api->defaultPort()], RouterApi::cases()),
+            'connections' => array_map(fn (RouterConnection $way) => [
+                'value' => $way->value,
+                'label' => $way->label(),
+                'hint' => $way->hint(),
+                'missing' => $canManage || $settings !== null ? $way->missingSettings($this->settings->get(SettingGroup::Network)) : [],
+            ], RouterConnection::cases()),
             'canManage' => $canManage,
+            'settings' => $settings,
+            'canManageSettings' => Gate::allows('manage-settings'),
         ]);
     }
 
-    public function store(SaveRouterRequest $request, SaveRouter $save, CheckRouter $check, Drivers $drivers): RedirectResponse
+    public function store(SaveRouterRequest $request, SaveRouter $save): RedirectResponse
     {
         $router = $save->handle($request->values());
 
-        return $this->checked($router, $check, __('Router :name added.', ['name' => $router->name]), $this->pushDns($router, $drivers));
+        return $this->runCommands($router, __('Router :name added. Now run its commands.', ['name' => $router->name]));
     }
 
     public function update(SaveRouterRequest $request, Router $router, SaveRouter $save, CheckRouter $check, Drivers $drivers): RedirectResponse
     {
         $this->authorizeScope($request, $router);
-        $save->handle($request->values(), $router);
+        $save->handle($request->values(), $router, $request->boolean('new_certificate'));
 
-        return $this->checked($router, $check, __('Router :name saved.', ['name' => $router->name]), $this->pushDns($router, $drivers));
+        // The router still has the old settings, or must show its certificate again.
+        if ($request->boolean('new_certificate') || $router->wasChanged(['connection', 'host', 'port', 'api', 'username', 'password'])) {
+            return $this->runCommands($router, __('Router :name saved. Now run its commands again.', ['name' => $router->name]));
+        }
+
+        $problem = $this->pushDns($router, $drivers) ?? $check->handle($router);
+        Inertia::flash('toast', $problem === null
+            ? ['type' => 'success', 'message' => __('Router :name saved.', ['name' => $router->name])]
+            : ['type' => 'warning', 'message' => __('Router :name saved.', ['name' => $router->name]).' '.$problem]);
+
+        return to_route('admin.network');
     }
 
     /** Sends newly saved DNS servers to the router; returns why it failed, or null. */
     private function pushDns(Router $router, Drivers $drivers): ?string
     {
-        if ($router->dns_servers === null || ! ($router->wasRecentlyCreated || $router->wasChanged('dns_servers'))) {
+        if ($router->dns_servers === null || ! $router->wasChanged('dns_servers')) {
             return null;
         }
 
@@ -98,31 +113,58 @@ class RouterController extends Controller
 
             return null;
         } catch (RouterError $e) {
-            return __('DNS servers were not sent (:error). Save again to retry.', ['error' => rtrim($e->getMessage(), '.')]);
+            return __('DNS servers were not sent (:error). Run the commands in Setup to send them.', ['error' => rtrim($e->getMessage(), '.')]);
         }
     }
 
-    public function check(Request $request, Router $router, CheckRouter $check): RedirectResponse
+    /** Opens the commands of the router just saved. */
+    private function runCommands(Router $router, string $message): RedirectResponse
     {
-        $this->authorizeScope($request, $router);
+        Inertia::flash('toast', ['type' => 'success', 'message' => $message]);
+        Inertia::flash('router_commands', $router->id);
 
-        return $this->checked($router, $check, null);
+        return to_route('admin.network');
     }
 
-    /** Checks the router now and says how it went, with any earlier problem first. */
-    private function checked(Router $router, CheckRouter $check, ?string $saved, ?string $problem = null): RedirectResponse
+    /**
+     * The setup commands, with the router's password and secret in them. Sent only when
+     * someone opens them, never with the page (browsers keep that), and logged.
+     */
+    public function setup(Request $request, Router $router, RouterSetup $setup): JsonResponse
     {
-        $error = $check->handle($router);
-        $saved = trim($saved.' '.$problem);
+        $this->authorizeScope($request, $router);
+        $missing = $router->connection->missingSettings($this->settings->get(SettingGroup::Network));
 
-        Inertia::flash('toast', $error === null && $problem === null
-            ? ['type' => 'success', 'message' => trim($saved.' '.__(':name is :status: CPU :cpu%, :sessions sessions.', [
-                'name' => $router->name,
-                'status' => strtolower($router->status->label()),
-                'cpu' => $router->cpu_load,
-                'sessions' => number_format((int) $router->sessions),
-            ]))]
-            : ['type' => 'warning', 'message' => trim($saved.' '.$error)]);
+        if ($missing === []) {
+            AuditLog::record(AuditAction::RouterCommandsViewed, $router, null, ['name' => $router->name]);
+        }
+
+        return response()->json([
+            'missing' => $missing,
+            'commands' => $missing === [] ? $setup->commands($router) : null,
+            'server' => $setup->server($router),
+            // Whether the code the commands print is still needed before a check can work.
+            'needs_code' => match ($router->connection) {
+                RouterConnection::Lan => false,
+                RouterConnection::WireGuard => $router->wireguard_key === null,
+                RouterConnection::PublicIp => $router->certificate === null && ! $router->verify_tls,
+            },
+        ])->header('Cache-Control', 'no-store');
+    }
+
+    public function check(CheckRouterRequest $request, Router $router, TestRouter $test): RedirectResponse
+    {
+        $this->authorizeScope($request, $router);
+        $code = $request->validated('code');
+
+        if ($code !== null && $router->connection === RouterConnection::WireGuard) {
+            $router->forceFill(['wireguard_key' => $code])->save();
+        }
+
+        Inertia::flash('router_check', [
+            'id' => $router->id,
+            'checks' => $test->handle($router, $router->connection === RouterConnection::PublicIp ? $code : null),
+        ]);
 
         return to_route('admin.network');
     }
@@ -130,39 +172,6 @@ class RouterController extends Controller
     private function authorizeScope(Request $request, Router $router): void
     {
         // Staff outside the router's region may not touch it, even with the id.
-        abort_unless(Router::visibleTo($request->user('web'))->whereKey($router->id)->exists(), 403);
-    }
-
-    /** RouterOS commands that let the portal and FreeRADIUS work with this router. */
-    private function setup(Router $router): string
-    {
-        $radius = config('services.network.radius_address') ?: '<RADIUS server IP>';
-        $portal = config('services.network.portal_address') ?: '<portal IP>';
-        $list = SyncRadiusLogin::UNPAID_LIST;
-        // v6 has no REST API: the portal uses the API over TLS instead.
-        [$policy, $service] = $router->api === RouterApi::Rest ? ['read,write,api,rest-api', 'www-ssl'] : ['read,write,api', 'api-ssl'];
-
-        return implode("\n", [
-            '# API user the portal signs in with (type the password you saved here)',
-            "/user group add name=portal policy={$policy}",
-            "/user add name={$router->username} group=portal address={$portal}/32 password=<password>",
-            '# TLS for the API, reachable only from the portal',
-            '/certificate add name=portal-api common-name=portal-api days-valid=3650',
-            '/certificate sign portal-api',
-            "/ip service set {$service} certificate=portal-api address={$portal}/32 port={$router->port} disabled=no",
-            '# RADIUS: logins, accounting and speed changes',
-            "/radius add address={$radius} secret={$router->radius_secret} src-address={$router->host} service=ppp,dhcp timeout=3s comment=\"ISP portal\"",
-            '/radius incoming set accept=yes',
-            '/ppp aaa set use-radius=yes accounting=yes interim-update=5m',
-            '# Unpaid customers: RADIUS puts them in this list; they reach only DNS and the portal,',
-            '# the payment pages, and web pages open the portal. If you have your own forward rules,',
-            '# move these 4 above them.',
-            ...array_map(fn (string $host) => "/ip firewall address-list add list=pay-sites address={$host} comment=\"ISP portal: unpaid\"", self::PAY_SITES),
-            "/ip firewall filter add chain=forward src-address-list={$list} protocol=udp dst-port=53 action=accept comment=\"ISP portal: unpaid\"",
-            "/ip firewall filter add chain=forward src-address-list={$list} dst-address={$portal} action=accept comment=\"ISP portal: unpaid\"",
-            "/ip firewall filter add chain=forward src-address-list={$list} dst-address-list=pay-sites action=accept comment=\"ISP portal: unpaid\"",
-            "/ip firewall filter add chain=forward src-address-list={$list} action=reject reject-with=icmp-admin-prohibited comment=\"ISP portal: unpaid\"",
-            "/ip firewall nat add chain=dstnat src-address-list={$list} protocol=tcp dst-port=80 action=dst-nat to-addresses={$portal} to-ports=80 comment=\"ISP portal: unpaid\"",
-        ]);
+        abort_unless(Router::visibleTo($this->actor($request))->whereKey($router->id)->exists(), 403);
     }
 }

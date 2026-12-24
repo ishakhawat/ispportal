@@ -15,6 +15,7 @@ import {
     CardTitle,
 } from '@/components/ui/card';
 import {
+    DialogBody,
     Dialog,
     DialogClose,
     DialogContent,
@@ -101,23 +102,24 @@ watch(open, () => (type.value = props.jobs.type));
             <Form
                 v-bind="FieldJobController.store.form(customerId)"
                 :options="{ preserveScroll: true }"
-                class="grid gap-4"
                 @success="open = false"
                 v-slot="{ errors, processing }"
             >
-                <SelectField
-                    id="job-type"
-                    v-model="type"
-                    name="type"
-                    label="Kind of visit"
-                    :options="jobs.types"
-                    :error="errors.type"
-                />
-                <JobPlanFields
-                    :technicians="jobs.technicians"
-                    :note="note"
-                    :errors="errors"
-                />
+                <DialogBody>
+                    <SelectField
+                        id="job-type"
+                        v-model="type"
+                        name="type"
+                        label="Kind of visit"
+                        :options="jobs.types"
+                        :error="errors.type"
+                    />
+                    <JobPlanFields
+                        :technicians="jobs.technicians"
+                        :note="note"
+                        :errors="errors"
+                    />
+                </DialogBody>
                 <DialogFooter>
                     <DialogClose as-child>
                         <Button type="button" variant="outline">Cancel</Button>

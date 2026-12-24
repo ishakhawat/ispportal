@@ -109,6 +109,48 @@ final readonly class MonthlyReport
         return $rows;
     }
 
+    /**
+     * Billed and collected in this month and the ones before it, oldest first.
+     *
+     * @return list<array{name: string, label: string, billed: int, collected: int}>
+     */
+    public function trend(int $months): array
+    {
+        return array_map(function (int $ago): array {
+            $month = $this->month->subMonths($ago);
+            $report = new self($this->viewer, $month, $this->today);
+
+            return [
+                'name' => $month->format('F Y'),
+                'label' => $month->format('M'),
+                'billed' => (int) $report->bills()->sum('total'),
+                'collected' => (int) $report->payments()->sum('amount'),
+            ];
+        }, range($months - 1, 0));
+    }
+
+    /**
+     * Billed and collected on each day of the month, up to today.
+     *
+     * @return list<array{name: string, label: string, billed: int, collected: int}>
+     */
+    public function days(): array
+    {
+        $billed = $this->sumPerDay($this->bills(), 'created_at', 'total');
+        $collected = $this->sumPerDay($this->payments(), 'paid_at', 'amount');
+
+        return array_map(function (int $number) use ($billed, $collected): array {
+            $day = $this->month->setDay($number);
+
+            return [
+                'name' => $day->format('j F Y'),
+                'label' => $day->format('j M'),
+                'billed' => $billed[$number] ?? 0,
+                'collected' => $collected[$number] ?? 0,
+            ];
+        }, range(1, $this->month->isSameMonth($this->today) ? $this->today->day : $this->month->daysInMonth));
+    }
+
     /** @return list<array{method: string, count: int, amount: int}> */
     public function methods(): array
     {
@@ -180,6 +222,30 @@ final readonly class MonthlyReport
     private function perPop(Builder $customers): array
     {
         return $customers->toBase()->groupBy('pop_id')->selectRaw('pop_id, count(*) as total')->pluck('total', 'pop_id')->map(fn ($total) => (int) $total)->all();
+    }
+
+    /**
+     * The database adds up per minute and PHP puts each minute on its local day: SQL
+     * has no time zones that work on every database, and some zones are 30 or 45
+     * minutes off the hour.
+     *
+     * @param  Builder<Invoice>|Builder<Payment>  $query
+     * @param  literal-string  $time
+     * @param  literal-string  $column
+     * @return array<int, int> by day of the month
+     */
+    private function sumPerDay(Builder $query, string $time, string $column): array
+    {
+        $days = [];
+        $minutes = $query->toBase()->selectRaw("substr({$time}, 1, 16) as minute, sum({$column}) as total")
+            ->groupByRaw("substr({$time}, 1, 16)")->pluck('total', 'minute');
+
+        foreach ($minutes as $minute => $total) {
+            $day = CarbonImmutable::parse($minute, 'UTC')->setTimezone($this->month->getTimezone())->day;
+            $days[$day] = ($days[$day] ?? 0) + (int) $total;
+        }
+
+        return $days;
     }
 
     /**

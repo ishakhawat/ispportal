@@ -14,6 +14,7 @@ import {
     CardTitle,
 } from '@/components/ui/card';
 import {
+    DialogBody,
     Dialog,
     DialogClose,
     DialogContent,
@@ -176,7 +177,9 @@ function choose(upgrade: Upgrade) {
                 @success="open = false"
                 v-slot="{ errors, processing }"
             >
-                <InputError :message="errors.package" class="mb-4" />
+                <DialogBody v-if="errors.package">
+                    <InputError :message="errors.package" />
+                </DialogBody>
                 <DialogFooter>
                     <DialogClose as-child>
                         <Button type="button" variant="outline">{{

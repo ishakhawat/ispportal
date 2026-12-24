@@ -31,7 +31,7 @@ use Inertia\Response;
 
 class PackageController extends Controller
 {
-    public function __construct(private readonly Settings $settings) {}
+    public function __construct(private readonly Settings $settings, private readonly BuildRateLimit $rateLimit) {}
 
     public function index(Request $request): Response
     {
@@ -167,7 +167,6 @@ class PackageController extends Controller
 
     private function form(?Package $package, ?User $actor): Response
     {
-        $rateLimit = app(BuildRateLimit::class);
         $approval = $package ? Approval::latestFor($package, ApprovalAction::PriceChange) : null;
 
         return Inertia::render('admin/packages/Edit', [
@@ -193,9 +192,9 @@ class PackageController extends Controller
                 'regions' => $package->regions()->pluck('regions.id')->map(fn ($id) => (string) $id)->all(),
                 // What RADIUS sends the router in each state, built by the one Action the network code uses.
                 'rate_limits' => array_filter([
-                    'normal' => $rateLimit->handle($package),
-                    'boosted' => $package->night_boost ? $rateLimit->handle($package, boosted: true) : null,
-                    'over_fair_use' => $package->fair_use_gb && $package->after_limit !== AfterLimit::NotifyOnly ? $rateLimit->handle($package, overFairUse: true) : null,
+                    'normal' => $this->rateLimit->handle($package),
+                    'boosted' => $package->night_boost ? $this->rateLimit->handle($package, boosted: true) : null,
+                    'over_fair_use' => $package->fair_use_gb && $package->after_limit !== AfterLimit::NotifyOnly ? $this->rateLimit->handle($package, overFairUse: true) : null,
                 ]),
             ] : null,
             'waitingPrice' => $approval?->status === ApprovalStatus::Waiting ? [

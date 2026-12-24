@@ -3,12 +3,16 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Enums\AuditAction;
+use App\Enums\RouterStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\SavePopRequest;
 use App\Models\AuditLog;
+use App\Models\Customer;
+use App\Models\FiberBox;
 use App\Models\Pop;
 use App\Models\Region;
-use App\Models\User;
+use App\Models\Router;
+use App\Support\PopSessions;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -18,36 +22,73 @@ use Inertia\Response;
 
 /**
  * POPs: the places in each region where customers' lines meet the network.
- * They are never deleted: customers and, later, routers point at them.
+ * They are never deleted: customers and routers point at them.
  */
 class PopController extends Controller
 {
-    public function index(Request $request): Response
+    public function index(Request $request, PopSessions $sessions): Response
     {
-        /** @var User $actor */
-        $actor = $request->user('web');
+        $actor = $this->actor($request);
+        $online = $sessions->perPop();
+        $offline = $sessions->offline()->groupBy('pop_id')->selectRaw('pop_id, count(*) as total')->pluck('total', 'pop_id');
+        $boxes = FiberBox::visibleTo($actor)->toBase()->groupBy('pop_id')
+            ->selectRaw('pop_id, count(*) as total, sum(ports) as ports')->get()->keyBy('pop_id');
+        $onBoxes = Customer::query()->whereNotNull('fiber_box_id')->toBase()->groupBy('pop_id')
+            ->selectRaw('pop_id, count(*) as total')->pluck('total', 'pop_id');
 
         return Inertia::render('admin/pops/Index', [
+            // shortcut: no paging; the page searches them itself. Add paging past ~1,000 POPs.
             'pops' => Pop::visibleTo($actor)
-                ->with('region:id,name')
+                ->with(['region:id,name,code', 'routers:id,pop_id,status'])
                 ->withCount('customers')
+                ->orderBy(Region::query()->select('name')->whereColumn('regions.id', 'pops.region_id'))
                 ->orderBy('name')
                 ->get()
                 ->map(fn (Pop $pop) => [
-                    'id' => $pop->id,
-                    'name' => $pop->name,
-                    'code' => $pop->code,
-                    'latitude' => $pop->latitude,
-                    'longitude' => $pop->longitude,
-                    'region' => ['id' => $pop->region_id, 'name' => $pop->region->name],
+                    ...$pop->only(['id', 'name', 'code', 'latitude', 'longitude']),
+                    'region' => $pop->region->only(['id', 'name', 'code']),
                     'customers' => $pop->getAttribute('customers_count'),
+                    // Without static IP and suspended customers: nobody can tell for them.
+                    'online' => $online[$pop->id]['online'] ?? 0,
+                    'offline' => (int) ($offline[$pop->id] ?? 0),
+                    'routers' => $this->routers($pop),
+                    'boxes' => (int) ($boxes[$pop->id]->total ?? 0),
+                    'free_ports' => (int) ($boxes[$pop->id]->ports ?? 0) - (int) ($onBoxes[$pop->id] ?? 0),
                 ]),
             'regions' => Region::visibleTo($actor)->orderBy('name')->get(['id', 'name'])
                 ->map(fn (Region $region) => ['value' => (string) $region->id, 'label' => $region->name]),
             'canManage' => Gate::allows('manage-network'),
+            'canSeeCustomers' => Gate::allows('viewAny', Customer::class),
             // Null for regional staff: regions are the whole company's.
             'allRegions' => Gate::allows('manage-regions') ? Region::query()->orderBy('name')->get(['id', 'name', 'code']) : null,
         ]);
+    }
+
+    /**
+     * The worst state of a POP's routers, in words.
+     *
+     * @return array{label: string, tone: string}
+     */
+    private function routers(Pop $pop): array
+    {
+        $states = $pop->routers->map(fn (Router $router) => $router->status);
+
+        foreach ([RouterStatus::Unreachable, RouterStatus::HighLoad, RouterStatus::Unknown, RouterStatus::Online] as $status) {
+            $count = $states->filter(fn (RouterStatus $state) => $state === $status)->count();
+
+            if ($count > 0) {
+                return [
+                    'label' => match (true) {
+                        $states->count() === 1 => $status->label(),
+                        $count === $states->count() => "All {$count} ".lcfirst($status->label()),
+                        default => "{$count} of {$states->count()} ".lcfirst($status->label()),
+                    },
+                    'tone' => $status->tone(),
+                ];
+            }
+        }
+
+        return ['label' => 'No router yet', 'tone' => 'neutral'];
     }
 
     public function store(SavePopRequest $request): RedirectResponse

@@ -3,12 +3,15 @@
 namespace Tests\Feature\Network;
 
 use App\Actions\Radius\SyncRadiusLogin;
+use App\Enums\Scope;
 use App\Jobs\UpdateLiveSessions;
 use App\Models\Customer;
 use App\Models\IpBlock;
 use App\Models\Pop;
+use App\Models\Role;
 use App\Models\Router;
 use App\Models\StaticIp;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
@@ -150,11 +153,65 @@ class StaticIpTest extends TestCase
             ->assertInertia(fn (AssertableInertia $page) => $page
                 ->component('admin/static-ips/Index')
                 ->where('canManage', false)
-                ->where('stats.usable', 29)
-                ->has('blocks', 1));
+                ->has('blocks', 1)
+                ->where('blocks.0.usable', 29));
         $this->actingAs($technician)
             ->put(route('admin.ip-blocks.update', $block), ['price' => '1'])
             ->assertForbidden();
+    }
+
+    public function test_customers_outside_your_access_stay_unnamed_and_keep_their_address()
+    {
+        $block = IpBlock::factory()->create(['router_id' => $this->router->id, 'network' => '203.0.113.0', 'prefix' => 27]);
+        $this->actingAs($this->staffWithRole('NOC engineer'))
+            ->post(route('admin.customers.static-ip.store', $this->customer()), ['ip_block_id' => $block->id, 'price' => '500']);
+        $staticIp = StaticIp::query()->sole();
+        $network = ['permissions' => ['network' => 'manage']];
+        $reseller = Role::factory()->create(['scope' => Scope::Own, 'permissions' => ['network' => 'manage', 'customers' => 'manage']]);
+
+        foreach ([Role::factory()->create(['scope' => Scope::All, ...$network]), $reseller] as $role) {
+            $this->actingAs(User::factory()->staff($role, $this->pop->region)->create())
+                ->get(route('admin.static-ips'))
+                ->assertInertia(fn (AssertableInertia $page) => $page->has('ips.data', 1)->where('ips.data.0.customer', null));
+            // Searching a name must not tell them who has the address either.
+            $this->get(route('admin.static-ips', ['search' => $staticIp->customer?->name]))
+                ->assertInertia(fn (AssertableInertia $page) => $page->has('ips.data', 0));
+            $this->delete(route('admin.static-ips.destroy', $staticIp))->assertForbidden();
+        }
+
+        $this->assertNotNull($staticIp->fresh()?->customer_id);
+    }
+
+    public function test_the_page_counts_resting_addresses_and_finds_who_has_one()
+    {
+        // 25 December, 1 AM in Bangladesh.
+        $this->travelTo('2026-12-24 19:00:00');
+        $full = IpBlock::factory()->create(['router_id' => $this->router->id, 'network' => '203.0.113.32', 'prefix' => 30, 'price' => 0]);
+        $block = IpBlock::factory()->create(['router_id' => $this->router->id, 'network' => '203.0.113.0', 'prefix' => 27]);
+        $customer = $this->customer();
+        $customer->forceFill(['code' => 'MRP-10007'])->save();
+        $ip = fn (IpBlock $block, string $ip, array $state) => StaticIp::query()->create(['ip_block_id' => $block->id, 'ip' => $ip, 'price' => 50000, ...$state]);
+        $ip($block, '203.0.113.2', ['customer_id' => $customer->id, 'assigned_at' => now()]);
+        $ip($full, '203.0.113.34', ['customer_id' => $this->customer()->id, 'assigned_at' => now()->subDay()]);
+        $ip($block, '203.0.113.3', ['released_at' => now()->subDays(2)]);
+        $ip($block, '203.0.113.4', ['released_at' => now()->subDays(8)]); // rested long enough
+        $this->actingAs($this->staffWithRole('NOC engineer'));
+
+        $this->get(route('admin.static-ips'))->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('income', '৳1,000')
+            ->where('counts', ['used' => 2, 'resting' => 1])
+            ->has('ips.data', 2)
+            ->where('blocks.0.free', 0)->where('blocks.0.next_free', null)->where('blocks.0.price', null)
+            ->where('blocks.1.used', 1)->where('blocks.1.resting', 1)->where('blocks.1.free', 27)
+            ->where('blocks.1.next_free', '203.0.113.4'));
+
+        $this->get(route('admin.static-ips', ['status' => 'resting']))->assertInertia(fn (AssertableInertia $page) => $page
+            ->has('ips.data', 1)->where('ips.data.0.ip', '203.0.113.3')->where('ips.data.0.free_on', '30 Dec 2026'));
+
+        foreach (['203.0.113.2', 'MRP-10007'] as $text) {
+            $this->get(route('admin.static-ips', ['search' => $text]))->assertInertia(fn (AssertableInertia $page) => $page
+                ->has('ips.data', 1)->where('ips.data.0.customer.id', $customer->id));
+        }
     }
 
     private function customer(): Customer

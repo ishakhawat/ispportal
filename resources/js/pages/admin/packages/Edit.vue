@@ -3,6 +3,7 @@ import { Hourglass } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import PackageController from '@/actions/App/Http/Controllers/Admin/PackageController';
 import FormPage from '@/components/FormPage.vue';
+import SaveFooter from '@/components/SaveFooter.vue';
 import InputError from '@/components/InputError.vue';
 import MoveCustomersCard from '@/components/MoveCustomersCard.vue';
 import SelectField from '@/components/SelectField.vue';
@@ -130,8 +131,7 @@ const rateLines = computed(() =>
         description="Speeds, price and rules. Changes reach customers when they reconnect."
         :action="action"
         :can-manage="canManage"
-        :submit-label="pkg ? undefined : 'Create package'"
-        v-slot="{ errors }"
+        v-slot="{ errors, processing }"
     >
         <Card>
             <CardHeader>
@@ -406,6 +406,11 @@ const rateLines = computed(() =>
                     Shown here after you save.
                 </p>
             </CardContent>
+            <SaveFooter
+                v-if="canManage"
+                :processing="processing"
+                :label="pkg ? undefined : 'Create package'"
+            />
         </Card>
 
         <MoveCustomersCard

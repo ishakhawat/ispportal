@@ -2,7 +2,11 @@
 
 namespace App\Support;
 
+use App\Actions\Billing\IssueInvoice;
+use App\Enums\InvoiceStatus;
+use App\Enums\LineKind;
 use App\Enums\SettingGroup;
+use App\Models\Customer;
 use App\Models\Invoice;
 use App\Models\InvoiceLine;
 use App\Models\Payment;
@@ -45,7 +49,7 @@ class BillDocument
                 'method' => $payment->method->label(),
                 'reference' => $payment->reference ?? $payment->gateway_txn_id,
                 'amount' => $money($payment->amount),
-                'at' => $payment->paid_at->timezone($timezone)->translatedFormat('j M Y, g:i a'),
+                'at' => $payment->paid_at->timezone($timezone)->translatedFormat('j M Y, g:i A'),
             ]),
             'customer' => [
                 'name' => $invoice->customer->name,
@@ -57,9 +61,45 @@ class BillDocument
                 'name' => $company['legal_name'] ?? $company['name'],
                 'address' => $company['address'],
                 'phone' => $company['phone'],
-                'vat_number' => $tax['vat_registration_no'],
+                'vat_number' => $invoice->vat ? $tax['vat_registration_no'] : null,
                 'footer' => $tax['invoice_footer'],
             ],
         ];
+    }
+
+    /**
+     * Next month's bill for a made-up customer, never saved: Settings › Tax shows it
+     * with the tax and texts on the form.
+     *
+     * @return array<string, mixed>
+     */
+    public function example(int $price): array
+    {
+        $start = $this->calendar->today()->startOfMonth()->addMonth();
+        $end = $start->addMonth();
+        $period = $this->calendar->describeForBill($start, $end);
+
+        $invoice = (new Invoice)->forceFill([
+            'id' => 0,
+            'number' => IssueInvoice::number($this->settings->get(SettingGroup::Tax)['invoice_prefix'], $start, 123),
+            'period_start' => $start,
+            'period_end' => $end,
+            'due_at' => $start,
+            'created_at' => $start->subDays(IssueInvoice::DAYS_BEFORE),
+            'status' => InvoiceStatus::Unpaid,
+            'currency' => $this->settings->currency(),
+            'subtotal' => $price,
+            'vat' => 0,
+            'total' => $price,
+        ]);
+        $invoice->setRelation('payments', $invoice->newCollection());
+        $invoice->setRelation('lines', $invoice->newCollection([
+            (new InvoiceLine)->forceFill(['id' => 0, 'kind' => LineKind::Package, 'description' => "Home 20 Mbps · {$period}", 'amount' => $price]),
+        ]));
+        $invoice->setRelation('customer', (new Customer)->forceFill([
+            'name' => 'Example customer', 'code' => 'C-00000', 'phone' => '01700000000', 'address' => 'Dhaka',
+        ]));
+
+        return $this->for($invoice);
     }
 }

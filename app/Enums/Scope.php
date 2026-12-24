@@ -24,6 +24,15 @@ enum Scope: string
         };
     }
 
+    public function description(): string
+    {
+        return match ($this) {
+            self::All => 'Everything in the company.',
+            self::Region => 'Only what belongs to the region of the staff member.',
+            self::Own => 'For resellers: only the customers they brought in.',
+        };
+    }
+
     /** All includes Region; Region includes Own. */
     public function includes(self $other): bool
     {

@@ -62,6 +62,12 @@ class UpstreamLink extends Model
         return $this->belongsTo(Router::class);
     }
 
+    /** In use, but the port is down or gone. */
+    public function isDown(): bool
+    {
+        return $this->in_use && in_array($this->status, [UpstreamStatus::Down, UpstreamStatus::Missing], true);
+    }
+
     public function monthlyCost(): int
     {
         return $this->capacity_mbps * $this->price;

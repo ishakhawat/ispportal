@@ -71,7 +71,7 @@ class ChangeManyCustomers
         $at = $action === ApprovalAction::BulkSms ? $this->calendar->daytime() : null;
 
         foreach (array_chunk($change['ids'], self::PER_JOB) as $group) {
-            ChangeCustomers::dispatch($action, $group, Arr::except($change, 'ids'), $by)->delay($at)->afterCommit();
+            ChangeCustomers::dispatch($action, $group, Arr::except($change, 'ids'), $by)->onQueue('low')->delay($at)->afterCommit();
         }
     }
 }

@@ -5,6 +5,8 @@ namespace Tests\Feature\Portal;
 use App\Actions\Radius\SyncRadiusLogin;
 use App\Enums\AuditAction;
 use App\Enums\ConnectionType;
+use App\Enums\Currency;
+use App\Enums\InvoiceStatus;
 use App\Jobs\DeliverSms;
 use App\Models\AuditLog;
 use App\Models\Customer;
@@ -38,6 +40,8 @@ class CustomerPortalTest extends TestCase
 
         $this->post(route('portal.send'), ['login' => '+88 01711-000000'])->assertRedirect(route('portal.code'));
         $code = $this->sentCode('01711000000');
+        // Before all the bills and bulk SMS, which wait on "low".
+        Queue::assertPushedOn('default', DeliverSms::class);
 
         $this->post(route('portal.verify'), ['code' => $code === '000000' ? '111111' : '000000'])->assertSessionHasErrors('code');
         $this->assertGuest('customer');
@@ -140,6 +144,15 @@ class CustomerPortalTest extends TestCase
 
         $this->get(route('portal.router'))->assertInertia(fn ($page) => $page->where('connection.pppoe', false));
         $this->post(route('portal.router.code'), ['password' => 'newpass99'])->assertForbidden();
+    }
+
+    public function test_a_payment_after_midnight_shows_the_companys_date()
+    {
+        $invoice = Invoice::query()->create(['customer_id' => $this->customer->id, 'period_start' => '2027-01-01', 'period_end' => '2027-02-01', 'due_at' => '2027-01-20', 'currency' => Currency::Bdt, 'subtotal' => 50000, 'vat' => 0, 'total' => 50000]);
+        $invoice->forceFill(['status' => InvoiceStatus::Paid, 'paid_at' => CarbonImmutable::parse('2027-01-15 02:00', 'Asia/Dhaka')->utc()])->save();
+
+        $this->actingAs($this->customer, 'customer')->get(route('portal.bills'))
+            ->assertInertia(fn ($page) => $page->where('invoices.data.0.paid', '15 Jan 2027'));
     }
 
     /** @param  array<string, mixed>  $values */

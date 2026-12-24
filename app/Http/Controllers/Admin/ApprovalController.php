@@ -22,11 +22,10 @@ use Inertia\Response;
 
 class ApprovalController extends Controller
 {
-    public function __construct(private Settings $settings) {}
-
-    public function index(Request $request): Response
+    public function index(Request $request, Settings $settings): Response
     {
         $actor = $this->actor($request);
+        $currency = $settings->currency();
 
         return Inertia::render('admin/approvals/Index', [
             'approvals' => Approval::visibleTo($actor)
@@ -35,7 +34,7 @@ class ApprovalController extends Controller
                 ->orderByRaw('case status when ? then 0 else 1 end', [ApprovalStatus::Waiting->value])
                 ->latest('id')
                 ->paginate(25)
-                ->through(fn (Approval $approval) => $this->row($approval, $actor)),
+                ->through(fn (Approval $approval) => $this->row($approval, $actor, $currency)),
             'refundLimit' => Money::format(Checkout::REFUND_LIMIT, Currency::Bdt),
             'bulkLimit' => ChangeManyCustomers::WITHOUT_APPROVAL,
         ]);
@@ -58,7 +57,7 @@ class ApprovalController extends Controller
     /**
      * @return array<string, mixed>
      */
-    private function row(Approval $approval, User $actor): array
+    private function row(Approval $approval, User $actor, Currency $currency): array
     {
         $waiting = $approval->status === ApprovalStatus::Waiting;
         $mine = $approval->requested_by === $actor->id;
@@ -66,7 +65,7 @@ class ApprovalController extends Controller
         return [
             'id' => $approval->id,
             'action' => $approval->action->label(),
-            ...$this->describe($approval),
+            ...$this->describe($approval, $currency),
             'asked_by' => $approval->requester->name,
             'asked_at' => $approval->created_at->diffForHumans(),
             'status' => ['value' => $approval->status->value, 'label' => $approval->status->label(), 'tone' => $approval->status->tone()],
@@ -82,11 +81,11 @@ class ApprovalController extends Controller
      *
      * @return array{subject: string, url: string, changes: list<array{label: string, from: string|null, to: string}>, effect: string}
      */
-    private function describe(Approval $approval): array
+    private function describe(Approval $approval, Currency $currency): array
     {
         $subject = $approval->subject;
 
-        $money = fn (?int $amount) => $amount === null ? __('None') : Money::format($amount, $this->settings->currency());
+        $money = fn (?int $amount) => $amount === null ? __('None') : Money::format($amount, $currency);
 
         if ($approval->action === ApprovalAction::BulkMove) {
             return [
@@ -131,7 +130,7 @@ class ApprovalController extends Controller
                 ],
                 'effect' => match ($approval->action) {
                     ApprovalAction::BulkRestore => __('They get internet access back within a few minutes.'),
-                    ApprovalAction::BulkSms => __('Each of them gets this SMS, between 9 am and 9 pm. It cannot be taken back.'),
+                    ApprovalAction::BulkSms => __('Each of them gets this SMS, between 9 AM and 9 PM. It cannot be taken back.'),
                     default => __('They lose internet access within a few minutes. Paying a bill does not bring them back: staff restore them.'),
                 },
             ];
@@ -150,11 +149,5 @@ class ApprovalController extends Controller
         Inertia::flash('toast', ['type' => 'success', 'message' => $message]);
 
         return back();
-    }
-
-    private function actor(Request $request): User
-    {
-        /** @var User */
-        return $request->user('web');
     }
 }

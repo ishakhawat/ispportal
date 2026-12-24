@@ -27,8 +27,6 @@ class QuickPayController extends Controller
 {
     private const LINK_MINUTES = 120;
 
-    public function __construct(private BillingCalendar $calendar) {}
-
     public function find(): Response
     {
         return Inertia::render('pay/Find');
@@ -55,7 +53,7 @@ class QuickPayController extends Controller
         return redirect()->to(self::invoiceLink($invoice));
     }
 
-    public function invoice(Invoice $invoice): Response
+    public function invoice(Invoice $invoice, BillingCalendar $calendar): Response
     {
         $invoice->load('customer');
         $methods = StartCheckout::methodsFor($invoice);
@@ -66,10 +64,10 @@ class QuickPayController extends Controller
                 // First name only: the page may be open on a shared screen.
                 'customer' => strtok($invoice->customer->name, ' ') ?: $invoice->customer->name,
                 'code' => $invoice->customer->code,
-                'period' => $this->calendar->describe($invoice->period_start, $invoice->period_end),
+                'period' => $calendar->describe($invoice->period_start, $invoice->period_end),
                 'total' => Money::format($invoice->total, $invoice->currency),
                 'due' => $invoice->due_at->translatedFormat('j M Y'),
-                'status' => $invoice->state($this->calendar->today()),
+                'status' => $invoice->state($calendar->today()),
             ],
             'methods' => array_map(fn (PaymentGateway $gateway) => [
                 'value' => $gateway->value,

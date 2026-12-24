@@ -3,8 +3,8 @@
 namespace App\Enums;
 
 /**
- * Messages sent to customers. Templates use {name}, {amount}, {due_date},
- * {package} and {customer_id}. Amounts say "Tk", not "৳": one Bangla
+ * Messages sent to customers. Each template may use the words in placeholders(),
+ * like {name}. Amounts say "Tk", not "৳": one Bangla
  * character makes the whole SMS Unicode, which halves its length.
  */
 enum SmsEvent: string
@@ -44,6 +44,39 @@ enum SmsEvent: string
             self::TicketAnswered => 'Dear {name}, we answered your support request #{ticket}. Sign in to My account to read it. ID: {customer_id}',
             self::FairUseReached => 'Dear {name}, you used the {limit} GB fair use of {package} for this month. Your speed until {reset}: {speed}. ID: {customer_id}',
         };
+    }
+
+    /** When it is sent, for the settings page. */
+    public function description(): string
+    {
+        return match ($this) {
+            self::InvoiceIssued => 'Sent when the bill is created.',
+            self::DueReminder => 'Sent before the due date. Billing rules sets the days; 0 days sends none.',
+            self::PaymentReceived => 'Sent when a payment is recorded.',
+            self::Suspended => 'Sent when a bill is still unpaid after the grace days.',
+            self::Restored => 'Sent when they pay and are back online.',
+            self::LoginCode => 'Always sent: customers need it to sign in.',
+            self::TicketAnswered => 'Sent when staff answer a support request.',
+            self::FairUseReached => 'Sent when they reach the monthly limit of their package.',
+        };
+    }
+
+    /**
+     * What SendSms can fill in: the first three for every message, the rest from
+     * the code that sends it.
+     *
+     * @return list<string>
+     */
+    public function placeholders(): array
+    {
+        return ['name', 'customer_id', 'package', ...match ($this) {
+            self::InvoiceIssued, self::DueReminder => ['amount', 'due_date'],
+            self::PaymentReceived, self::Suspended => ['amount'],
+            self::Restored => [],
+            self::LoginCode => ['code'],
+            self::TicketAnswered => ['ticket'],
+            self::FairUseReached => ['limit', 'speed', 'reset'],
+        }];
     }
 
     /** Sent even when switched off: without it customers cannot sign in. */

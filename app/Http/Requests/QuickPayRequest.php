@@ -11,6 +11,14 @@ use Illuminate\Foundation\Http\FormRequest;
  */
 class QuickPayRequest extends FormRequest
 {
+    protected function prepareForValidation(): void
+    {
+        $phone = $this->input('phone');
+
+        // Digits only: "----------" would otherwise match every phone.
+        $this->merge(['phone' => is_string($phone) ? preg_replace('/\D/', '', $phone) : '']);
+    }
+
     /**
      * @return array<string, mixed>
      */
@@ -18,13 +26,13 @@ class QuickPayRequest extends FormRequest
     {
         return [
             'code' => ['required', 'string', 'max:30'],
-            'phone' => ['required', 'string', 'max:20', 'regex:/^[\d\s+\-]{10,20}$/'],
+            'phone' => ['required', 'digits_between:10,15'],
         ];
     }
 
     public function messages(): array
     {
-        return ['phone.regex' => __('Type the mobile number on your account, e.g. 01711000000.')];
+        return ['phone.digits_between' => __('Type the mobile number on your account, e.g. 01711000000.')];
     }
 
     public function attributes(): array
@@ -35,11 +43,9 @@ class QuickPayRequest extends FormRequest
     /** The customer both fields point at, or null. Phones match on their last 10 digits, with or without +88. */
     public function customer(): ?Customer
     {
-        $digits = substr((string) preg_replace('/\D/', '', $this->string('phone')->toString()), -10);
-
         return Customer::query()
             ->where('code', strtoupper(trim($this->string('code')->toString())))
-            ->where('phone', 'like', '%'.$digits)
+            ->where('phone', 'like', '%'.substr($this->string('phone')->toString(), -10))
             ->first();
     }
 }

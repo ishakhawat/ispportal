@@ -5,6 +5,7 @@ import AppContent from '@/components/AppContent.vue';
 import AppShell from '@/components/AppShell.vue';
 import AppSidebar from '@/components/AppSidebar.vue';
 import AppSidebarHeader from '@/components/AppSidebarHeader.vue';
+import CopyrightLine from '@/components/CopyrightLine.vue';
 import NavUser from '@/components/NavUser.vue';
 import { Toaster } from '@/components/ui/sonner';
 import { useCurrentUrl } from '@/composables/useCurrentUrl';
@@ -42,6 +43,7 @@ const trail = computed(() =>
         <AppContent variant="sidebar" class="min-w-0 overflow-x-clip">
             <AppSidebarHeader :breadcrumbs="trail" />
             <slot />
+            <CopyrightLine class="px-4 pb-4 md:px-6" />
         </AppContent>
         <Toaster />
     </AppShell>

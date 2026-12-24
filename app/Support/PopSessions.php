@@ -63,6 +63,19 @@ class PopSessions
         return $ids;
     }
 
+    /** Customers who should be online but are not, by the same rule as FiberCheck. A query, so a page can filter the whole network. */
+    public function offline(): Builder
+    {
+        $query = DB::table('customers')->where('customers.status', CustomerStatus::Active->value)
+            ->where('customers.connection_type', '!=', ConnectionType::Static->value);
+
+        foreach ($this->perCustomer() as $customers) {
+            $query->whereNotIn('customers.id', DB::query()->fromSub($customers, 'sessions')->where('online', 1)->select('id'));
+        }
+
+        return $query;
+    }
+
     /**
      * Active customers online now or seen lately, one query for each kind of login.
      *

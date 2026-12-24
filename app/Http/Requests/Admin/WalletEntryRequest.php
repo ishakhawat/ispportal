@@ -17,13 +17,13 @@ class WalletEntryRequest extends FormRequest
 
     private const TAKE_OUT = 'take_out';
 
-    /** @return list<array{value: string, label: string}> */
+    /** @return list<array{value: string, label: string, hint: string}> */
     public static function types(): array
     {
         return [
-            ['value' => self::TOP_UP, 'label' => 'Top-up: the reseller paid you'],
-            ['value' => self::TAKE_OUT, 'label' => 'Take out: a payout or a correction'],
-            ['value' => self::ADD, 'label' => 'Add: a correction'],
+            ['value' => self::TOP_UP, 'label' => 'Top-up', 'hint' => 'The reseller paid you.'],
+            ['value' => self::TAKE_OUT, 'label' => 'Take out', 'hint' => 'You paid the reseller, or are taking back a mistake.'],
+            ['value' => self::ADD, 'label' => 'Correction', 'hint' => 'Adds money to put a mistake right.'],
         ];
     }
 

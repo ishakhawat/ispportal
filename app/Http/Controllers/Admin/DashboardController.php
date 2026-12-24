@@ -27,9 +27,11 @@ use App\Support\BillingCalendar;
 use App\Support\Money;
 use App\Support\Settings;
 use App\Support\UsageHistory;
+use Carbon\CarbonInterface;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -137,28 +139,8 @@ class DashboardController extends Controller
      */
     private function attention(User $actor): array
     {
-        $items = [];
-
         // A development machine has neither the scheduler nor backups.
-        if ($actor->can('manage-settings') && app()->isProduction()) {
-            if (Cache::get('schedule:last', 0) < now()->subMinutes(5)->timestamp) {
-                $items[] = [
-                    'title' => 'Automatic work has stopped',
-                    'text' => 'No bills, suspensions or router checks run until the scheduler is started on the server.',
-                    'tone' => 'danger',
-                    'url' => null,
-                ];
-            }
-
-            if (Cache::get(Backups::LAST, 0) < now()->subHours(26)->timestamp) {
-                $items[] = [
-                    'title' => 'No backup in the last day',
-                    'text' => 'Run backup:run on the server to see why.',
-                    'tone' => 'danger',
-                    'url' => null,
-                ];
-            }
-        }
+        $items = $actor->can('manage-settings') && app()->isProduction() ? $this->serverWarnings() : [];
 
         if ($actor->can('view-network')) {
             foreach (Outage::visibleTo($actor)->whereNull('ended_at')->with('pop.routers')->oldest('started_at')->get() as $outage) {
@@ -298,6 +280,63 @@ class DashboardController extends Controller
 
         // Each check adds its own; sorting is stable, so they keep their order within a tone.
         return array_values(collect($items)->sortBy(fn (array $item) => array_search($item['tone'], ['danger', 'warning', 'neutral'], true))->all());
+    }
+
+    /**
+     * What stopped on the server itself.
+     *
+     * @return list<array{title: string, text: string, tone: string, url: string|null}>
+     */
+    private function serverWarnings(): array
+    {
+        $items = [];
+
+        if (Cache::get('schedule:last', 0) < now()->subMinutes(5)->timestamp) {
+            $items[] = [
+                'title' => 'Automatic work has stopped',
+                'text' => 'No bills, suspensions or router checks run until the scheduler is started on the server.',
+                'tone' => 'danger',
+                'url' => null,
+            ];
+        }
+
+        if (Cache::get(Backups::LAST, 0) < now()->subHours(26)->timestamp) {
+            $items[] = [
+                'title' => 'No backup in the last day',
+                'text' => 'Run backup:run on the server to see why.',
+                'tone' => 'danger',
+                'url' => null,
+            ];
+        }
+
+        if ($this->queueIsStuck()) {
+            $items[] = [
+                'title' => 'SMS and reconnections are waiting',
+                'text' => 'Check that the queue worker runs on the server and works both queues, default and low.',
+                'tone' => 'danger',
+                'url' => null,
+            ];
+        }
+
+        $failed = DB::table('failed_jobs')->where('failed_at', '>=', now()->subDay())->count();
+
+        if ($failed > 0) {
+            $items[] = [
+                'title' => $this->count($failed, 'background job').' failed in the last day',
+                'text' => 'Such as an SMS that was not sent. Run queue:failed on the server to see why.',
+                'tone' => 'danger',
+                'url' => null,
+            ];
+        }
+
+        return $items;
+    }
+
+    /** Codes and reconnections go out in seconds; a large SMS run on "low" may take hours, but not a day. */
+    private function queueIsStuck(): bool
+    {
+        return collect(['default' => now()->subMinutes(10), 'low' => now()->subDay()])
+            ->contains(fn (CarbonInterface $limit, string $queue) => (Queue::creationTimeOfOldestPendingJob($queue) ?? PHP_INT_MAX) < $limit->timestamp);
     }
 
     private function count(int $count, string $noun): string

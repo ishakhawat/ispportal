@@ -19,6 +19,8 @@ use App\Models\IpBlock;
 use App\Models\Package;
 use App\Models\Pop;
 use App\Models\Router;
+use App\Support\BillDocument;
+use App\Support\BillingCalendar;
 use App\Support\Settings;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -79,6 +81,11 @@ class BillingTest extends TestCase
         $this->assertSame('2027-02-22', $invoice->period_end->toDateString());
         // 100000 × 15 / 115 = 13043.48
         $this->assertSame([100000, 13043, 100000], [$invoice->subtotal, $invoice->vat, $invoice->total]);
+
+        // The tax number is printed only on a bill that has VAT.
+        $settings->put(SettingGroup::Tax, ['vat_registration_no' => '000111222-0101']);
+        $this->assertSame('000111222-0101', app(BillDocument::class)->for($invoice)['company']['vat_number']);
+        $this->assertNull(app(BillDocument::class)->for($invoice->fill(['vat' => 0]))['company']['vat_number']);
     }
 
     public function test_cash_moves_paid_time_to_the_end_of_the_period_and_the_next_bill_goes_out_5_days_before()
@@ -186,13 +193,13 @@ class BillingTest extends TestCase
 
         $this->actingAs($this->staffWithRole('Billing officer'))
             ->get(route('admin.billing'))
-            ->assertInertia(fn ($page) => $page->where('stats.unpaid_count', 1)->where('invoices.data.0.customer.id', $customer->id));
+            ->assertInertia(fn ($page) => $page->where('counts.unpaid', 1)->where('invoices.data.0.customer.id', $customer->id));
         $this->actingAs($this->staffWithRole('Billing officer'))
             ->get(route('admin.billing', ['status' => 'paid']))
             ->assertInertia(fn ($page) => $page->has('invoices.data', 0));
 
         $elsewhere = $this->staffWithRole('Cash collector', Pop::factory()->create()->region);
-        $this->actingAs($elsewhere)->get(route('admin.billing'))->assertInertia(fn ($page) => $page->where('stats.unpaid_count', 0));
+        $this->actingAs($elsewhere)->get(route('admin.billing'))->assertInertia(fn ($page) => $page->where('counts.unpaid', 0));
         $this->actingAs($elsewhere)->get(route('admin.invoices.show', $invoice))->assertForbidden();
         $this->actingAs($elsewhere)->post(route('admin.invoices.pay', $invoice))->assertForbidden();
 
@@ -201,6 +208,65 @@ class BillingTest extends TestCase
         $this->actingAs($support)->get(route('admin.invoices.show', $invoice))->assertInertia(fn ($page) => $page->where('canPay', false));
         $this->actingAs($support)->post(route('admin.invoices.pay', $invoice))->assertForbidden();
         $this->actingAs($this->staffWithRole('Field technician', $this->pop->region))->get(route('admin.billing'))->assertForbidden();
+        $this->assertSame(InvoiceStatus::Unpaid, $invoice->refresh()->status);
+    }
+
+    public function test_the_list_starts_with_the_bills_that_are_late_the_longest()
+    {
+        $bill = function (string $due, array $customer = []): Invoice {
+            $customer = $this->customer($customer);
+
+            return Invoice::query()->create([
+                'customer_id' => $customer->id, 'number' => sprintf('INV-2601-%06d', $customer->id), 'period_start' => $due, 'period_end' => CarbonImmutable::parse($due)->addMonth(),
+                'due_at' => $due, 'status' => InvoiceStatus::Unpaid, 'currency' => 'BDT', 'subtotal' => 100000, 'vat' => 0, 'total' => 100000,
+            ]);
+        };
+        $today = app(BillingCalendar::class)->today();
+        $soon = $bill($today->addDays(2)->toDateString());
+        $late = $bill($today->subDays(9)->toDateString(), ['status' => CustomerStatus::Suspended]);
+        $now = $bill($today->toDateString());
+        $collector = $this->staffWithRole('Cash collector', $this->pop->region);
+        $ids = fn (array $query, array $expected) => $this->get(route('admin.billing', $query))->assertOk()
+            ->assertInertia(fn ($page) => $page->where('invoices.data', fn ($rows) => $rows->pluck('id')->all() === $expected));
+
+        $this->actingAs($collector)->get(route('admin.billing'))->assertInertia(fn ($page) => $page
+            ->where('filters.status', 'unpaid')
+            ->where('invoices.data', fn ($rows) => $rows->pluck('id')->all() === [$late->id, $now->id, $soon->id] && $rows->pluck('days_late')->all() === [9, 0, -2])
+            ->where('invoices.data.0.customer.status.label', 'Suspended')
+            ->where('invoices.data.1.customer.status', null)
+            ->where('stats.unpaid', '৳3,000')->where('stats.overdue', '৳1,000')->where('stats.not_late', '৳2,000')
+            ->where('counts', ['unpaid' => 3, 'overdue' => 1, 'paid' => 0, 'all' => 3])
+            ->where('canPay', true));
+
+        $this->from(route('admin.billing'))->post(route('admin.invoices.pay', $late), ['reference' => 'R-7'])->assertRedirect(route('admin.billing'));
+        $ids([], [$now->id, $soon->id]);
+        $ids(['status' => 'overdue'], []);
+        $ids(['status' => 'all'], [$now->id, $late->id, $soon->id]);
+        $ids(['status' => 'paid'], [$late->id]);
+        $this->get(route('admin.billing', ['status' => 'paid']))->assertInertia(fn ($page) => $page->where('invoices.data.0.paid', ['at' => $today->format('j M Y'), 'method' => 'Cash']));
+
+        // A bill number finds the bill, but never one from another region.
+        $ids(['status' => 'all', 'search' => $soon->number], [$soon->id]);
+        $this->actingAs($this->staffWithRole('Cash collector', Pop::factory()->create()->region));
+        $ids(['status' => 'all', 'search' => $soon->number], []);
+
+        $this->actingAs($this->staffWithRole('Support agent', $this->pop->region))->get(route('admin.billing'))->assertInertia(fn ($page) => $page->where('canPay', false));
+    }
+
+    public function test_cash_can_be_recorded_until_it_is_switched_off()
+    {
+        $this->customer();
+        $this->artisan('billing:invoice');
+        $invoice = Invoice::query()->sole();
+        $owner = $this->staffWithRole('Owner');
+
+        // On without ever being saved, so a new install can take cash.
+        $this->actingAs($owner)->get(route('admin.invoices.show', $invoice))->assertInertia(fn ($page) => $page->where('canPay', true));
+
+        $this->put(route('admin.settings.payment-methods.update', 'cash'), ['enabled' => false, 'mode' => 'sandbox'])->assertSessionHasNoErrors();
+
+        $this->get(route('admin.invoices.show', $invoice))->assertInertia(fn ($page) => $page->where('canPay', false));
+        $this->post(route('admin.invoices.pay', $invoice))->assertForbidden();
         $this->assertSame(InvoiceStatus::Unpaid, $invoice->refresh()->status);
     }
 

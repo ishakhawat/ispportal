@@ -126,6 +126,18 @@ class SuspensionTest extends TestCase
         $this->assertSame(0, InvoiceLine::query()->whereNull('invoice_id')->count());
     }
 
+    public function test_no_reminder_is_sent_when_reminder_days_is_0()
+    {
+        app(Settings::class)->put(SettingGroup::Billing, ['reminder_days' => 0]);
+
+        foreach (['2027-02-01 10:00', '2027-02-03 10:00'] as $late) {
+            $this->at($late);
+            $this->artisan('billing:remind')->assertSuccessful();
+        }
+
+        Queue::assertPushed(DeliverSms::class, 1); // Only the bill itself.
+    }
+
     public function test_one_customers_error_stops_nobody_elses_bill_reminder_or_suspension()
     {
         Exceptions::fake();

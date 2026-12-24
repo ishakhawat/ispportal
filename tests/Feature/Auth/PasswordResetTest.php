@@ -38,6 +38,17 @@ class PasswordResetTest extends TestCase
         Notification::assertSentTo($user, ResetPassword::class);
     }
 
+    public function test_a_broken_mail_server_shows_a_message_instead_of_an_error_page()
+    {
+        // Nothing listens on port 1.
+        config(['mail.default' => 'smtp', 'mail.mailers.smtp.host' => '127.0.0.1', 'mail.mailers.smtp.port' => 1]);
+
+        $this->from(route('password.request'))
+            ->post(route('password.email'), ['email' => User::factory()->create()->email])
+            ->assertRedirect(route('password.request'))
+            ->assertSessionHasErrors('email');
+    }
+
     public function test_reset_password_screen_can_be_rendered()
     {
         Notification::fake();

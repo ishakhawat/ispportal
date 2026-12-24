@@ -3,15 +3,15 @@ import { Form, Head } from '@inertiajs/vue3';
 import { Eye } from '@lucide/vue';
 import Heading from '@/components/Heading.vue';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Button } from '@/components/ui/button';
-import { Spinner } from '@/components/ui/spinner';
 
 defineOptions({ inheritAttrs: false });
 
 /**
- * A page that is one form: title, read-only notice, the form and a save
- * button. Staff with view-only access see the values but cannot change them.
- * Other attributes go to Inertia's <Form>.
+ * A page that is one form: title, read-only notice and the form. The page puts
+ * a SaveFooter in its last card. Staff with view-only access see the values but
+ * cannot change them. Other attributes go to Inertia's <Form>. `aside` is a
+ * second column beside the form, or under it on small screens. `wide` is for a
+ * form that has two columns itself.
  */
 defineProps<{
     title: string;
@@ -21,8 +21,7 @@ defineProps<{
         method: 'get' | 'post' | 'put' | 'patch' | 'delete';
     };
     canManage: boolean;
-    /** The button text; "Save changes" when not given. */
-    submitLabel?: string;
+    wide?: boolean;
 }>();
 </script>
 
@@ -39,26 +38,26 @@ defineProps<{
             </AlertDescription>
         </Alert>
 
-        <Form
-            v-bind="{ ...action, ...$attrs }"
-            :options="{ preserveScroll: true }"
-            class="max-w-3xl"
-            v-slot="{ errors, processing }"
+        <div
+            :class="
+                $slots.aside
+                    ? 'grid max-w-6xl items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]'
+                    : wide
+                      ? 'max-w-6xl'
+                      : 'max-w-3xl'
+            "
         >
-            <!-- min-w-0: a fieldset is never narrower than its content by default. -->
-            <fieldset :disabled="!canManage" class="grid min-w-0 gap-6">
-                <slot :errors="errors" />
-            </fieldset>
-
-            <Button
-                v-if="canManage"
-                type="submit"
-                class="mt-6"
-                :disabled="processing"
+            <Form
+                v-bind="{ ...action, ...$attrs }"
+                :options="{ preserveScroll: true }"
+                v-slot="{ errors, processing }"
             >
-                <Spinner v-if="processing" />
-                {{ submitLabel ?? 'Save changes' }}
-            </Button>
-        </Form>
+                <!-- min-w-0: a fieldset is never narrower than its content by default. -->
+                <fieldset :disabled="!canManage" class="grid min-w-0 gap-6">
+                    <slot :errors="errors" :processing="processing" />
+                </fieldset>
+            </Form>
+            <slot name="aside" />
+        </div>
     </div>
 </template>

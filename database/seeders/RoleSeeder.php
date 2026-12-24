@@ -29,7 +29,7 @@ class RoleSeeder extends Seeder
             ]],
             ['Billing officer', 'Invoices, payments and collections.', Scope::All, [
                 'customers' => 'view', 'packages' => 'view', 'billing' => 'manage',
-                'refunds' => 'view', 'reports' => 'view',
+                'reports' => 'view',
             ]],
             ['Support agent', 'Helps customers in their region.', Scope::Region, [
                 'customers' => 'manage', 'suspend' => 'manage', 'packages' => 'view',

@@ -77,7 +77,7 @@ class FieldJobController extends Controller
                 'due_on' => $job->due_on?->toDateString(),
                 'note' => $job->note,
                 'result' => $job->result,
-                'finished_at' => $job->finished_at?->timezone($this->calendar->today()->getTimezone())->format('j M Y, g:i a'),
+                'finished_at' => $job->finished_at?->timezone($this->calendar->today()->getTimezone())->format('j M Y, g:i A'),
                 'created_by' => $job->creator->name,
             ],
             'customer' => [
@@ -224,11 +224,5 @@ class FieldJobController extends Controller
         Inertia::flash('toast', ['type' => 'success', 'message' => $message]);
 
         return $to;
-    }
-
-    private function actor(Request $request): User
-    {
-        /** @var User */
-        return $request->user('web');
     }
 }

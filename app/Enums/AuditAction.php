@@ -40,6 +40,7 @@ enum AuditAction: string
     case FieldJobCancelled = 'field_job.cancelled';
     case RouterCreated = 'router.created';
     case RouterUpdated = 'router.updated';
+    case RouterCommandsViewed = 'router.commands_viewed';
     case UpstreamLinkCreated = 'upstream.created';
     case UpstreamLinkUpdated = 'upstream.updated';
     case IpBlockCreated = 'ip_block.created';
@@ -92,6 +93,7 @@ enum AuditAction: string
             self::FieldJobCancelled => 'Cancelled a technician job',
             self::RouterCreated => 'Added router',
             self::RouterUpdated => 'Edited router',
+            self::RouterCommandsViewed => 'Opened setup commands of router',
             self::UpstreamLinkCreated => 'Added upstream link',
             self::UpstreamLinkUpdated => 'Edited upstream link',
             self::IpBlockCreated => 'Added IP block',

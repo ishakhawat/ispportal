@@ -61,6 +61,14 @@ interface RouterDriver
     public function setDns(Router $router, array $servers): void;
 
     /**
+     * Why customers' logins would not go to the RADIUS server at this address, or
+     * null when the router is set to use it.
+     *
+     * @throws RouterError
+     */
+    public function radiusProblem(Router $router, string $server): ?string;
+
+    /**
      * The router's own PPP logins (secrets), for importing customers. A password
      * is blank unless the portal's user group has the sensitive policy.
      *

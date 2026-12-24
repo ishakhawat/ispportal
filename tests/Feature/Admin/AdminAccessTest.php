@@ -2,10 +2,17 @@
 
 namespace Tests\Feature\Admin;
 
+use App\Enums\AccessLevel;
+use App\Enums\Area;
+use App\Enums\Scope;
 use App\Models\Region;
+use App\Models\Role;
 use App\Models\User;
+use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Routing\Route as RoutingRoute;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Route;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
@@ -24,6 +31,66 @@ class AdminAccessTest extends TestCase
         $this->assertTrue(Gate::forUser($agent)->allows('manage-customers'));
         $this->assertTrue(Gate::forUser($agent)->denies('view-refunds'));
         $this->assertTrue(Gate::forUser($agent)->denies('manage-refunds'));
+    }
+
+    public function test_every_admin_address_checks_a_permission_and_two_factor()
+    {
+        $open = collect(Route::getRoutes()->getRoutes())
+            ->filter(fn (RoutingRoute $route) => str_starts_with($route->uri(), 'admin/'))
+            ->reject(fn (RoutingRoute $route) => collect($route->gatherMiddleware())->contains(fn (mixed $name) => is_string($name) && str_starts_with($name, 'can:'))
+                && in_array('two-factor', $route->gatherMiddleware(), true))
+            ->map(fn (RoutingRoute $route) => $route->uri());
+
+        $this->assertSame([], $open->values()->all());
+    }
+
+    public function test_every_role_opens_only_the_pages_it_was_given()
+    {
+        $this->seed(RoleSeeder::class);
+        $region = Region::factory()->create();
+
+        $pages = [
+            'customers' => ['customers.index', 'tickets', 'jobs'],
+            'packages' => ['packages.index'],
+            'network' => ['network', 'pops.index', 'fiber-boxes.index', 'static-ips', 'live-map'],
+            'upstream' => ['upstream'],
+            'billing' => ['billing'],
+            'reports' => ['reports'],
+            'settings' => ['settings.payment-methods.index'],
+            'staff' => ['staff.index', 'roles.index'],
+            'activity' => ['activity.index'],
+        ];
+        $forms = ['customers' => ['customers.create', 'customers.import'], 'packages' => ['packages.create']];
+
+        foreach (Role::all() as $role) {
+            $this->actingAs(User::factory()->staff($role, $region)->create());
+
+            foreach ([[$pages, AccessLevel::View], [$forms, AccessLevel::Manage]] as [$list, $needed]) {
+                foreach ($list as $area => $names) {
+                    $allowed = $role->level(Area::from($area))->includes($needed);
+
+                    foreach ($names as $name) {
+                        $this->assertSame($allowed ? 200 : 403, $this->get(route("admin.{$name}"))->status(), "{$role->name} on {$name}");
+                    }
+                }
+            }
+        }
+    }
+
+    public function test_view_alone_changes_nothing()
+    {
+        $role = Role::factory()->create(['scope' => Scope::All, 'permissions' => array_fill_keys(array_column(Area::cases(), 'value'), 'view')]);
+        $this->actingAs(User::factory()->staff($role)->create());
+
+        $writes = collect(Route::getRoutes()->getRoutes())
+            ->filter(fn (RoutingRoute $route) => str_starts_with($route->uri(), 'admin/') && ! in_array('GET', $route->methods(), true) && $route->parameterNames() === []);
+        $this->assertGreaterThan(10, $writes->count());
+
+        foreach ($writes as $route) {
+            $this->assertSame(403, $this->call($route->methods()[0], $route->uri())->status(), $route->uri());
+        }
+
+        $this->put(route('admin.settings.update', 'company'))->assertForbidden();
     }
 
     public function test_menu_access_is_shared_with_the_page()

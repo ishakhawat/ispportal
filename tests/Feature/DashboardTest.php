@@ -116,4 +116,22 @@ class DashboardTest extends TestCase
     {
         $this->get(route('admin.settings.edit', 'company'))->assertRedirect(route('login'));
     }
+
+    public function test_a_live_system_warns_when_background_work_waits_or_fails()
+    {
+        config(['queue.default' => 'database']);
+        $owner = User::factory()->owner()->create();
+        $this->app['env'] = 'production';
+        $job = fn (string $queue, int $minutes) => ['queue' => $queue, 'payload' => '{}', 'attempts' => 0, 'available_at' => now()->subMinutes($minutes)->timestamp, 'created_at' => now()->subMinutes($minutes)->timestamp];
+        $titles = fn () => array_column($this->actingAs($owner)->get(route('dashboard'))->inertiaProps('attention'), 'title');
+
+        // A large SMS run may take hours.
+        DB::table('jobs')->insert([$job('default', 5), $job('low', 120)]);
+        $this->assertNotContains('SMS and reconnections are waiting', $titles());
+
+        DB::table('jobs')->insert($job('default', 11));
+        DB::table('failed_jobs')->insert(['uuid' => 'a', 'connection' => 'database', 'queue' => 'low', 'payload' => '{}', 'exception' => 'No answer', 'failed_at' => now()->subHour()]);
+        $this->assertContains('SMS and reconnections are waiting', $titles());
+        $this->assertContains('1 background job failed in the last day', $titles());
+    }
 }

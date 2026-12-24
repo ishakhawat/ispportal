@@ -27,10 +27,10 @@ class SignInCode extends Notification implements ShouldQueue
     {
         return (new MailMessage)
             ->subject(__(':code is your sign-in code', ['code' => $this->code]))
-            ->greeting($this->code)
-            ->line(__('Type this code to sign in to My account at :company.', ['company' => $this->company]))
-            ->line(__('It works for :minutes minutes. Never share it with anyone.', ['minutes' => OneTimeCode::MINUTES]))
-            ->line(__('Did you not ask for it? Then you can ignore this email.'))
-            ->salutation($this->company);
+            ->markdown('mail.sign-in-code', [
+                'code' => $this->code,
+                'company' => $this->company,
+                'minutes' => OneTimeCode::MINUTES,
+            ]);
     }
 }

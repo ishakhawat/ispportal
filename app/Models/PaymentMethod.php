@@ -36,9 +36,10 @@ class PaymentMethod extends Model
         ];
     }
 
+    /** Until it is saved, only cash is on: it needs no setup. */
     public static function for(PaymentGateway $gateway): self
     {
-        return self::firstOrNew(['gateway' => $gateway]);
+        return self::firstOrNew(['gateway' => $gateway], ['enabled' => $gateway === PaymentGateway::Cash]);
     }
 
     public function hasCredential(string $key): bool

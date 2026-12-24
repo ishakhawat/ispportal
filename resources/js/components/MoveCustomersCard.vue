@@ -15,6 +15,7 @@ import {
     CardTitle,
 } from '@/components/ui/card';
 import {
+    DialogBody,
     Dialog,
     DialogClose,
     DialogContent,
@@ -86,38 +87,39 @@ const people = (count: number) =>
             <Form
                 v-bind="PackageController.move.form(packageId)"
                 :options="{ preserveScroll: true }"
-                class="grid gap-4"
                 @success="open = false"
                 v-slot="{ errors, processing }"
             >
-                <SelectField
-                    id="move-to"
-                    v-model="to"
-                    name="package_id"
-                    label="Move to"
-                    :options="move.packages"
-                    :error="errors.package_id"
-                />
-                <TextField
-                    id="move-reason"
-                    name="reason"
-                    label="Reason"
-                    hint="Kept in the activity log."
-                    required
-                    maxlength="255"
-                    autocomplete="off"
-                    :error="errors.reason"
-                />
-                <div v-if="chosen" class="grid gap-2 text-sm" role="status">
-                    <p v-if="staying">
-                        {{ people(staying) }} will stay, because this package is
-                        not offered in their region.
-                    </p>
-                    <p v-if="chosen.customers > move.limit">
-                        More than {{ move.limit }} at once needs a second
-                        person. Nobody is moved until they approve it.
-                    </p>
-                </div>
+                <DialogBody>
+                    <SelectField
+                        id="move-to"
+                        v-model="to"
+                        name="package_id"
+                        label="Move to"
+                        :options="move.packages"
+                        :error="errors.package_id"
+                    />
+                    <TextField
+                        id="move-reason"
+                        name="reason"
+                        label="Reason"
+                        hint="Kept in the activity log."
+                        required
+                        maxlength="255"
+                        autocomplete="off"
+                        :error="errors.reason"
+                    />
+                    <div v-if="chosen" class="grid gap-2 text-sm" role="status">
+                        <p v-if="staying">
+                            {{ people(staying) }} will stay, because this
+                            package is not offered in their region.
+                        </p>
+                        <p v-if="chosen.customers > move.limit">
+                            More than {{ move.limit }} at once needs a second
+                            person. Nobody is moved until they approve it.
+                        </p>
+                    </div>
+                </DialogBody>
                 <DialogFooter>
                     <DialogClose as-child>
                         <Button type="button" variant="outline">Cancel</Button>

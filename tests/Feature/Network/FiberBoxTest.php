@@ -163,4 +163,39 @@ class FiberBoxTest extends TestCase
         DB::table('radacct')->update(['acctstoptime' => now()]);
         $this->assertSame(['zone', 'zone', 'zone', 'not_reported'], array_column($faults()['boxes'], 'fault'));
     }
+
+    public function test_the_list_shows_each_port_by_zone_and_finds_boxes_with_trouble_or_room()
+    {
+        $pop = Pop::factory()->create(['name' => 'Mirpur']);
+        $agrabad = Pop::factory()->create(['name' => 'Agrabad', 'region_id' => $pop->region_id]);
+        [$ten, $nine, $full] = FiberBox::factory()->count(3)->sequence(['code' => 'M-B10'], ['code' => 'M-B9'], ['code' => 'M-B1'])->create(['pop_id' => $pop->id]);
+        FiberBox::factory()->create(['pop_id' => $agrabad->id, 'code' => 'Z-B1']);
+        FiberBox::factory()->create(['code' => 'ELSEWHERE']);
+        $this->customer($nine, 1, online: true);
+        $this->customer($nine, 2);
+        $this->customer($nine, 3, values: ['status' => CustomerStatus::Suspended]);
+        $this->customer($nine, 4, values: ['connection_type' => ConnectionType::Static]);
+        $this->customer($nine, null);
+        // A router's session counts by its MAC, not by a username.
+        $dhcp = $this->customer($ten, 8, values: ['connection_type' => ConnectionType::Dhcp, 'pppoe_username' => null, 'mac_address' => '3C:84:6A:12:AB:7F']);
+        DB::table('radacct')->insert(['acctuniqueid' => 'dhcp', 'username' => $dhcp->mac_address, 'acctstarttime' => now()->subDay(), 'acctupdatetime' => now()]);
+        foreach (range(1, 8) as $port) {
+            $this->customer($full, $port, online: true);
+        }
+
+        $props = fn (array $filters = []) => $this->get(route('admin.fiber-boxes.index', $filters))->assertOk()->inertiaProps();
+        $codes = fn (array $filters) => array_column($props($filters)['boxes']['data'], 'code');
+        $this->actingAs($this->staffWithRole('Support agent', $pop->region));
+
+        $all = $props();
+        $this->assertSame(['Z-B1', 'M-B1', 'M-B9', 'M-B10'], array_column($all['boxes']['data'], 'code'));
+        $this->assertSame(['online', 'offline', 'suspended', 'unknown', 'free', 'free', 'free', 'free'], $all['boxes']['data'][2]['ports']);
+        $this->assertSame(['all' => 4, 'offline' => 1, 'free' => 3, 'full' => 1], $all['counts']);
+        $this->assertSame(['boxes' => 4, 'ports' => 32, 'used' => 13], $all['total']);
+
+        $this->assertSame(['M-B9'], $codes(['status' => 'offline']));
+        $this->assertSame(['M-B1'], $codes(['status' => 'full']));
+        $this->assertSame(['M-B9', 'M-B10'], $codes(['status' => 'free', 'pop' => $pop->id]));
+        $this->assertSame(['all' => 1, 'offline' => 0, 'free' => 1, 'full' => 0], $props(['search' => 'Z-B'])['counts']);
+    }
 }

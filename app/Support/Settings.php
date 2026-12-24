@@ -9,6 +9,7 @@ use App\Enums\SmsEvent;
 use App\Models\AuditLog;
 use App\Models\Setting;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * Typed access to the settings screens. Bound as a scoped singleton, so each
@@ -38,6 +39,21 @@ class Settings
         }
 
         return $this->loaded[$group->value];
+    }
+
+    /**
+     * The company name and logo shown in the sidebar, on sign-in pages and in emails.
+     *
+     * @return array{name: string, logo_url: string|null}
+     */
+    public function brand(): array
+    {
+        $company = $this->get(SettingGroup::Company);
+
+        return [
+            'name' => $company['name'],
+            'logo_url' => $company['logo_path'] ? Storage::disk('public')->url($company['logo_path']) : null,
+        ];
     }
 
     /** The currency every amount is shown in (Settings › Country & currency). */

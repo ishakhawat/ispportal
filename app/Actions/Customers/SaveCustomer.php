@@ -146,6 +146,7 @@ class SaveCustomer
             'connection_type' => $customer->connection_type->value,
             'pppoe_username' => $customer->pppoe_username,
             'mac_address' => $customer->mac_address,
+            'paid_until' => $customer->expires_at?->toDateString(),
         ];
     }
 

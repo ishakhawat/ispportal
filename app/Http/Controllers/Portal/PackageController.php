@@ -19,19 +19,18 @@ use Inertia\Response;
 /** The signed-in customer's package and the dearer ones they may move to. Prices include VAT. */
 class PackageController extends Controller
 {
-    public function __construct(private BillingCalendar $calendar, private Settings $settings, private AddProratedCharge $charge) {}
-
-    public function index(#[CurrentUser('customer')] Customer $customer): Response
+    public function index(#[CurrentUser('customer')] Customer $customer, BillingCalendar $calendar, Settings $settings, AddProratedCharge $charge): Response
     {
+        $price = fn (int $amount): string => Money::format($calendar->vat($amount)[1], $settings->currency());
         $current = $customer->package;
 
         return Inertia::render('portal/Packages', [
-            'current' => $this->card($current),
+            'current' => $this->card($current, $price($current->price)),
             'active' => $customer->status === CustomerStatus::Active,
-            'upgrades' => Package::query()->upgradesFor($customer)->orderBy('price')->get()->map(function (Package $package) use ($customer, $current) {
-                $extra = $this->charge->upgradePreview($customer, $current, $package);
+            'upgrades' => Package::query()->upgradesFor($customer)->orderBy('price')->get()->map(function (Package $package) use ($customer, $current, $charge, $price) {
+                $extra = $charge->upgradePreview($customer, $current, $package);
 
-                return [...$this->card($package), 'extra' => $extra ? $this->price($extra) : null];
+                return [...$this->card($package, $price($package->price)), 'extra' => $extra ? $price($extra) : null];
             }),
         ]);
     }
@@ -47,20 +46,15 @@ class PackageController extends Controller
     /**
      * @return array{id: int, name: string, download: string, upload: string, price: string, fair_use_gb: int|null}
      */
-    private function card(Package $package): array
+    private function card(Package $package, string $price): array
     {
         return [
             'id' => $package->id,
             'name' => $package->name,
             'download' => Package::mbps($package->download_kbps),
             'upload' => Package::mbps($package->upload_kbps),
-            'price' => $this->price($package->price),
+            'price' => $price,
             'fair_use_gb' => $package->fair_use_gb,
         ];
-    }
-
-    private function price(int $amount): string
-    {
-        return Money::format($this->calendar->vat($amount)[1], $this->settings->currency());
     }
 }

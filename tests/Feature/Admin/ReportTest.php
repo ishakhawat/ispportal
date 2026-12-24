@@ -53,23 +53,41 @@ class ReportTest extends TestCase
                 ->where('month', '2026-12')
                 ->has('months', 12)
                 ->where('totals', ['active' => 2, 'joined' => 1, 'left' => 1])
-                ->where('money.billed', '৳1,000.00')
+                ->where('money.billed', '৳1,000')
                 ->where('money.paid_percent', 80)
-                ->where('money.collected', '৳800.00')
-                ->where('money.unpaid', '৳1,200.00')
-                ->where('money.monthly_value', '৳2,000.00')
-                ->where('money.average', '৳1,000.00')
-                ->where('money.methods', [['method' => 'Cash', 'count' => 1, 'amount' => '৳800.00']])
+                ->where('money.collected', '৳800')
+                ->where('money.unpaid', '৳1,200')
+                ->where('money.monthly_value', '৳2,000')
+                ->where('money.average', '৳1,000')
+                ->where('money.methods', [['method' => 'Cash', 'count' => 1, 'amount' => '৳800', 'value' => 80000]])
+                ->has('money.trend', 6)
+                ->where('money.trend.4', ['name' => 'November 2026', 'label' => 'Nov', 'billed' => 100000, 'collected' => 0, 'billed_text' => '৳1,000', 'collected_text' => '৳0'])
+                ->where('money.trend.5.billed', 100000)
+                ->where('money.trend.5.collected', 80000)
+                // Up to today, and 00:30 on the 1st is the 1st, not the day before.
+                ->has('money.days', 22)
+                ->where('money.days.0', ['name' => '1 December 2026', 'label' => '1 Dec', 'billed' => 100000, 'collected' => 80000, 'billed_text' => '৳1,000', 'collected_text' => '৳800'])
                 // Due 15 November is 37 days late; due 5 January is not due yet.
-                ->where('money.ageing.0.amount', '৳200.00')
+                ->where('money.ageing.0.amount', '৳200')
                 ->where('money.ageing.1.count', 0)
-                ->where('money.ageing.2.amount', '৳1,000.00')
-                ->where('pops.0.money.unpaid', '৳1,200.00')
-                ->where('pops.1.money', ['billed' => '৳800.00', 'paid_percent' => 100, 'collected' => '৳800.00', 'unpaid' => '৳0.00']));
+                ->where('money.ageing.2.amount', '৳1,000')
+                ->where('pops.0.money.unpaid', '৳1,200')
+                ->where('pops.1.money', ['billed' => '৳800', 'paid_percent' => 100, 'collected' => '৳800', 'unpaid' => '৳0']));
 
         $this->get(route('admin.reports', ['month' => '2026-11']))
-            ->assertInertia(fn (AssertableInertia $page) => $page->where('totals.joined', 2)->where('money.billed', '৳1,000.00')->where('money.collected', '৳0.00'));
+            ->assertInertia(fn (AssertableInertia $page) => $page->has('money.days', 30)->where('money.days.9.billed', 100000)->where('totals.joined', 2)->where('money.billed', '৳1,000')->where('money.collected', '৳0'));
         $this->get(route('admin.reports', ['month' => '2020-01']))->assertSessionHasErrors('month');
+    }
+
+    public function test_the_pop_with_the_most_unpaid_comes_first()
+    {
+        $this->bill(Customer::query()->where('name', 'New')->firstOrFail(), 500000, '2026-12-20', paid: false);
+
+        $this->actingAs($this->staffWithRole('Manager'))->get(route('admin.reports'))
+            ->assertInertia(fn (AssertableInertia $page) => $page->where('pops.0.name', 'B Away')->where('pops.1.name', 'A Here'));
+        // Without amounts the order says nothing about money.
+        $this->actingAs($this->staffWithRole('NOC engineer'))->get(route('admin.reports'))
+            ->assertInertia(fn (AssertableInertia $page) => $page->where('pops.0.name', 'A Here'));
     }
 
     public function test_downloads_list_the_month_and_names_never_run_as_formulas()
@@ -103,7 +121,7 @@ class ReportTest extends TestCase
         $viewer->role?->update(['permissions' => ['reports' => 'view', 'billing' => 'view']]);
 
         $this->actingAs($viewer)->get(route('admin.reports'))
-            ->assertInertia(fn (AssertableInertia $page) => $page->has('pops', 1)->where('totals', ['active' => 1, 'joined' => 0, 'left' => 1])->where('money.collected', '৳0.00'));
+            ->assertInertia(fn (AssertableInertia $page) => $page->has('pops', 1)->where('totals', ['active' => 1, 'joined' => 0, 'left' => 1])->where('money.collected', '৳0')->where('money.trend.5.collected', 0));
         $this->assertStringNotContainsString('New', $this->get(route('admin.reports.bills', '2026-12'))->streamedContent());
     }
 

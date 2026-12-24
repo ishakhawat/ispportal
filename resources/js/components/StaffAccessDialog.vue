@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { Form } from '@inertiajs/vue3';
+import { Form, router } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 import StaffController from '@/actions/App/Http/Controllers/Admin/StaffController';
-import InputError from '@/components/InputError.vue';
+import RoleSummary from '@/components/RoleSummary.vue';
 import SelectField from '@/components/SelectField.vue';
+import SwitchField from '@/components/SwitchField.vue';
+import TextField from '@/components/TextField.vue';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
 import {
+    DialogBody,
     Dialog,
     DialogContent,
     DialogDescription,
@@ -14,8 +16,6 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
 import type { AssignableRole, RegionOption, StaffRow } from '@/types';
 
@@ -39,8 +39,8 @@ const regionId = ref(
 );
 const active = ref(props.staff?.is_active ?? true);
 
-const needsRegion = computed(
-    () => props.roles.find((r) => String(r.id) === roleId.value)?.needsRegion,
+const role = computed(() =>
+    props.roles.find((r) => String(r.id) === roleId.value),
 );
 const roleOptions = computed(() =>
     props.roles.map((r) => ({ value: String(r.id), label: r.name })),
@@ -53,6 +53,21 @@ const action = computed(() =>
         ? StaffController.update.form(props.staff.id)
         : StaffController.store.form(),
 );
+
+const inviting = ref(false);
+
+function inviteAgain(staff: StaffRow): void {
+    router.post(
+        StaffController.invite(staff.id),
+        {},
+        {
+            preserveScroll: true,
+            onStart: () => (inviting.value = true),
+            onFinish: () => (inviting.value = false),
+            onSuccess: () => (open.value = false),
+        },
+    );
+}
 </script>
 
 <template>
@@ -60,14 +75,12 @@ const action = computed(() =>
         <DialogContent class="sm:max-w-md">
             <DialogHeader>
                 <DialogTitle>
-                    {{
-                        staff ? `Change access: ${staff.name}` : 'Invite staff'
-                    }}
+                    {{ staff?.name ?? 'Invite staff' }}
                 </DialogTitle>
-                <DialogDescription>
+                <DialogDescription class="wrap-anywhere">
                     {{
                         staff
-                            ? 'Their role decides what they can see and do.'
+                            ? staff.email
                             : 'They get an email to choose a password, then turn on two-factor sign-in.'
                     }}
                 </DialogDescription>
@@ -75,71 +88,91 @@ const action = computed(() =>
 
             <Form
                 v-bind="action"
-                class="grid gap-4"
                 :options="{ preserveScroll: true }"
                 @success="open = false"
                 v-slot="{ errors, processing }"
             >
-                <template v-if="!staff">
-                    <div class="grid gap-2">
-                        <Label for="staff-name">Full name</Label>
-                        <Input
+                <DialogBody>
+                    <template v-if="!staff">
+                        <TextField
                             id="staff-name"
+                            label="Full name"
                             name="name"
                             required
                             autocomplete="off"
+                            :error="errors.name"
                         />
-                        <InputError :message="errors.name" />
-                    </div>
-                    <div class="grid gap-2">
-                        <Label for="staff-email">Email address</Label>
-                        <Input
+                        <TextField
                             id="staff-email"
+                            label="Email address"
                             name="email"
                             type="email"
                             required
                             autocomplete="off"
+                            :error="errors.email"
                         />
-                        <InputError :message="errors.email" />
-                    </div>
-                </template>
+                    </template>
 
-                <SelectField
-                    id="staff-role"
-                    v-model="roleId"
-                    label="Role"
-                    name="role_id"
-                    :options="roleOptions"
-                    :error="errors.role_id"
-                />
-
-                <SelectField
-                    v-if="needsRegion"
-                    id="staff-region"
-                    v-model="regionId"
-                    label="Region"
-                    name="region_id"
-                    :options="regionOptions"
-                    :error="errors.region_id"
-                />
-                <input v-else type="hidden" name="region_id" value="" />
-
-                <template v-if="staff">
-                    <div class="flex items-center gap-3">
-                        <Checkbox id="staff-active" v-model="active" />
-                        <Label for="staff-active">Can sign in</Label>
-                    </div>
-                    <input
-                        type="hidden"
-                        name="is_active"
-                        :value="active ? 1 : 0"
+                    <SelectField
+                        id="staff-role"
+                        v-model="roleId"
+                        label="Role"
+                        name="role_id"
+                        :options="roleOptions"
+                        :error="errors.role_id"
                     />
-                    <p v-if="!active" class="text-sm text-muted-foreground">
-                        They are signed out at once and cannot sign in again
-                        until turned back on.
-                    </p>
-                </template>
 
+                    <RoleSummary
+                        v-if="role"
+                        :role="role"
+                        class="rounded-md bg-muted p-3"
+                        aria-live="polite"
+                    />
+
+                    <SelectField
+                        v-if="role?.needsRegion"
+                        id="staff-region"
+                        v-model="regionId"
+                        label="Region"
+                        name="region_id"
+                        :options="regionOptions"
+                        :error="errors.region_id"
+                    />
+                    <input v-else type="hidden" name="region_id" value="" />
+
+                    <template v-if="staff">
+                        <SwitchField
+                            id="staff-active"
+                            v-model="active"
+                            name="is_active"
+                            label="Can sign in"
+                            :description="
+                                active
+                                    ? 'Turn this off when they leave the company.'
+                                    : 'They are signed out at once and cannot sign in until you turn it on again.'
+                            "
+                            :error="errors.is_active"
+                        />
+                        <div
+                            v-if="staff.is_active && !staff.last_sign_in"
+                            class="flex flex-wrap items-center justify-between gap-3 border-t pt-4 text-sm"
+                        >
+                            <span class="text-muted-foreground"
+                                >They have never signed in.</span
+                            >
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                :disabled="inviting"
+                                @click="inviteAgain(staff)"
+                            >
+                                <Spinner v-if="inviting" />
+                                Send invitation again
+                            </Button>
+                        </div>
+                    </template>
+                </DialogBody>
                 <DialogFooter class="gap-2">
                     <Button
                         type="button"

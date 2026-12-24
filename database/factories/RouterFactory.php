@@ -25,6 +25,8 @@ class RouterFactory extends Factory
             'password' => 'router-pass',
             'radius_secret' => Str::random(32),
             'verify_tls' => false,
+            // A throwaway certificate, so the portal already knows this router.
+            'certificate' => file_get_contents(__DIR__.'/router.pem'),
         ];
     }
 }

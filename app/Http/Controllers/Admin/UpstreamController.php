@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Actions\Network\CheckRouter;
 use App\Actions\Network\CheckUpstreamLinks;
 use App\Actions\Network\SaveUpstreamLink;
+use App\Enums\Currency;
 use App\Enums\UpstreamType;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\SaveUpstreamLinkRequest;
@@ -14,6 +15,7 @@ use App\Models\User;
 use App\Support\BillingCalendar;
 use App\Support\Money;
 use App\Support\Settings;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -28,17 +30,28 @@ class UpstreamController extends Controller
         /** @var User $actor */
         $actor = $request->user('web');
         $currency = $settings->currency();
-        $links = UpstreamLink::visibleTo($actor)->with('router.pop:id,name')->orderByDesc('in_use')->orderBy('name')->get();
+        $today = $calendar->today();
+        $soon = $today->addDays(UpstreamLink::RENEW_DAYS)->toDateString();
+        $renew = fn (UpstreamLink $link): bool => $link->in_use && $link->contract_ends_at !== null && $link->contract_ends_at->toDateString() <= $soon;
+        // What needs someone comes first: down, then not known, then a contract to renew.
+        $links = UpstreamLink::visibleTo($actor)->with('router.pop:id,name')->orderBy('name')->get()
+            ->sortBy(fn (UpstreamLink $link) => match (true) {
+                $link->isDown() => 0,
+                $link->download_bps === null => 1,
+                $renew($link) => 2,
+                default => 3,
+            })->values();
         $used = $links->where('in_use', true);
-        $iig = $used->where('type', UpstreamType::Iig);
-        $soon = $calendar->today()->addDays(UpstreamLink::RENEW_DAYS)->toDateString();
+        $read = $used->min('checked_at');
 
         return Inertia::render('admin/Upstream', [
             'totals' => [
-                'iig' => $this->capacity($iig),
-                'local' => $this->capacity($used->where('type', '!=', UpstreamType::Iig)),
-                'cost' => Money::format((int) $used->sum(fn (UpstreamLink $link) => $link->monthlyCost()), $currency),
-                'renewals' => $used->filter(fn (UpstreamLink $link) => $link->contract_ends_at && $link->contract_ends_at->toDateString() <= $soon)->count(),
+                'iig' => $this->capacity($used->where('type', UpstreamType::Iig), $currency),
+                'local' => $this->capacity($used->where('type', '!=', UpstreamType::Iig), $currency),
+                'cost' => $this->cost($used, $currency),
+                // The oldest reading; checks run every 30 seconds, so an old one means they stopped.
+                'checked' => $read?->diffForHumans(),
+                'stale' => $read !== null && $read->lessThan(now()->subMinutes(5)),
             ],
             'links' => $links->map(fn (UpstreamLink $link) => [
                 'id' => $link->id,
@@ -49,17 +62,19 @@ class UpstreamController extends Controller
                 'interface' => $link->interface,
                 'capacity_mbps' => $link->capacity_mbps,
                 'price' => Money::toDecimal($link->price),
-                'cost' => Money::format($link->monthlyCost(), $currency),
+                'cost' => $link->price > 0 ? Money::short($link->monthlyCost(), $currency) : null,
+                'price_each' => Money::short($link->price, $currency),
                 'contract_ends_at' => $link->contract_ends_at?->toDateString(),
                 'contract_ends' => $link->contract_ends_at?->format('j M Y'),
-                'renew' => $link->in_use && $link->contract_ends_at !== null && $link->contract_ends_at->toDateString() <= $soon,
+                // Below zero when it already ended; null when there is no hurry.
+                'renew_days' => $renew($link) ? (int) CarbonImmutable::parse($today->toDateString())->diffInDays($link->contract_ends_at->toDateString()) : null,
                 'in_use' => $link->in_use,
+                'down' => $link->isDown(),
                 'status' => $link->in_use
                     ? ['value' => $link->status->value, 'label' => $link->status->label(), 'tone' => $link->status->tone()]
                     : ['value' => 'off', 'label' => __('Not in use'), 'tone' => 'neutral'],
                 'download_bps' => $link->download_bps,
                 'upload_bps' => $link->upload_bps,
-                'checked' => $link->checked_at?->diffForHumans(),
             ]),
             'routers' => Router::visibleTo($actor)->with('pop:id,name')->orderBy('name')->get()
                 ->map(fn (Router $router) => ['value' => (string) $router->id, 'label' => "{$router->name} · {$router->pop->name}"]),
@@ -104,11 +119,30 @@ class UpstreamController extends Controller
     }
 
     /**
+     * Only links that work count as capacity; one that is down is not free space.
+     *
      * @param  Collection<int, UpstreamLink>  $links
-     * @return array{count: int, mbps: int, download_bps: int}
+     * @return array{working: int, mbps: int, download_bps: int, down_mbps: int, unknown_mbps: int, cost: string}
      */
-    private function capacity(Collection $links): array
+    private function capacity(Collection $links, Currency $currency): array
     {
-        return ['count' => $links->count(), 'mbps' => (int) $links->sum('capacity_mbps'), 'download_bps' => (int) $links->sum('download_bps')];
+        $down = $links->filter(fn (UpstreamLink $link) => $link->isDown());
+        // A port without a speed yet (a first reading, or a router that does not answer) says nothing about use.
+        $working = $links->filter(fn (UpstreamLink $link) => ! $link->isDown() && $link->download_bps !== null);
+
+        return [
+            'working' => $working->count(),
+            'mbps' => (int) $working->sum('capacity_mbps'),
+            'download_bps' => (int) $working->sum('download_bps'),
+            'down_mbps' => (int) $down->sum('capacity_mbps'),
+            'unknown_mbps' => (int) $links->sum('capacity_mbps') - (int) $working->sum('capacity_mbps') - (int) $down->sum('capacity_mbps'),
+            'cost' => $this->cost($links, $currency),
+        ];
+    }
+
+    /** @param  Collection<int, UpstreamLink>  $links */
+    private function cost(Collection $links, Currency $currency): string
+    {
+        return Money::short((int) $links->sum(fn (UpstreamLink $link) => $link->monthlyCost()), $currency);
     }
 }

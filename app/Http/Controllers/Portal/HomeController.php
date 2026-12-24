@@ -23,9 +23,9 @@ use Inertia\Response;
 /** The signed-in customer's overview and bills. Pay buttons lead to the same pay page as quick pay. */
 class HomeController extends Controller
 {
-    public function __construct(private BillingCalendar $calendar, private Settings $settings, private UsageHistory $usage) {}
+    public function __construct(private BillingCalendar $calendar) {}
 
-    public function show(#[CurrentUser('customer')] Customer $customer): Response
+    public function show(#[CurrentUser('customer')] Customer $customer, Settings $settings, UsageHistory $usage): Response
     {
         $customer->load('package');
         $due = $customer->invoices()->where('status', InvoiceStatus::Unpaid)->oldest('due_at')->first();
@@ -42,9 +42,9 @@ class HomeController extends Controller
             ],
             'due' => $due ? $this->row($due) : null,
             'invoices' => $customer->invoices()->latest('period_start')->limit(4)->get()->map(fn (Invoice $invoice) => $this->row($invoice)),
-            'usedThisMonth' => $this->usage->thisMonth($customer),
-            'fairUse' => $this->usage->fairUse($customer),
-            'hotline' => $this->settings->get(SettingGroup::Company)['phone'],
+            'usedThisMonth' => $usage->thisMonth($customer),
+            'fairUse' => $usage->fairUse($customer),
+            'hotline' => $settings->get(SettingGroup::Company)['phone'],
         ]);
     }
 
@@ -85,7 +85,7 @@ class HomeController extends Controller
             'period' => $this->calendar->describe($invoice->period_start, $invoice->period_end),
             'total' => Money::format($invoice->total, $invoice->currency),
             'due' => $invoice->due_at->translatedFormat('j M Y'),
-            'paid' => $invoice->paid_at?->translatedFormat('j M Y'),
+            'paid' => $invoice->paid_at?->timezone($this->calendar->today()->getTimezone())->translatedFormat('j M Y'),
             'status' => $invoice->state($this->calendar->today()),
         ];
     }

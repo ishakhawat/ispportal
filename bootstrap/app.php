@@ -10,6 +10,7 @@ use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 use Illuminate\Http\Request;
+use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -41,4 +42,9 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
+
+        // The mail server is down or its settings are wrong. Still logged; the visitor gets a message, not an error page.
+        $exceptions->render(fn (TransportExceptionInterface $e, Request $request) => $request->expectsJson()
+            ? null
+            : back()->withErrors(['email' => __('We could not send the email right now. Please try again later.')]));
     })->create();

@@ -23,6 +23,9 @@ what the surrounding code already does.
   controllers, jobs and commands alike.
 - **Controllers** stay thin: authorise (Policy) → validate (Form Request) → Action →
   `Inertia::render()` or redirect.
+- **Dependencies** in controllers: shared by several actions → constructor injection;
+  needed by one action → method injection. `app()` only where neither works: the class is
+  chosen while the code runs (`Gateways`, `Drivers`), or in tests.
 - **Form Requests** validate every input; models are filled only from `validated()`.
 - **Money** is stored as integer paisa (`unsignedBigInteger`), never float. Convert
   typed amounts with `App\Support\Money` (`toMinor`, `toDecimal`, `format`); rates are
@@ -31,7 +34,8 @@ what the surrounding code already does.
   setting as a key in `SettingGroup::defaults()`, never as a column or env value.
 - **Secrets** (gateway keys, router credentials, PPPoE passwords) use the `encrypted`
   cast and are never sent to the browser: send `is_set` flags instead, and treat a blank
-  field on save as "keep the saved value".
+  field on save as "keep the saved value". The one exception is a router's setup commands:
+  fetched when opened, `no-store`, only for staff who manage the network, and logged.
 - Interfaces only where two real implementations exist (router drivers, payment
   gateways).
 - Pint formats PHP; Larastan must pass.
@@ -41,6 +45,8 @@ what the surrounding code already does.
 - `<script setup lang="ts">`, typed props with `defineProps<{…}>()`.
 - UI primitives come from shadcn-vue (`resources/js/components/ui`, built on reka-ui).
   Add new ones with `pnpm dlx shadcn-vue@latest add <name>`; do not hand-edit them.
+  `ui/dialog` is the exception, changed by hand: keep our version. Every popup is
+  `DialogHeader`, `DialogBody`, `DialogFooter`, and only the body scrolls.
   After adding, check `package.json` and the imports: the CLI once added an unrelated
   npm package (`cn`) instead of importing `cn` from `@/lib/utils`.
 - Shared app components live in `resources/js/components`; page-only pieces stay in the
@@ -56,7 +62,7 @@ what the surrounding code already does.
 - **All colours, fonts and radius live in `resources/css/app.css`** as CSS variables,
   with a light set in `:root` and a dark set in `.dark`. Components use the Tailwind
   names (`bg-primary`, `text-muted-foreground`, `bg-success/10`), never hex values.
-- Brand: primary blue, orange accent (charts and highlights only, never white text on
+- Brand: primary teal, orange accent (charts and highlights only, never white text on
   it), navy sidebar. Status tones: `success`, `warning`, `info`, `destructive`.
 - Fonts: Inter (body), Space Grotesk (headings, `font-display`), Noto Sans Bengali as
   the Bangla fallback. Self-hosted by the Vite font plugin.

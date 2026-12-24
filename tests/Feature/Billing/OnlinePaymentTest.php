@@ -322,6 +322,30 @@ class OnlinePaymentTest extends TestCase
         }
     }
 
+    public function test_a_bill_cannot_be_found_without_a_real_number_or_by_guessing()
+    {
+        // Without digits this would match every phone.
+        $this->post(route('pay.lookup'), ['code' => $this->customer->code, 'phone' => '----------'])->assertSessionHasErrors('phone');
+
+        foreach (range(1, 9) as $guess) {
+            $this->post(route('pay.lookup'), ['code' => $this->customer->code, 'phone' => '0191100000'.$guess])->assertSessionHasErrors('code');
+        }
+
+        // Neither another address nor another way of writing the ID gives more guesses.
+        $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.7'])
+            ->post(route('pay.lookup'), ['code' => ' mrp-10001', 'phone' => '01711000000'])->assertTooManyRequests();
+    }
+
+    public function test_neighbours_signing_in_from_the_same_address_do_not_stop_a_payment()
+    {
+        foreach (range(1, 21) as $try) {
+            $response = $this->post(route('portal.send'), ['login' => '019110000'.str_pad((string) $try, 2, '0', STR_PAD_LEFT)]);
+        }
+        $response->assertTooManyRequests();
+
+        $this->post(route('pay.lookup'), ['code' => $this->customer->code, 'phone' => '01711000000'])->assertRedirectContains('/pay/invoices/');
+    }
+
     /** @return array{0: string, 1: string} PEM private and public key */
     private function keyPair(): array
     {

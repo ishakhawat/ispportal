@@ -7,6 +7,7 @@ import SelectField from '@/components/SelectField.vue';
 import TextField from '@/components/TextField.vue';
 import { Button } from '@/components/ui/button';
 import {
+    DialogBody,
     Dialog,
     DialogContent,
     DialogDescription,
@@ -51,7 +52,7 @@ watch(open, () => {
 
 <template>
     <Dialog v-model:open="open">
-        <DialogContent class="max-h-[90svh] overflow-y-auto sm:max-w-md">
+        <DialogContent class="sm:max-w-md">
             <DialogHeader>
                 <DialogTitle>{{
                     box ? `Edit box ${box.code}` : 'Add fiber box'
@@ -62,62 +63,63 @@ watch(open, () => {
             </DialogHeader>
             <Form
                 v-bind="action"
-                class="grid gap-4"
                 :options="{ preserveScroll: true }"
                 @success="open = false"
                 v-slot="{ errors, processing }"
             >
-                <SelectField
-                    id="box-pop"
-                    v-model="pop"
-                    label="Zone (POP)"
-                    name="pop_id"
-                    :options="pops"
-                    :error="errors.pop_id"
-                />
-                <div class="grid grid-cols-2 gap-4">
-                    <TextField
-                        id="box-code"
-                        label="Code"
-                        name="code"
-                        :default-value="box?.code"
-                        :error="errors.code"
-                        required
-                        maxlength="20"
-                        autocomplete="off"
-                        autocapitalize="characters"
-                        placeholder="MRP-B4"
-                    />
+                <DialogBody>
                     <SelectField
-                        id="box-ports"
-                        v-model="ports"
-                        label="Ports"
-                        name="ports"
-                        :options="
-                            sizes.map((size) => ({
-                                value: String(size),
-                                label: String(size),
-                            }))
-                        "
-                        :error="errors.ports"
+                        id="box-pop"
+                        v-model="pop"
+                        label="Zone (POP)"
+                        name="pop_id"
+                        :options="pops"
+                        :error="errors.pop_id"
                     />
-                </div>
-                <TextField
-                    id="box-place"
-                    label="Where it is (optional)"
-                    name="place"
-                    :default-value="box?.place ?? ''"
-                    :error="errors.place"
-                    maxlength="120"
-                    autocomplete="off"
-                    placeholder="Pole beside the mosque, Road 7"
-                />
-                <LocationField
-                    id="box-location"
-                    :latitude="box?.latitude"
-                    :longitude="box?.longitude"
-                    :errors="errors"
-                />
+                    <div class="grid grid-cols-2 gap-4">
+                        <TextField
+                            id="box-code"
+                            label="Code"
+                            name="code"
+                            :default-value="box?.code"
+                            :error="errors.code"
+                            required
+                            maxlength="20"
+                            autocomplete="off"
+                            autocapitalize="characters"
+                            placeholder="MRP-B4"
+                        />
+                        <SelectField
+                            id="box-ports"
+                            v-model="ports"
+                            label="Ports"
+                            name="ports"
+                            :options="
+                                sizes.map((size) => ({
+                                    value: String(size),
+                                    label: String(size),
+                                }))
+                            "
+                            :error="errors.ports"
+                        />
+                    </div>
+                    <TextField
+                        id="box-place"
+                        label="Where it is (optional)"
+                        name="place"
+                        :default-value="box?.place ?? ''"
+                        :error="errors.place"
+                        maxlength="120"
+                        autocomplete="off"
+                        placeholder="Pole beside the mosque, Road 7"
+                    />
+                    <LocationField
+                        id="box-location"
+                        :latitude="box?.latitude"
+                        :longitude="box?.longitude"
+                        :errors="errors"
+                    />
+                </DialogBody>
                 <DialogFooter>
                     <Button type="submit" :disabled="processing">
                         <Spinner v-if="processing" />

@@ -94,7 +94,8 @@ class SaveCustomerRequest extends FormRequest
             KycDocument::Photo->value => $image,
             'reason' => ['nullable', 'string', 'max:255'],
             // Only when adding: a customer moved from another system who already paid. Later it changes only by payment.
-            'paid_until' => $customer ? ['prohibited'] : ['nullable', 'date_format:Y-m-d', 'after:-1 year', 'before:+1 year'],
+            // Billing staff only: it is time without a bill, which a reseller could give away.
+            'paid_until' => $customer || ! self::maySetPaidUntil($this->actor()) ? ['prohibited'] : ['nullable', 'date_format:Y-m-d', 'after:-1 year', 'before:+1 year'],
         ];
     }
 
@@ -115,6 +116,9 @@ class SaveCustomerRequest extends FormRequest
             'mac_address.required_if' => __('Type the MAC address of the customer\'s router.'),
             'mac_address.regex' => __('A MAC address has 12 letters and digits, e.g. 3C:84:6A:12:AB:7F.'),
             'mac_address.unique' => __('Another customer already has this MAC address.'),
+            'paid_until.prohibited' => $this->customer()
+                ? __('Paid until changes only by a payment.')
+                : __('Only staff who manage billing can set paid until.'),
             'paid_until.date_format' => __('Write the date as year-month-day, e.g. 2027-01-31.'),
         ];
     }
@@ -198,6 +202,11 @@ class SaveCustomerRequest extends FormRequest
             ->filter(fn (KycDocument $document) => $this->hasFile($document->value))
             ->mapWithKeys(fn (KycDocument $document) => [$document->value => $this->file($document->value)])
             ->all();
+    }
+
+    public static function maySetPaidUntil(User $actor): bool
+    {
+        return $actor->canAccess(Area::Billing, AccessLevel::Manage);
     }
 
     private function customer(): ?Customer

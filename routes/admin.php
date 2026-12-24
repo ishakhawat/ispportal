@@ -3,6 +3,7 @@
 use App\Http\Controllers\Admin\ActivityLogController;
 use App\Http\Controllers\Admin\ApprovalController;
 use App\Http\Controllers\Admin\BillingController;
+use App\Http\Controllers\Admin\CompanyLogoController;
 use App\Http\Controllers\Admin\CustomerController;
 use App\Http\Controllers\Admin\CustomerImportController;
 use App\Http\Controllers\Admin\DashboardController;
@@ -35,6 +36,7 @@ Route::middleware(['auth', 'verified', 'two-factor'])->prefix('admin')->group(fu
         Route::get('staff', [StaffController::class, 'index'])->name('staff.index')->can('viewAny', User::class);
         Route::post('staff', [StaffController::class, 'store'])->name('staff.store')->can('create', User::class);
         Route::put('staff/{staff}', [StaffController::class, 'update'])->name('staff.update')->can('update', 'staff');
+        Route::post('staff/{staff}/invitation', [StaffController::class, 'invite'])->name('staff.invite')->can('update', 'staff')->middleware('throttle:10,1,staff-invite');
 
         Route::get('roles', [RoleController::class, 'index'])->name('roles.index')->can('viewAny', Role::class);
         Route::get('roles/create', [RoleController::class, 'create'])->name('roles.create')->can('create', Role::class);
@@ -57,7 +59,7 @@ Route::middleware(['auth', 'verified', 'two-factor'])->prefix('admin')->group(fu
         Route::get('customers/import', [CustomerImportController::class, 'show'])->name('customers.import')->can('create', Customer::class);
         Route::get('customers/import/template', [CustomerImportController::class, 'template'])->name('customers.import.template')->can('create', Customer::class);
         Route::post('customers/import', [CustomerImportController::class, 'csv'])->name('customers.import.csv')->can('create', Customer::class);
-        Route::post('customers/import/routers/{router}', [CustomerImportController::class, 'router'])->name('customers.import.router')->can('create', Customer::class);
+        Route::post('customers/import/routers/{router}', [CustomerImportController::class, 'router'])->name('customers.import.router')->can('create', Customer::class)->middleware('can:view-network');
         Route::get('customers/{customer}', [CustomerController::class, 'show'])->name('customers.show')->can('view', 'customer');
         Route::get('customers/{customer}/edit', [CustomerController::class, 'edit'])->name('customers.edit')->can('update', 'customer');
         Route::put('customers/{customer}', [CustomerController::class, 'update'])->name('customers.update')->can('update', 'customer');
@@ -69,6 +71,7 @@ Route::middleware(['auth', 'verified', 'two-factor'])->prefix('admin')->group(fu
         Route::get('network', [RouterController::class, 'index'])->name('network')->can('view-network');
         Route::post('routers', [RouterController::class, 'store'])->name('routers.store')->can('manage-network');
         Route::put('routers/{router}', [RouterController::class, 'update'])->name('routers.update')->can('manage-network');
+        Route::post('routers/{router}/setup', [RouterController::class, 'setup'])->name('routers.setup')->can('manage-network');
         Route::post('routers/{router}/check', [RouterController::class, 'check'])->name('routers.check')->can('manage-network');
 
         Route::get('upstream', [UpstreamController::class, 'index'])->name('upstream')->can('view-upstream');
@@ -141,6 +144,8 @@ Route::middleware(['auth', 'verified', 'two-factor'])->prefix('admin')->group(fu
 
         Route::get('settings/payment-methods', [PaymentMethodController::class, 'index'])->name('settings.payment-methods.index')->can('view-settings');
         Route::put('settings/payment-methods/{gateway}', [PaymentMethodController::class, 'update'])->name('settings.payment-methods.update')->can('manage-settings');
+        Route::post('settings/company/logo', [CompanyLogoController::class, 'update'])->name('settings.company.logo.update')->can('manage-settings');
+        Route::delete('settings/company/logo', [CompanyLogoController::class, 'destroy'])->name('settings.company.logo.destroy')->can('manage-settings');
         Route::get('settings/{group}', [SettingsController::class, 'edit'])->name('settings.edit')->can('view-settings');
         Route::put('settings/{group}', [SettingsController::class, 'update'])->name('settings.update')->can('manage-settings');
 

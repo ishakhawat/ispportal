@@ -46,7 +46,11 @@ class Role extends Model
             return AccessLevel::Manage;
         }
 
-        return AccessLevel::tryFrom($this->permissions[$area->value] ?? '') ?? AccessLevel::None;
+        $saved = AccessLevel::tryFrom($this->permissions[$area->value] ?? '') ?? AccessLevel::None;
+
+        // Whatever is saved, a role never gets a level its area does not have, or changes company-wide things for one region.
+        return collect($area->levels())->last(fn (AccessLevel $level) => $saved->includes($level)
+            && ! ($level === AccessLevel::Manage && $area->isCompanyWide() && $this->scope !== Scope::All), AccessLevel::None);
     }
 
     /**
@@ -70,6 +74,14 @@ class Role extends Model
         }
 
         return true;
+    }
+
+    /** @return list<string> names of the areas where this role has exactly $level */
+    public function areasAt(AccessLevel $level): array
+    {
+        $areas = array_filter(Area::cases(), fn (Area $area) => $this->level($area) === $level);
+
+        return array_values(array_map(fn (Area $area) => $area->label(), $areas));
     }
 
     /** @return array<string, string> area => level, every area present */

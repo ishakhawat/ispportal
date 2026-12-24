@@ -54,7 +54,7 @@ class LiveMapController extends Controller
                         'router_down' => $pop->routers->contains(fn (Router $router) => $router->status === RouterStatus::Unreachable),
                         'outage' => $outage ? [
                             'dropped' => $outage->dropped,
-                            'since' => $outage->started_at->timezone($timezone)->format('j M, g:i a'),
+                            'since' => $outage->started_at->timezone($timezone)->format('j M, g:i A'),
                             'hint' => $outage->hint(),
                         ] : null,
                     ];
@@ -68,7 +68,7 @@ class LiveMapController extends Controller
                     'id' => $outage->id,
                     'pop' => $outage->pop->name,
                     'dropped' => $outage->dropped,
-                    'started' => $outage->started_at->timezone($timezone)->format('j M, g:i a'),
+                    'started' => $outage->started_at->timezone($timezone)->format('j M, g:i A'),
                     'lasted' => $outage->started_at->diffForHumans($outage->ended_at, ['syntax' => true, 'parts' => 2]),
                 ]),
             'tiles' => config('services.map'),

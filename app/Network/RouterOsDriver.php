@@ -11,11 +11,11 @@ use App\Models\Router;
 abstract class RouterOsDriver implements RouterDriver
 {
     /**
-     * The single row of a path such as system/resource.
+     * The settings of a path that has only one row, such as system/resource.
      *
      * @return array<string, mixed>
      */
-    abstract protected function resource(Router $router): array;
+    abstract protected function row(Router $router, string $path): array;
 
     /**
      * Rows of $path whose fields equal $where, with only $fields.
@@ -37,7 +37,7 @@ abstract class RouterOsDriver implements RouterDriver
 
     public function health(Router $router): RouterHealth
     {
-        $resource = $this->resource($router);
+        $resource = $this->row($router, 'system/resource');
 
         return new RouterHealth(
             // "7.16.2 (stable)" → "7.16.2"
@@ -90,6 +90,25 @@ abstract class RouterOsDriver implements RouterDriver
                 $this->run($router, $path, 'set', ['.id' => (string) $row['.id'], 'dns-server' => implode(',', $servers)]);
             }
         }
+    }
+
+    public function radiusProblem(Router $router, string $server): ?string
+    {
+        $on = fn (mixed $value): bool => in_array($value, ['true', 'yes', true], true);
+        $entries = array_filter(
+            $this->print($router, 'radius', ['address' => $server], ['service', 'disabled']),
+            fn (array $entry) => ! $on($entry['disabled'] ?? 'false') && in_array('ppp', explode(',', (string) ($entry['service'] ?? '')), true),
+        );
+
+        if ($entries === []) {
+            return __('The router has no RADIUS server at :server.', ['server' => $server]);
+        }
+
+        if (! $on($this->row($router, 'ppp/aaa')['use-radius'] ?? 'false')) {
+            return __('PPPoE logins do not use RADIUS on :router.', ['router' => $router->name]);
+        }
+
+        return null;
     }
 
     public function secrets(Router $router): array

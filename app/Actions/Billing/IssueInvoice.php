@@ -78,7 +78,7 @@ class IssueInvoice
                 InvoiceLine::query()->where('customer_id', $customer->id)->whereNull('invoice_id')->update(['invoice_id' => $invoice->id]);
 
                 $prefix = $this->settings->get(SettingGroup::Tax)['invoice_prefix'];
-                $number = sprintf('%s-%s-%06d', $prefix, $start->format('ym'), $invoice->id);
+                $number = self::number($prefix, $start, $invoice->id);
                 $subtotal = (int) $invoice->lines()->sum('amount');
 
                 if ($subtotal < 0) {
@@ -116,6 +116,12 @@ class IssueInvoice
             // Another run billed this period at the same moment.
             return null;
         }
+    }
+
+    /** "INV-2701-000123": the prefix, the year and month the bill starts, and its own number. */
+    public static function number(string $prefix, CarbonImmutable $start, int $id): string
+    {
+        return sprintf('%s-%s-%06d', $prefix, $start->format('ym'), $id);
     }
 
     /**

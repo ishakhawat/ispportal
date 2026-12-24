@@ -30,14 +30,16 @@ class CustomerImportController extends Controller
     {
         /** @var User $actor */
         $actor = $request->user('web');
-        $router = $request->filled('router') ? Router::visibleTo($actor)->findOrFail($request->integer('router')) : null;
+        // A router's logins are the company's, so reading them takes the network permission too.
+        $routers = Router::visibleTo($actor)->when($actor->cannot('view-network'), fn ($query) => $query->whereRaw('1 = 0'));
+        $router = $request->filled('router') ? (clone $routers)->findOrFail($request->integer('router')) : null;
 
         return Inertia::render('admin/customers/Import', [
             'pops' => Pop::options($actor),
             'packages' => Package::query()->where('status', '!=', PackageStatus::Archived)->orderBy('download_kbps')->orderBy('name')->get()
                 ->map(fn (Package $package) => ['value' => (string) $package->id, 'label' => $package->name]),
             'statuses' => array_slice(CustomerStatus::options(), 0, 2),
-            'routers' => Router::visibleTo($actor)->with('pop:id,name')->orderBy('name')->get()
+            'routers' => $routers->with('pop:id,name')->orderBy('name')->get()
                 ->map(fn (Router $router) => ['value' => (string) $router->id, 'label' => "{$router->name} · {$router->pop->name}"]),
             'router' => $router ? $this->profiles($router, $drivers) : null,
             'maxRows' => ImportCsvRequest::MAX_ROWS,
@@ -112,11 +114,5 @@ class CustomerImportController extends Controller
         Inertia::flash('import_report', $report);
 
         return back();
-    }
-
-    private function actor(Request $request): User
-    {
-        /** @var User */
-        return $request->user('web');
     }
 }

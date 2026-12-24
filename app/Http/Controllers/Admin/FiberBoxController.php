@@ -32,6 +32,9 @@ class FiberBoxController extends Controller
     /** Customers offered for a free port at once; the search finds the rest. */
     private const CANDIDATES = 8;
 
+    /** Fills rows of 2, 3 and 4 cards. */
+    private const PER_PAGE = 24;
+
     public function __construct(private readonly PopSessions $sessions) {}
 
     public function index(Request $request): Response
@@ -39,35 +42,72 @@ class FiberBoxController extends Controller
         $actor = $this->actor($request);
         $filters = $request->validate([
             'search' => ['nullable', 'string', 'max:100'],
-            'status' => ['nullable', Rule::in(['free'])],
+            'status' => ['nullable', Rule::in(['offline', 'free', 'full'])],
             'pop' => ['nullable', 'integer'],
         ]);
 
-        $boxes = FiberBox::visibleTo($actor)
+        $matching = fn (string $status): Builder => FiberBox::visibleTo($actor)
             ->when($filters['search'] ?? null, fn (Builder $query, string $text) => $query
                 ->where(fn (Builder $query) => $query->where('code', 'like', "%{$text}%")->orWhere('place', 'like', "%{$text}%")))
             ->when($filters['pop'] ?? null, fn (Builder $query, int|string $pop) => $query->where('pop_id', $pop))
-            ->when($filters['status'] ?? null, fn (Builder $query) => $query
-                ->whereRaw('(select count(*) from customers where customers.fiber_box_id = fiber_boxes.id) < fiber_boxes.ports'))
-            ->with('pop:id,name')
-            ->withCount('customers')
-            ->orderBy('code')
-            ->paginate(25)
+            ->when($status === 'offline', fn (Builder $query) => $query
+                ->whereIn('id', $this->sessions->offline()->whereNotNull('fiber_box_id')->select('fiber_box_id')))
+            ->when($status === 'free', fn (Builder $query) => $query->has('customers', '<', DB::raw('fiber_boxes.ports')))
+            ->when($status === 'full', fn (Builder $query) => $query->has('customers', '>=', DB::raw('fiber_boxes.ports')));
+
+        $boxes = $matching($filters['status'] ?? '')
+            ->with(['pop:id,name', 'customers:id,fiber_box_id,fiber_port,status,connection_type'])
+            // Zone by zone; the length puts B10 after B9.
+            ->orderBy(Pop::query()->select('name')->whereColumn('pops.id', 'fiber_boxes.pop_id'))
+            ->orderBy('pop_id')->orderByRaw('length(code)')->orderBy('code')
+            ->paginate(self::PER_PAGE)
             ->withQueryString();
         $check = new FiberCheck($this->sessions, array_values(array_unique($boxes->pluck('pop_id')->all())));
+        $all = FiberBox::visibleTo($actor);
 
         return Inertia::render('admin/fiber-boxes/Index', [
             'boxes' => $boxes->through(fn (FiberBox $box) => [
-                ...$box->only(['id', 'code', 'place', 'ports']),
+                ...$box->only(['id', 'code', 'place', 'pop_id']),
                 'pop' => $box->pop->name,
-                'used' => $box->getAttribute('customers_count'),
+                'ports' => $this->portStates($box, $check),
+                'advice' => $check->box($box->id, $box->pop_id)->advice(),
                 ...$check->counts($box->id),
             ]),
+            'counts' => ['all' => $matching('')->count(), 'offline' => $matching('offline')->count(), 'free' => $matching('free')->count(), 'full' => $matching('full')->count()],
+            'total' => [
+                'boxes' => $all->count(),
+                'ports' => (int) $all->sum('ports'),
+                'used' => Customer::query()->whereIn('fiber_box_id', $all->select('id'))->count(),
+            ],
             'filters' => ['search' => $filters['search'] ?? '', 'status' => $filters['status'] ?? '', 'pop' => (string) ($filters['pop'] ?? '')],
             'pops' => Pop::options($actor),
             'sizes' => FiberBox::SIZES,
             'canManage' => Gate::allows('manage-network'),
         ]);
+    }
+
+    /**
+     * Port 1 first. Says nothing about who is on a port: not everyone here may see each customer.
+     *
+     * @return list<string> online, offline, suspended, unknown (never reports, such as a static IP) or free
+     */
+    private function portStates(FiberBox $box, FiberCheck $check): array
+    {
+        $customers = $box->customers->keyBy('fiber_port');
+
+        return array_map(function (int $number) use ($customers, $check) {
+            $customer = $customers->get($number);
+
+            return match (true) {
+                $customer === null => 'free',
+                $customer->status === CustomerStatus::Suspended => 'suspended',
+                default => match ($check->online($customer)) {
+                    true => 'online',
+                    false => 'offline',
+                    null => 'unknown',
+                },
+            };
+        }, range(1, $box->ports));
     }
 
     public function show(Request $request, FiberBox $fiberBox): Response
@@ -215,11 +255,5 @@ class FiberBoxController extends Controller
         Inertia::flash('toast', ['type' => 'success', 'message' => $message]);
 
         return $to;
-    }
-
-    private function actor(Request $request): User
-    {
-        /** @var User */
-        return $request->user('web');
     }
 }

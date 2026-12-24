@@ -64,6 +64,12 @@
     /* brand orange: charts and highlights only, never behind white text */
     --color-highlight: var(--highlight);
 
+    /* payment method cards: near each brand, dark enough for white text */
+    --color-gateway-bkash: var(--gateway-bkash);
+    --color-gateway-nagad: var(--gateway-nagad);
+    --color-gateway-sslcommerz: var(--gateway-sslcommerz);
+    --color-gateway-cash: var(--gateway-cash);
+
     --color-chart-1: var(--chart-1);
     --color-chart-2: var(--chart-2);
     --color-chart-3: var(--chart-3);
@@ -89,7 +95,7 @@
     --card-foreground: #0f1b2d;
     --popover: #ffffff;
     --popover-foreground: #0f1b2d;
-    --primary: #1d4ed8;
+    --primary: #0d6f67;
     --primary-foreground: #ffffff;
     --secondary: #e8edf4;
     --secondary-foreground: #0f1b2d;
@@ -101,27 +107,33 @@
     --destructive-foreground: #b91c1c;
     --border: #e2e8f0;
     --input: #cbd5e1;
-    --ring: #1d4ed8;
+    --ring: #0d6f67;
 
     --success: #166534;
     --warning: #92400e;
     --info: #0369a1;
     --highlight: #ea580c;
 
-    --chart-1: #1d4ed8;
+    /* the same in light and dark */
+    --gateway-bkash: #c70f60;
+    --gateway-nagad: #b93a0a;
+    --gateway-sslcommerz: #1d4ed8;
+    --gateway-cash: #166534;
+
+    --chart-1: #0d6f67;
     --chart-2: #ea580c;
-    --chart-3: #0891b2;
+    --chart-3: #1d4ed8;
     --chart-4: #7c3aed;
     --chart-5: #64748b;
 
     --sidebar: #0f1b2d;
     --sidebar-foreground: #cbd5e1;
-    --sidebar-primary: #1d4ed8;
+    --sidebar-primary: #0d6f67;
     --sidebar-primary-foreground: #ffffff;
     --sidebar-accent: #1e2b40;
     --sidebar-accent-foreground: #ffffff;
     --sidebar-border: #1e2b40;
-    --sidebar-ring: #3b82f6;
+    --sidebar-ring: #14b8a6;
 }
 
 @media not print {
@@ -135,7 +147,7 @@
         --card-foreground: #e2e8f0;
         --popover: #111a2b;
         --popover-foreground: #e2e8f0;
-        --primary: #60a5fa;
+        --primary: #2dd4bf;
         --primary-foreground: #0b1220;
         --secondary: #1e293b;
         --secondary-foreground: #e2e8f0;
@@ -147,33 +159,33 @@
         --destructive-foreground: #f87171;
         --border: #243045;
         --input: #334155;
-        --ring: #60a5fa;
+        --ring: #2dd4bf;
 
         --success: #4ade80;
         --warning: #fbbf24;
         --info: #38bdf8;
         --highlight: #ea580c;
 
-        --chart-1: #3b82f6;
+        --chart-1: #14b8a6;
         --chart-2: #ea580c;
-        --chart-3: #22d3ee;
+        --chart-3: #60a5fa;
         --chart-4: #a78bfa;
         --chart-5: #94a3b8;
 
         --sidebar: #0a101c;
         --sidebar-foreground: #cbd5e1;
-        --sidebar-primary: #60a5fa;
+        --sidebar-primary: #2dd4bf;
         --sidebar-primary-foreground: #0b1220;
         --sidebar-accent: #162033;
         --sidebar-accent-foreground: #ffffff;
         --sidebar-border: #1e293b;
-        --sidebar-ring: #60a5fa;
+        --sidebar-ring: #2dd4bf;
     }
 }
 
 @layer base {
     * {
-        @apply border-border outline-ring/50;
+        @apply scrollbar-thin border-border outline-ring/50;
     }
 
     body {

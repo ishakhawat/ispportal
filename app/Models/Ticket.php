@@ -67,7 +67,7 @@ class Ticket extends Model
             'id' => $this->id,
             'category' => $this->category->label(),
             'status' => ['value' => $this->status->value, 'label' => $this->status->label(), 'tone' => $this->status->tone()],
-            'updated' => $this->last_message_at->timezone($timezone)->translatedFormat('j M Y, g:i a'),
+            'updated' => $this->last_message_at->timezone($timezone)->translatedFormat('j M Y, g:i A'),
         ];
     }
 }

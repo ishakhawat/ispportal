@@ -9,14 +9,9 @@ const company = computed(() => page.props.company);
 
 <template>
     <div
-        class="flex aspect-square size-8 items-center justify-center rounded-md"
-        :class="
-            company.logo_url
-                ? 'bg-white p-0.5'
-                : 'bg-sidebar-primary text-sidebar-primary-foreground'
-        "
+        class="flex aspect-square size-8 items-center justify-center rounded-md bg-white p-0.5"
     >
-        <AppLogoIcon :class="company.logo_url ? 'size-7' : 'size-5'" />
+        <AppLogoIcon class="size-7" />
     </div>
     <div class="ml-1 grid flex-1 text-left text-sm">
         <span class="mb-0.5 truncate leading-tight font-semibold">{{

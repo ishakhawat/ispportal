@@ -20,7 +20,7 @@ class CustomerPolicy
 
     public function view(User $actor, Customer $customer): bool
     {
-        return $this->viewAny($actor) && $this->inScope($actor, $customer);
+        return $this->viewAny($actor) && $customer->isVisibleTo($actor);
     }
 
     public function create(User $actor): bool
@@ -30,11 +30,6 @@ class CustomerPolicy
 
     public function update(User $actor, Customer $customer): bool
     {
-        return $this->create($actor) && $this->inScope($actor, $customer);
-    }
-
-    private function inScope(User $actor, Customer $customer): bool
-    {
-        return Customer::visibleTo($actor)->whereKey($customer->id)->exists();
+        return $this->create($actor) && $customer->isVisibleTo($actor);
     }
 }

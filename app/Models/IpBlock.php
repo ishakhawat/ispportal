@@ -112,10 +112,14 @@ class IpBlock extends Model
         return array_values(array_map(strval(...), $this->staticIps()->taken()->pluck('ip')->all()));
     }
 
-    /** The lowest address nobody has or had in the last REST_DAYS, or null when the block is full. */
-    public function nextFree(): ?string
+    /**
+     * The lowest address nobody has or had in the last REST_DAYS, or null when the block is full.
+     *
+     * @param  array<int, string>|null  $taken  the taken addresses when already loaded
+     */
+    public function nextFree(?array $taken = null): ?string
     {
-        return array_values(array_diff($this->hosts(), $this->takenIps()))[0] ?? null;
+        return array_values(array_diff($this->hosts(), $taken ?? $this->takenIps()))[0] ?? null;
     }
 
     private function first(): int

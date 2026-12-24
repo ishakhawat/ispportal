@@ -16,6 +16,8 @@ return new class extends Migration
             $table->unsignedBigInteger('download')->default(0);
             $table->unsignedBigInteger('upload')->default(0);
             $table->unique(['customer_id', 'day']);
+            // Company totals per day read every customer's row of a few days.
+            $table->index('day');
         });
 
         // The counters of each accounting session when usage was last collected, so only the difference is added.

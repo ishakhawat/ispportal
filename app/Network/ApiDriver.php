@@ -5,7 +5,7 @@ namespace App\Network;
 use App\Models\Router;
 
 /**
- * RouterOS v6 API over TLS (service api-ssl, port 8729), on the management VPN.
+ * RouterOS v6 API over TLS (service api-ssl, port 8729).
  * A sentence is a list of length-prefixed words ending in an empty word.
  */
 class ApiDriver extends RouterOsDriver
@@ -13,14 +13,16 @@ class ApiDriver extends RouterOsDriver
     /** @var array<int, resource> open, signed-in connections by router id */
     private array $connections = [];
 
+    public function __construct(private RouterTls $tls) {}
+
     public function __destruct()
     {
         array_map(fclose(...), $this->connections);
     }
 
-    protected function resource(Router $router): array
+    protected function row(Router $router, string $path): array
     {
-        return $this->talk($router, ['/system/resource/print'])[0][0] ?? [];
+        return $this->talk($router, ["/{$path}/print"])[0][0] ?? [];
     }
 
     protected function print(Router $router, string $path, array $where, array $fields): array
@@ -57,18 +59,7 @@ class ApiDriver extends RouterOsDriver
      */
     protected function open(Router $router)
     {
-        // shortcut: without verify_tls, the router's self-signed certificate is accepted; traffic stays on the management VPN. Pin each router's certificate once routers get proper ones.
-        $context = stream_context_create(['ssl' => [
-            'verify_peer' => $router->verify_tls,
-            'verify_peer_name' => $router->verify_tls,
-            'allow_self_signed' => ! $router->verify_tls,
-        ]]);
-        $socket = @stream_socket_client("tls://{$router->host}:{$router->port}", $code, $message, 3, STREAM_CLIENT_CONNECT, $context);
-
-        if ($socket === false) {
-            throw new RouterError(__('Could not reach the router at :host. Check the management VPN and that the api-ssl service is on.', ['host' => $router->host]));
-        }
-
+        $socket = $this->tls->open($router);
         stream_set_timeout($socket, 8);
 
         return $socket;
@@ -83,11 +74,11 @@ class ApiDriver extends RouterOsDriver
             try {
                 // shortcut: only the login of RouterOS 6.43 and later; older versions are long out of support.
                 $this->talk($router, ['/login', "=name={$router->username}", "=password={$router->password}"]);
-            } catch (RouterError) {
+            } catch (RouterError $e) {
                 fclose($this->connections[$router->id]);
                 unset($this->connections[$router->id]);
 
-                throw new RouterError(__('The router refused the username or password.'));
+                throw $e;
             }
         }
 
@@ -103,7 +94,8 @@ class ApiDriver extends RouterOsDriver
     private function talk(Router $router, array $words): array
     {
         $socket = $this->connection($router);
-        fwrite($socket, implode('', array_map(fn (string $word) => $this->length(strlen($word)).$word, $words))."\0");
+        // On a broken connection the read below says so.
+        @fwrite($socket, implode('', array_map(fn (string $word) => $this->length(strlen($word)).$word, $words))."\0");
 
         $rows = [];
 
@@ -115,7 +107,9 @@ class ApiDriver extends RouterOsDriver
             } elseif ($type === '!done') {
                 return [$rows, $attributes];
             } elseif ($type === '!trap' || $type === '!fatal') {
-                throw new RouterError(__('The router refused the command: :message', ['message' => $attributes['message'] ?? $type]));
+                throw new RouterError($type === '!trap' && $words[0] === '/login'
+                    ? __('The router refused the username or password.')
+                    : __('The router refused the command: :message', ['message' => $attributes['message'] ?? $type]));
             }
         }
     }

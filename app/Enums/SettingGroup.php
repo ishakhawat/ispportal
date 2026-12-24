@@ -3,7 +3,8 @@
 namespace App\Enums;
 
 /**
- * The settings screens that store their values in the `settings` table.
+ * The settings screens that store their values in the `settings` table. Network is a
+ * popup on the Network & bandwidth page.
  * Payment methods have their own table.
  */
 enum SettingGroup: string
@@ -13,6 +14,7 @@ enum SettingGroup: string
     case Billing = 'billing';
     case Tax = 'tax';
     case Sms = 'sms';
+    case Network = 'network';
 
     public function label(): string
     {
@@ -22,6 +24,7 @@ enum SettingGroup: string
             self::Billing => 'Billing rules',
             self::Tax => 'Tax & invoices',
             self::Sms => 'SMS & notifications',
+            self::Network => 'Network settings',
         };
     }
 
@@ -72,6 +75,15 @@ enum SettingGroup: string
                 'api_key' => null,
                 'sender_id' => null,
                 'events' => SmsEvent::defaults(),
+            ],
+            // This server's addresses, which the setup commands of each router need.
+            self::Network => [
+                'portal_address' => null,
+                'radius_address' => null,
+                'public_address' => null,
+                'wireguard_address' => null,
+                'wireguard_port' => 51820,
+                'wireguard_public_key' => null,
             ],
         };
     }

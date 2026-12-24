@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\RouterApi;
+use App\Enums\RouterConnection;
 use App\Enums\RouterStatus;
 use Database\Factories\RouterFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -20,6 +21,7 @@ use Illuminate\Support\Carbon;
  * @property int $id
  * @property int $pop_id
  * @property string $name
+ * @property RouterConnection $connection
  * @property string $host
  * @property int $port
  * @property RouterApi $api
@@ -27,8 +29,11 @@ use Illuminate\Support\Carbon;
  * @property string $password
  * @property string $radius_secret
  * @property bool $verify_tls
+ * @property string|null $certificate PEM of the only certificate the portal accepts; null: not seen yet
+ * @property string|null $wireguard_key
  * @property string|null $dns_servers comma separated
  * @property RouterStatus $status
+ * @property string|null $problem
  * @property string|null $version
  * @property string|null $model
  * @property int|null $cpu_load
@@ -36,12 +41,14 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $checked_at
  * @property-read Pop $pop
  */
-#[Fillable(['pop_id', 'name', 'host', 'port', 'api', 'username', 'password', 'verify_tls', 'dns_servers'])]
+#[Fillable(['pop_id', 'name', 'connection', 'host', 'port', 'api', 'username', 'password', 'verify_tls', 'dns_servers'])]
 #[Hidden(['password', 'radius_secret'])]
 class Router extends Model
 {
     /** @use HasFactory<RouterFactory> */
     use HasFactory;
+
+    protected $attributes = ['connection' => 'lan'];
 
     protected function casts(): array
     {
@@ -50,9 +57,16 @@ class Router extends Model
             'radius_secret' => 'encrypted',
             'verify_tls' => 'boolean',
             'api' => RouterApi::class,
+            'connection' => RouterConnection::class,
             'status' => RouterStatus::class,
             'checked_at' => 'datetime',
         ];
+    }
+
+    /** SHA-256 of the saved certificate, as RouterOS prints it. */
+    public function fingerprint(): ?string
+    {
+        return $this->certificate === null ? null : (string) openssl_x509_fingerprint($this->certificate, 'sha256');
     }
 
     /** @return HasMany<IpBlock, $this> */

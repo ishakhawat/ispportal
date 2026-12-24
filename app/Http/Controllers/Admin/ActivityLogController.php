@@ -14,6 +14,7 @@ use App\Enums\CustomerStatus;
 use App\Enums\PackageStatus;
 use App\Enums\PackageType;
 use App\Enums\RouterApi;
+use App\Enums\RouterConnection;
 use App\Enums\Scope;
 use App\Enums\UpstreamType;
 use App\Http\Controllers\Controller;
@@ -62,11 +63,11 @@ class ActivityLogController extends Controller
     /** Keys whose enum depends on what changed: a customer's status is not a package's. */
     private const SUBJECT_ENUM_KEYS = [
         Customer::class => ['status' => CustomerStatus::class, 'connection_type' => ConnectionType::class],
-        Router::class => ['api' => RouterApi::class],
+        Router::class => ['api' => RouterApi::class, 'connection' => RouterConnection::class],
         UpstreamLink::class => ['type' => UpstreamType::class],
     ];
 
-    public function index(Request $request): Response
+    public function index(Request $request, Settings $settings): Response
     {
         /** @var User $actor */
         $actor = $request->user('web');
@@ -90,12 +91,13 @@ class ActivityLogController extends Controller
 
         $this->roleNames = Role::pluck('name', 'id')->all();
         $this->regionNames = Region::pluck('name', 'id')->all();
-        $this->currency = app(Settings::class)->currency();
+        $this->currency = $settings->currency();
+        $timezone = $settings->now()->getTimezone();
 
         return Inertia::render('admin/activity/Index', [
             'logs' => $logs->through(fn (AuditLog $log) => [
                 'id' => $log->id,
-                'at' => $log->created_at->toIso8601String(),
+                'at' => $log->created_at->timezone($timezone)->format('j M Y, g:i A'),
                 'by' => $log->user->name ?? __('System or customer'),
                 'action' => $log->action->label(),
                 'subject' => $this->subjectName($log),
@@ -220,6 +222,10 @@ class ActivityLogController extends Controller
             'api' => __('RouterOS'),
             'dns_servers' => __('DNS servers'),
             'cidr' => __('Block'),
+            'radius_address' => __('FreeRADIUS address'),
+            'wireguard_address' => __('WireGuard address'),
+            'wireguard_port' => __('WireGuard port'),
+            'wireguard_public_key' => __('WireGuard public key'),
             'static_ip' => __('Static IP'),
             'paid_until' => __('Paid until'),
             // download_kbps reads as Download, logo_path as Logo path.

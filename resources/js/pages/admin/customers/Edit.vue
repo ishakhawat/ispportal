@@ -4,6 +4,7 @@ import { computed, ref, watch } from 'vue';
 import CustomerController from '@/actions/App/Http/Controllers/Admin/CustomerController';
 import FiberPortFields from '@/components/FiberPortFields.vue';
 import FormPage from '@/components/FormPage.vue';
+import SaveFooter from '@/components/SaveFooter.vue';
 import KycImages from '@/components/KycImages.vue';
 import LocationField from '@/components/LocationField.vue';
 import SelectField from '@/components/SelectField.vue';
@@ -47,6 +48,7 @@ const props = defineProps<{
     packages: PackageOption[];
     statuses: Option[];
     connectionTypes: Option[];
+    canSetPaidUntil: boolean;
 }>();
 
 // Saving goes to the customer's page, so this page is never reused with new props.
@@ -114,8 +116,7 @@ const cheaper = computed(() => {
         "
         :action="action"
         :can-manage="true"
-        :submit-label="customer ? undefined : 'Add customer'"
-        v-slot="{ errors }"
+        v-slot="{ errors, processing }"
     >
         <Card>
             <CardHeader>
@@ -209,7 +210,7 @@ const cheaper = computed(() => {
                     :error="errors.status"
                 />
                 <TextField
-                    v-if="!customer"
+                    v-if="canSetPaidUntil"
                     id="customer-paid-until"
                     label="Paid until (optional)"
                     name="paid_until"
@@ -359,6 +360,10 @@ const cheaper = computed(() => {
                 </div>
                 <KycImages :documents="documents" :errors="errors" />
             </CardContent>
+            <SaveFooter
+                :processing="processing"
+                :label="customer ? undefined : 'Add customer'"
+            />
         </Card>
     </FormPage>
 </template>

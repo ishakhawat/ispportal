@@ -10,7 +10,8 @@ use App\Models\User;
 
 /**
  * Roles apply company-wide, so only all-region staff with Manage on
- * "Staff & roles" may change them, and never their own role or the Owner role.
+ * "Staff & roles" may change them, and never their own role, the Owner role or
+ * one with more access than theirs.
  */
 class RolePolicy
 {
@@ -29,7 +30,8 @@ class RolePolicy
     {
         return $this->create($actor)
             && ! $role->is_owner
-            && $role->id !== $actor->role_id;
+            && $role->id !== $actor->role_id
+            && $actor->role !== null && $role->isWithin($actor->role);
     }
 
     public function delete(User $actor, Role $role): bool

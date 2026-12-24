@@ -53,6 +53,16 @@ class ApiDriverTest extends TestCase
         $driver->health($this->routerModel());
     }
 
+    public function test_a_connection_that_breaks_at_sign_in_is_not_called_a_wrong_password()
+    {
+        $driver = $this->driverAnswering();
+        fclose($this->router);
+
+        $this->expectExceptionObject(new RouterError('The router stopped answering.'));
+
+        $driver->health($this->routerModel());
+    }
+
     /**
      * A driver whose connection is a local socket that already holds the router's answers.
      *

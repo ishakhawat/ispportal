@@ -20,7 +20,7 @@ return new class extends Migration
             $table->date('period_start');
             $table->date('period_end'); // exclusive: the next period starts here
             $table->date('due_at')->index();
-            $table->string('status', 10)->default('unpaid')->index();
+            $table->string('status', 10)->default('unpaid');
             $table->string('currency', 3);
             $table->integer('subtotal'); // paisa, before VAT
             $table->integer('vat');
@@ -30,6 +30,8 @@ return new class extends Migration
             $table->timestamp('paid_at')->nullable();
             $table->timestamps();
 
+            // The list of paid bills, newest payment first.
+            $table->index(['status', 'paid_at']);
             // One bill per customer per period, so running the billing job twice bills nobody twice.
             $table->unique(['customer_id', 'period_start']);
         });

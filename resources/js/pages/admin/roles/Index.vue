@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { Form, Head, Link } from '@inertiajs/vue3';
-import { Lock, Plus, Users } from '@lucide/vue';
+import { Lock, MapPin, Plus, Trash2, Users } from '@lucide/vue';
 import { ref } from 'vue';
 import RoleController from '@/actions/App/Http/Controllers/Admin/RoleController';
 import Heading from '@/components/Heading.vue';
-import StatusBadge from '@/components/StatusBadge.vue';
+import RoleSummary from '@/components/RoleSummary.vue';
 import { Button } from '@/components/ui/button';
 import {
     Card,
@@ -32,15 +32,14 @@ type RoleCard = {
     scope: string;
     is_owner: boolean;
     users_count: number;
-    manage_count: number;
-    view_count: number;
+    manages: string[];
+    views: string[];
     can_edit: boolean;
     can_delete: boolean;
 };
 
 defineProps<{
     roles: RoleCard[];
-    areaCount: number;
     canCreate: boolean;
 }>();
 
@@ -65,58 +64,67 @@ const deleting = ref<RoleCard | null>(null);
         </Heading>
 
         <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            <Card v-for="role in roles" :key="role.id" class="gap-4">
+            <Card
+                v-for="role in roles"
+                :key="role.id"
+                class="relative gap-4 transition-colors has-focus-visible:ring-[3px] has-focus-visible:ring-ring/50"
+                :class="{ 'hover:border-primary': role.can_edit }"
+            >
                 <CardHeader>
-                    <CardTitle class="flex items-center gap-2">
-                        {{ role.name }}
-                        <StatusBadge
-                            v-if="role.is_owner"
-                            tone="info"
-                            label="Full access"
-                        />
+                    <CardTitle class="flex items-center justify-between gap-3">
+                        <!-- The link covers the card, so all of it can be clicked. -->
+                        <Link
+                            v-if="role.can_edit"
+                            :href="edit(role.id)"
+                            class="min-w-0 wrap-anywhere outline-none after:absolute after:inset-0 after:rounded-xl"
+                        >
+                            {{ role.name }}
+                        </Link>
+                        <span v-else class="min-w-0 wrap-anywhere">{{
+                            role.name
+                        }}</span>
+                        <span
+                            class="flex shrink-0 items-center gap-1.5 font-sans text-sm font-normal text-muted-foreground"
+                        >
+                            <Users class="size-4" aria-hidden="true" />
+                            {{ role.users_count }}
+                            <span class="sr-only">{{
+                                role.users_count === 1 ? 'person' : 'people'
+                            }}</span>
+                        </span>
                     </CardTitle>
                     <CardDescription v-if="role.description">
                         {{ role.description }}
                     </CardDescription>
                 </CardHeader>
-                <CardContent class="grid gap-1 text-sm">
-                    <p>{{ role.scope }}</p>
-                    <p v-if="!role.is_owner" class="text-muted-foreground">
-                        Manage {{ role.manage_count }} · View
-                        {{ role.view_count }} of {{ areaCount }} areas
-                    </p>
-                    <p class="flex items-center gap-1.5 text-muted-foreground">
-                        <Users class="size-4" aria-hidden="true" />
-                        {{ role.users_count }}
-                        {{ role.users_count === 1 ? 'person' : 'people' }}
-                    </p>
+                <CardContent>
+                    <RoleSummary :role="role" />
                 </CardContent>
-                <CardFooter class="mt-auto gap-2">
-                    <p
+                <CardFooter
+                    class="mt-auto min-h-8 justify-between gap-2 text-sm text-muted-foreground"
+                >
+                    <span class="flex items-center gap-1.5">
+                        <MapPin class="size-4" aria-hidden="true" />
+                        {{ role.scope }}
+                    </span>
+                    <span
                         v-if="role.is_owner"
-                        class="flex items-center gap-1.5 text-sm text-muted-foreground"
+                        class="flex items-center gap-1.5"
                     >
                         <Lock class="size-4" aria-hidden="true" />
-                        Cannot be changed
-                    </p>
-                    <Button
-                        v-if="role.can_edit"
-                        variant="outline"
-                        size="sm"
-                        as-child
-                    >
-                        <Link :href="edit(role.id)">
-                            Edit <span class="sr-only">{{ role.name }}</span>
-                        </Link>
-                    </Button>
+                        Locked
+                    </span>
+                    <!-- z-10: above the link that covers the card. -->
                     <Button
                         v-if="role.can_delete"
                         variant="ghost"
-                        size="sm"
-                        class="text-destructive-foreground"
+                        size="icon-sm"
+                        class="relative z-10 text-destructive-foreground max-md:size-11"
+                        title="Delete"
+                        :aria-label="`Delete ${role.name}`"
                         @click="deleting = role"
                     >
-                        Delete <span class="sr-only">{{ role.name }}</span>
+                        <Trash2 aria-hidden="true" />
                     </Button>
                 </CardFooter>
             </Card>

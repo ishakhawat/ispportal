@@ -3,6 +3,7 @@
 namespace App\Network;
 
 use App\Models\Router;
+use GuzzleHttp\Handler\StreamHandler;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\RequestException;
@@ -10,13 +11,13 @@ use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 
 /**
- * RouterOS v7.9+ REST API over HTTPS (service www-ssl), on the management VPN.
+ * RouterOS v7.9+ REST API over HTTPS (service www-ssl).
  */
 class RestDriver extends RouterOsDriver
 {
-    protected function resource(Router $router): array
+    protected function row(Router $router, string $path): array
     {
-        return $this->send($router, fn (PendingRequest $http) => $http->get('system/resource'));
+        return $this->send($router, fn (PendingRequest $http) => $http->get($path));
     }
 
     protected function print(Router $router, string $path, array $where, array $fields): array
@@ -40,18 +41,18 @@ class RestDriver extends RouterOsDriver
      */
     private function send(Router $router, callable $call): array
     {
-        // shortcut: without verify_tls, the router's self-signed certificate is accepted; traffic stays on the management VPN. Pin each router's certificate once routers get proper ones.
-        $http = Http::baseUrl("https://{$router->host}:{$router->port}/rest/")
+        // Guzzle's cURL handler has no way to accept one certificate only; its stream handler does.
+        $http = Http::setHandler(new StreamHandler)->baseUrl("https://{$router->host}:{$router->port}/rest/")
             ->withBasicAuth($router->username, $router->password)
             ->acceptJson()
             ->connectTimeout(3)
             ->timeout(8)
-            ->withOptions(['verify' => $router->verify_tls]);
+            ->withOptions($this->tls($router));
 
         try {
             return (array) $call($http)->throw()->json();
-        } catch (ConnectionException) {
-            throw new RouterError(__('Could not reach the router at :host. Check the management VPN and that the www-ssl service is on.', ['host' => $router->host]));
+        } catch (ConnectionException $e) {
+            throw str_contains($e->getMessage(), 'peer_fingerprint') ? RouterError::changedCertificate() : RouterError::unreachable($router);
         } catch (RequestException $e) {
             throw new RouterError(match ($e->response->status()) {
                 401 => __('The router refused the username or password.'),
@@ -59,5 +60,24 @@ class RestDriver extends RouterOsDriver
                 default => __('The router answered with an error (:code).', ['code' => $e->response->status()]),
             });
         }
+    }
+
+    /**
+     * Trust the issuer of the router's certificate, or only the saved self-signed one:
+     * the connection then ends before the password is sent.
+     *
+     * @return array<string, mixed>
+     */
+    private function tls(Router $router): array
+    {
+        if ($router->verify_tls) {
+            return ['verify' => true];
+        }
+
+        if ($router->certificate === null) {
+            throw RouterError::unknownCertificate();
+        }
+
+        return ['verify' => false, 'stream_context' => ['ssl' => ['peer_fingerprint' => ['sha256' => $router->fingerprint()]]]];
     }
 }

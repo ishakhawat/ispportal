@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Form, Head } from '@inertiajs/vue3';
+import InputError from '@/components/InputError.vue';
 import TextLink from '@/components/TextLink.vue';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
@@ -33,12 +34,13 @@ defineProps<{
     <Form
         v-bind="send.form()"
         class="space-y-6 text-center"
-        v-slot="{ processing }"
+        v-slot="{ errors, processing }"
     >
         <Button :disabled="processing" variant="secondary">
             <Spinner v-if="processing" />
             Resend verification email
         </Button>
+        <InputError :message="errors.email" />
 
         <TextLink :href="logout()" as="button" class="mx-auto block text-sm">
             Log out

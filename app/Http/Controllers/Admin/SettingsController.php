@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
-use App\Actions\Settings\StoreCompanyLogo;
+use App\Actions\Billing\IssueInvoice;
 use App\Enums\BillingCycle;
 use App\Enums\Country;
 use App\Enums\Currency;
@@ -11,6 +11,7 @@ use App\Enums\SmsEvent;
 use App\Enums\SmsProvider;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\UpdateSettingsRequest;
+use App\Support\BillDocument;
 use App\Support\Money;
 use App\Support\Settings;
 use Illuminate\Http\RedirectResponse;
@@ -24,35 +25,27 @@ class SettingsController extends Controller
 {
     public function __construct(private readonly Settings $settings) {}
 
-    public function edit(SettingGroup $group): Response
+    public function edit(SettingGroup $group, BillDocument $bill): Response|RedirectResponse
     {
+        // A popup on the Network & bandwidth page, not a page of its own.
+        if ($group === SettingGroup::Network) {
+            return to_route('admin.network');
+        }
+
         return Inertia::render('admin/settings/'.Str::studly($group->value), [
             'settings' => $this->formValues($group),
             'canManage' => Gate::allows('manage-settings'),
-            ...$this->options($group),
+            ...$this->options($group, $bill),
         ]);
     }
 
-    public function update(UpdateSettingsRequest $request, SettingGroup $group, StoreCompanyLogo $logos): RedirectResponse
+    public function update(UpdateSettingsRequest $request, SettingGroup $group): RedirectResponse
     {
-        $values = $request->values();
-
-        if ($group === SettingGroup::Company) {
-            $current = $this->settings->get($group)['logo_path'];
-
-            if ($request->hasFile('logo')) {
-                $values['logo_path'] = $logos->handle($request->file('logo'), $current);
-            } elseif ($request->boolean('remove_logo') && $current) {
-                Storage::disk('public')->delete($current);
-                $values['logo_path'] = null;
-            }
-        }
-
-        $this->settings->put($group, $values);
+        $this->settings->put($group, $request->values());
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __(':screen saved.', ['screen' => $group->label()])]);
 
-        return to_route('admin.settings.edit', $group);
+        return $group === SettingGroup::Network ? to_route('admin.network') : to_route('admin.settings.edit', $group);
     }
 
     /**
@@ -88,7 +81,7 @@ class SettingsController extends Controller
      *
      * @return array<string, mixed>
      */
-    private function options(SettingGroup $group): array
+    private function options(SettingGroup $group, BillDocument $bill): array
     {
         $currency = Currency::from($this->settings->get(SettingGroup::Region)['currency']);
 
@@ -99,11 +92,17 @@ class SettingsController extends Controller
                 'timezones' => collect(Country::cases())->mapWithKeys(fn (Country $c) => [$c->value => $c->timezones()]),
                 'locales' => [['value' => 'en', 'label' => 'English'], ['value' => 'bn', 'label' => 'বাংলা (Bangla)']],
             ],
-            SettingGroup::Billing => ['cycles' => BillingCycle::options(), 'currencySymbol' => $currency->symbol()],
-            SettingGroup::Tax => ['currencySymbol' => $currency->symbol()],
+            SettingGroup::Billing => ['cycles' => BillingCycle::options(), 'currencySymbol' => $currency->symbol(), 'billDaysBefore' => IssueInvoice::DAYS_BEFORE],
+            SettingGroup::Tax => ['currencySymbol' => $currency->symbol(), 'example' => $bill->example(100000)],
             SettingGroup::Sms => [
                 'providers' => SmsProvider::options(),
-                'events' => collect(SmsEvent::cases())->map(fn (SmsEvent $e) => ['value' => $e->value, 'label' => $e->label(), 'required' => $e->required()]),
+                'events' => collect(SmsEvent::cases())->map(fn (SmsEvent $e) => [
+                    'value' => $e->value,
+                    'label' => $e->label(),
+                    'description' => $e->description(),
+                    'placeholders' => $e->placeholders(),
+                    'required' => $e->required(),
+                ]),
             ],
             default => [],
         };

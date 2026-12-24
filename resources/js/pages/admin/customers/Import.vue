@@ -176,7 +176,8 @@ function readRouter() {
                         holds the headings: name, phone, email, address,
                         username, password, mac, nid, package, connection_type,
                         status, paid_until (year-month-day, for customers who
-                        already paid). Only name, phone and address are needed.
+                        already paid; only staff who manage billing can set it).
+                        Only name, phone and address are needed.
                     </CardDescription>
                 </CardHeader>
                 <CardContent>
@@ -269,7 +270,7 @@ function readRouter() {
                 </CardContent>
             </Card>
 
-            <Card>
+            <Card v-if="routers.length">
                 <CardHeader>
                     <CardTitle class="flex items-center gap-2">
                         <RouterIcon aria-hidden="true" class="size-5" />

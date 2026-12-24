@@ -245,6 +245,16 @@ class Customer extends Model implements AuthenticatableContract
         };
     }
 
+    /** The same rule as scopeVisibleTo, for one customer that is already loaded. */
+    public function isVisibleTo(User $viewer): bool
+    {
+        return match ($viewer->role?->scope) {
+            Scope::All => true,
+            Scope::Region => $this->region_id === $viewer->region_id,
+            default => $this->reseller_id === $viewer->id,
+        };
+    }
+
     /**
      * Name, phone, customer code, PPPoE username or MAC address containing the text.
      *

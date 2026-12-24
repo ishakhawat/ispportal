@@ -32,6 +32,7 @@ class ActivityLogTest extends TestCase
 
     public function test_owner_sees_changes_in_words()
     {
+        $this->travelTo('2026-12-20 09:00:00'); // 3 PM in Dhaka
         $owner = $this->staffWithRole('Owner');
         $region = Region::factory()->create(['name' => 'Sylhet']);
         $tech = $this->staffWithRole('Field technician', $region);
@@ -44,6 +45,7 @@ class ActivityLogTest extends TestCase
 
         $this->get(route('admin.activity.index'))->assertInertia(fn (Assert $page) => $page
             ->component('admin/activity/Index')
+            ->where('logs.data.0.at', '20 Dec 2026, 3:00 PM')
             ->where('logs.data.0.by', $owner->name)
             ->where('logs.data.0.action', 'Changed staff access')
             ->where('logs.data.0.subject', $tech->name)

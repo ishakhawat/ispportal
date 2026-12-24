@@ -7,6 +7,10 @@ export type StaffRow = {
     email: string;
     role: { id: number; name: string } | null;
     region: { id: number; name: string } | null;
+    /** Their region, all regions or own customers; null without a role. */
+    works_in: string | null;
+    /** Null for someone who never signed in. */
+    last_sign_in: string | null;
     is_active: boolean;
     two_factor: boolean;
     can_edit: boolean;
@@ -17,6 +21,9 @@ export type AssignableRole = {
     id: number;
     name: string;
     needsRegion: boolean;
+    is_owner: boolean;
+    manages: string[];
+    views: string[];
 };
 
 export type RegionOption = {
@@ -148,3 +155,66 @@ export type FiberGuide = Record<
         parts: Record<'zone' | 'main' | 'box' | 'home', FiberPartState>;
     }
 >;
+
+/** One card in Settings › Payment methods. */
+export type PaymentMethod = {
+    gateway: 'bkash' | 'nagad' | 'sslcommerz' | 'cash';
+    label: string;
+    description: string;
+    online: boolean;
+    enabled: boolean;
+    mode: string;
+    callback_url: string | null;
+    /** Only whether each key is saved, never its value. */
+    fields: {
+        key: string;
+        label: string;
+        multiline: boolean;
+        is_set: boolean;
+    }[];
+};
+
+/** A MikroTik router on the Network & bandwidth page. Never its password or RADIUS secret. */
+export type RouterRow = {
+    id: number;
+    name: string;
+    pop: { id: number; name: string };
+    connection: { value: string; label: string };
+    host: string;
+    port: number;
+    api: string;
+    username: string;
+    verify_tls: boolean;
+    dns_servers: string | null;
+    status: {
+        value: 'unknown' | 'online' | 'high_load' | 'unreachable';
+        label: string;
+        tone: string;
+    };
+    /** Why it could not be read. */
+    problem: string | null;
+    version: string | null;
+    model: string | null;
+    cpu_load: number | null;
+    sessions: number | null;
+    checked: string | null;
+};
+
+/** A way the portal and a router reach each other. */
+export type RouterConnection = Option & {
+    hint: string;
+    /** Fields still empty in Network settings. */
+    missing: string[];
+};
+
+/** This server's addresses, from Network settings. */
+export type NetworkSettings = {
+    portal_address: string | null;
+    radius_address: string | null;
+    public_address: string | null;
+    wireguard_address: string | null;
+    wireguard_port: number;
+    wireguard_public_key: string | null;
+};
+
+export type RouterStep = 'details' | 'commands' | 'check';

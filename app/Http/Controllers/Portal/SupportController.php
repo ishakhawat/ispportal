@@ -58,7 +58,7 @@ class SupportController extends Controller
                 'mine' => $message->user_id === null,
                 'author' => $message->user_id === null ? __('You') : $this->settings->get(SettingGroup::Company)['name'],
                 'body' => $message->body,
-                'at' => $message->created_at->timezone($timezone)->translatedFormat('j M Y, g:i a'),
+                'at' => $message->created_at->timezone($timezone)->translatedFormat('j M Y, g:i A'),
             ]),
         ]);
     }

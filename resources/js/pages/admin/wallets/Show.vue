@@ -1,16 +1,14 @@
 <script setup lang="ts">
-import { Form, Head, Link } from '@inertiajs/vue3';
+import { Head, Link } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
-import WalletController from '@/actions/App/Http/Controllers/Admin/WalletController';
 import Heading from '@/components/Heading.vue';
 import ListTable from '@/components/ListTable.vue';
-import SelectField from '@/components/SelectField.vue';
 import SimplePagination from '@/components/SimplePagination.vue';
 import StatTiles from '@/components/StatTiles.vue';
-import TextField from '@/components/TextField.vue';
+import type { Wallet, WalletChange } from '@/components/WalletDialog.vue';
+import WalletDialog from '@/components/WalletDialog.vue';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Spinner } from '@/components/ui/spinner';
+import { Card } from '@/components/ui/card';
 import {
     TableBody,
     TableCell,
@@ -20,13 +18,13 @@ import {
     TableRow,
 } from '@/components/ui/table';
 import { show as showInvoice } from '@/routes/admin/invoices';
-import type { Option, Paginated } from '@/types';
+import type { Paginated } from '@/types';
 
 const props = defineProps<{
-    reseller: { id: number; name: string };
+    reseller: Wallet;
     /** The reseller is looking at their own wallet. */
     mine: boolean;
-    stats: { balance: string; earned: string; to_pay: string };
+    stats: { earned: string };
     entries: Paginated<{
         id: number;
         kind: string;
@@ -38,18 +36,24 @@ const props = defineProps<{
         at: string;
     }>;
     canChange: boolean;
-    types: Option[];
+    types: WalletChange[];
     currency: string;
 }>();
 
-const TOP_UP = 'top_up';
-const type = ref(TOP_UP);
+const dialogOpen = ref(false);
+// Remounts the dialog each time so its fields start fresh.
+const dialogKey = ref(0);
+
+function openDialog(): void {
+    dialogKey.value++;
+    dialogOpen.value = true;
+}
 
 const tiles = computed(() => [
-    { label: 'Balance', value: props.stats.balance },
+    { label: 'Balance', value: props.reseller.balance },
     {
         label: 'Unpaid bills',
-        value: props.stats.to_pay,
+        value: props.reseller.unpaid,
         of: 'at the reseller price',
     },
     { label: 'Earned this month', value: props.stats.earned },
@@ -69,70 +73,22 @@ const tiles = computed(() => [
                     : 'Bills paid from here cost the reseller price. When a customer pays you directly, the margin is added.'
             "
             class="mb-0"
-        />
+        >
+            <Button v-if="canChange" @click="openDialog">
+                Add or take out money
+            </Button>
+        </Heading>
 
         <StatTiles :tiles="tiles" />
 
-        <Card v-if="canChange">
-            <CardHeader>
-                <CardTitle>Add or take out money</CardTitle>
-            </CardHeader>
-            <CardContent>
-                <Form
-                    v-bind="WalletController.store.form(reseller.id)"
-                    :options="{ preserveScroll: true }"
-                    reset-on-success
-                    class="grid items-start gap-4 md:grid-cols-3"
-                    v-slot="{ errors, processing }"
-                >
-                    <SelectField
-                        id="wallet-type"
-                        v-model="type"
-                        name="type"
-                        label="What happened"
-                        :options="types"
-                        :error="errors.type"
-                    />
-                    <TextField
-                        id="wallet-amount"
-                        name="amount"
-                        label="Amount"
-                        inputmode="decimal"
-                        required
-                        :prefix="currency"
-                        :error="errors.amount"
-                    />
-                    <TextField
-                        v-if="type === TOP_UP"
-                        id="wallet-reference"
-                        key="reference"
-                        name="reference"
-                        label="Receipt or transaction number"
-                        required
-                        maxlength="100"
-                        :error="errors.reference"
-                    />
-                    <TextField
-                        v-else
-                        id="wallet-note"
-                        key="note"
-                        name="note"
-                        label="Reason"
-                        required
-                        maxlength="255"
-                        :error="errors.note"
-                    />
-                    <Button
-                        type="submit"
-                        class="justify-self-start"
-                        :disabled="processing"
-                    >
-                        <Spinner v-if="processing" />
-                        Save
-                    </Button>
-                </Form>
-            </CardContent>
-        </Card>
+        <WalletDialog
+            v-if="canChange"
+            :key="dialogKey"
+            v-model:open="dialogOpen"
+            :wallet="reseller"
+            :types="types"
+            :currency="currency"
+        />
 
         <Card class="overflow-hidden py-0">
             <ListTable class="min-w-[44rem]">

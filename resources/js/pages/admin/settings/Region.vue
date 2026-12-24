@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue';
 import SettingsController from '@/actions/App/Http/Controllers/Admin/SettingsController';
 import SelectField from '@/components/SelectField.vue';
 import FormPage from '@/components/FormPage.vue';
+import SaveFooter from '@/components/SaveFooter.vue';
 import {
     Card,
     CardContent,
@@ -53,7 +54,7 @@ watch(country, () => {
         description="Used for prices, invoice dates and phone numbers."
         :action="SettingsController.update.form('region')"
         :can-manage="canManage"
-        v-slot="{ errors }"
+        v-slot="{ errors, processing }"
     >
         <Card>
             <CardHeader>
@@ -97,6 +98,7 @@ watch(country, () => {
                     :error="errors.locale"
                 />
             </CardContent>
+            <SaveFooter v-if="canManage" :processing="processing" />
         </Card>
     </FormPage>
 </template>

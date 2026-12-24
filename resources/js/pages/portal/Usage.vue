@@ -4,8 +4,7 @@ import { ArrowDown, ArrowUp } from '@lucide/vue';
 import { useDocumentVisibility, useTimeoutFn } from '@vueuse/core';
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import Heading from '@/components/Heading.vue';
-import type { UsageBar } from '@/components/UsageChart.vue';
-import UsageChart from '@/components/UsageChart.vue';
+import LineGraph from '@/components/LineGraph.vue';
 import { Button } from '@/components/ui/button';
 import {
     Card,
@@ -16,6 +15,8 @@ import {
 } from '@/components/ui/card';
 import { formatBytes, formatMbps } from '@/lib/format';
 import { t } from '@/lib/i18n';
+import type { UsageBar } from '@/lib/usageGraph';
+import { usageGraph } from '@/lib/usageGraph';
 import type { FairUse } from '@/types';
 
 type Period = 'daily' | 'weekly' | 'monthly';
@@ -31,12 +32,25 @@ const props = defineProps<{
     };
 }>();
 
-const tabs: { value: Period; label: string; unit: string }[] = [
-    { value: 'daily', label: t('Daily'), unit: t('Day') },
-    { value: 'weekly', label: t('Weekly'), unit: t('Week from') },
-    { value: 'monthly', label: t('Monthly'), unit: t('Month') },
+const tabs: {
+    value: Period;
+    label: string;
+    total: string;
+    name?: (label: string) => string;
+}[] = [
+    { value: 'daily', label: t('Daily'), total: t('Last 30 days') },
+    {
+        value: 'weekly',
+        label: t('Weekly'),
+        total: t('Last 12 weeks'),
+        name: (date) => t('Week from :date', { date }),
+    },
+    { value: 'monthly', label: t('Monthly'), total: t('Last 12 months') },
 ];
 const tab = ref(tabs[0]);
+const graph = computed(() =>
+    usageGraph(props.periods[tab.value.value], tab.value.total, tab.value.name),
+);
 
 const fairUsePercent = computed(() =>
     props.fairUse
@@ -244,7 +258,7 @@ watch(visibility, (now) => {
                 </div>
             </CardHeader>
             <CardContent>
-                <UsageChart :bars="periods[tab.value]" :unit="tab.unit" />
+                <LineGraph v-bind="graph" :label="t('Data used')" />
             </CardContent>
         </Card>
     </div>

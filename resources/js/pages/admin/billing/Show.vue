@@ -1,12 +1,11 @@
 <script setup lang="ts">
 import { Form, Head, Link } from '@inertiajs/vue3';
-import { Banknote, Wallet } from '@lucide/vue';
-import BillingController from '@/actions/App/Http/Controllers/Admin/BillingController';
+import { Wallet } from '@lucide/vue';
 import WalletController from '@/actions/App/Http/Controllers/Admin/WalletController';
 import BillDocument from '@/components/BillDocument.vue';
+import CashForm from '@/components/CashForm.vue';
 import Heading from '@/components/Heading.vue';
 import PrintButton from '@/components/PrintButton.vue';
-import TextField from '@/components/TextField.vue';
 import { Button } from '@/components/ui/button';
 import {
     Card,
@@ -110,27 +109,7 @@ defineProps<{
                         </CardDescription>
                     </CardHeader>
                     <CardContent>
-                        <Form
-                            v-bind="BillingController.pay.form(bill.id)"
-                            class="flex flex-wrap items-end gap-4"
-                            :options="{ preserveScroll: true }"
-                            v-slot="{ errors, processing }"
-                        >
-                            <div class="min-w-0 flex-1 sm:max-w-xs">
-                                <TextField
-                                    id="payment-reference"
-                                    label="Receipt number (optional)"
-                                    name="reference"
-                                    maxlength="100"
-                                    :error="errors.reference ?? errors.invoice"
-                                />
-                            </div>
-                            <Button type="submit" :disabled="processing">
-                                <Spinner v-if="processing" />
-                                <Banknote v-else aria-hidden="true" />
-                                Received {{ bill.total }}
-                            </Button>
-                        </Form>
+                        <CashForm :bill-id="bill.id" :total="bill.total" />
                     </CardContent>
                 </Card>
             </div>

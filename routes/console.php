@@ -60,6 +60,8 @@ Artisan::command('radius:sync', function (SyncRadiusLogin $radius) {
 Artisan::command('routers:check', function (CheckRouter $check, CheckUpstreamLinks $links) {
     Router::query()->orderBy('id')->each(function (Router $router) use ($check, $links) {
         Isolated::run($router, function () use ($router, $check, $links) {
+            // The list may be minutes old: staff can have changed the address since.
+            $router->refresh();
             $error = $check->handle($router);
             $links->handle($router);
             $this->line("{$router->name}: ".($error ?? $router->status->label()));
@@ -106,7 +108,14 @@ Artisan::command('billing:remind', function (BillingCalendar $calendar, SendSms 
         return;
     }
 
-    $by = $calendar->today()->addDays((int) $settings->get(SettingGroup::Billing)['reminder_days'])->toDateString();
+    $days = (int) $settings->get(SettingGroup::Billing)['reminder_days'];
+
+    // 0 is off, not "on the due date".
+    if ($days === 0) {
+        return;
+    }
+
+    $by = $calendar->today()->addDays($days)->toDateString();
 
     Invoice::query()
         ->where('status', InvoiceStatus::Unpaid)

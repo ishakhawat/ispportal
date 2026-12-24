@@ -8,6 +8,7 @@ use App\Models\Pop;
 use App\Models\Router;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -119,6 +120,19 @@ class CustomerImportTest extends TestCase
         $technician = $this->staffWithRole('Field technician', $this->pop->region);
         $this->actingAs($technician)->get(route('admin.customers.import'))->assertForbidden();
         $this->actingAs($technician)->post(route('admin.customers.import.csv'))->assertForbidden();
+    }
+
+    public function test_a_reseller_cannot_read_the_logins_of_a_company_router()
+    {
+        $router = Router::factory()->create(['pop_id' => $this->pop->id]);
+        Http::fake();
+
+        $this->actingAs($this->staffWithRole('Reseller', $this->pop->region))
+            ->get(route('admin.customers.import'))
+            ->assertInertia(fn (AssertableInertia $page) => $page->where('routers', []));
+        $this->get(route('admin.customers.import', ['router' => $router->id]))->assertNotFound();
+        $this->post(route('admin.customers.import.router', $router), ['packages' => ['20M' => $this->package->id]])->assertForbidden();
+        Http::assertNotSent(fn (Request $request) => str_contains($request->url(), $router->host));
     }
 
     private function import(string $csv, bool $checkOnly = false): TestResponse

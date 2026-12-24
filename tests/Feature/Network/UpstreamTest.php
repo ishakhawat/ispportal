@@ -79,14 +79,30 @@ class UpstreamTest extends TestCase
         $this->post(route('admin.upstream-links.store'), $this->form(['name' => 'Other', 'interface' => "ether1\n=x"]))->assertSessionHasErrors('interface');
 
         $this->get(route('admin.upstream'))->assertInertia(fn (AssertableInertia $page) => $page->component('admin/Upstream')
-            ->where('totals.iig', ['count' => 1, 'mbps' => 2000, 'download_bps' => 0])
-            ->where('totals.cost', '৳501,000.00')
-            ->where('totals.renewals', 1)
-            ->where('links.0.renew', true));
+            // The first reading has no speed yet, so the use is not known.
+            ->where('totals.iig', ['working' => 0, 'mbps' => 0, 'download_bps' => 0, 'down_mbps' => 0, 'unknown_mbps' => 2000, 'cost' => '৳501,000'])
+            ->where('totals.cost', '৳501,000')
+            ->where('links.0.price_each', '৳250.50')
+            ->where('links.0.renew_days', 30));
 
         $this->put(route('admin.upstream-links.update', $link), $this->form(['in_use' => '0']))->assertSessionHasNoErrors();
         $this->get(route('admin.upstream'))->assertInertia(fn (AssertableInertia $page) => $page
-            ->where('totals.iig.count', 0)->where('totals.cost', '৳0.00')->where('links.0.status.label', 'Not in use'));
+            ->where('totals.iig.unknown_mbps', 0)->where('totals.cost', '৳0')->where('links.0.status.label', 'Not in use'));
+    }
+
+    public function test_a_link_that_is_down_is_not_counted_as_free_capacity_and_comes_first()
+    {
+        $this->link(['status' => 'up', 'download_bps' => 1_640_000_000, 'checked_at' => now()->subSeconds(20)]);
+        $this->link(['name' => 'IIG B', 'interface' => 'sfp2', 'status' => 'down', 'download_bps' => 0, 'checked_at' => now()->subSeconds(20)]);
+        $this->link(['name' => 'BDIX', 'type' => 'bdix', 'interface' => 'sfp3', 'capacity_mbps' => 1000, 'status' => 'up', 'download_bps' => 0, 'contract_ends_at' => '2026-12-20', 'checked_at' => now()->subHour()]);
+        $this->link(['name' => 'A old one', 'interface' => 'sfp4', 'status' => 'down', 'in_use' => false]);
+
+        $this->actingAs($this->staffWithRole('NOC engineer'))->get(route('admin.upstream'))->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('totals.iig', ['working' => 1, 'mbps' => 2000, 'download_bps' => 1_640_000_000, 'down_mbps' => 2000, 'unknown_mbps' => 0, 'cost' => '৳1,000,000'])
+            ->where('totals.local.mbps', 1000)
+            ->where('totals.stale', true)
+            ->where('links', fn ($links) => $links->where('in_use', true)->pluck('name')->all() === ['IIG B', 'BDIX', 'IIG A'])
+            ->where('links', fn ($links) => $links->firstWhere('name', 'BDIX')['renew_days'] === -2));
     }
 
     public function test_only_staff_with_upstream_access_see_links_and_only_of_their_region()

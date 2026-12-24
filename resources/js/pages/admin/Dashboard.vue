@@ -3,6 +3,7 @@ import { Deferred, Form, Head, Link, usePoll } from '@inertiajs/vue3';
 import { ChevronRight, Plus, Search } from '@lucide/vue';
 import { computed } from 'vue';
 import Heading from '@/components/Heading.vue';
+import LineGraph from '@/components/LineGraph.vue';
 import ListTable from '@/components/ListTable.vue';
 import StatTiles from '@/components/StatTiles.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
@@ -24,7 +25,8 @@ import {
     TableHeader,
     TableRow,
 } from '@/components/ui/table';
-import UsageChart, { type UsageBar } from '@/components/UsageChart.vue';
+import type { UsageBar } from '@/lib/usageGraph';
+import { usageGraph } from '@/lib/usageGraph';
 import { billing, network } from '@/routes/admin';
 import {
     create as createCustomer,
@@ -111,6 +113,8 @@ const tiles = computed(() => [
         : []),
 ]);
 
+const graph = computed(() => usageGraph(props.traffic ?? [], 'All 30 days'));
+
 const badges: Record<StatusValue['tone'], string> = {
     danger: 'Urgent',
     warning: 'To do',
@@ -164,12 +168,12 @@ const badges: Record<StatusValue['tone'], string> = {
                     <CardContent>
                         <Deferred data="traffic">
                             <template #fallback>
-                                <Skeleton class="h-64 w-full" />
+                                <Skeleton class="h-81 w-full" />
                             </template>
-                            <UsageChart
+                            <LineGraph
                                 v-if="traffic"
-                                :bars="traffic"
-                                unit="Day"
+                                v-bind="graph"
+                                label="Traffic, last 30 days"
                             />
                         </Deferred>
                     </CardContent>
@@ -180,7 +184,12 @@ const badges: Record<StatusValue['tone'], string> = {
                         <CardTitle>Latest payments</CardTitle>
                         <CardAction>
                             <Button variant="outline" size="sm" as-child>
-                                <Link :href="billing()">All bills</Link>
+                                <Link
+                                    :href="
+                                        billing({ query: { status: 'all' } })
+                                    "
+                                    >All bills</Link
+                                >
                             </Button>
                         </CardAction>
                     </CardHeader>

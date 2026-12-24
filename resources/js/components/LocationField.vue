@@ -42,7 +42,7 @@ function paste(event: ClipboardEvent) {
 
 <template>
     <fieldset
-        class="grid grid-cols-2 gap-x-4 gap-y-2 sm:col-span-full"
+        class="grid gap-4 sm:col-span-full sm:grid-cols-2 sm:gap-y-2"
         :aria-describedby="`${id}-hint`"
         @paste="paste"
     >
@@ -67,7 +67,10 @@ function paste(event: ClipboardEvent) {
             autocomplete="off"
             placeholder="90.3667"
         />
-        <p :id="`${id}-hint`" class="col-span-2 text-sm text-muted-foreground">
+        <p
+            :id="`${id}-hint`"
+            class="col-span-full text-sm text-muted-foreground"
+        >
             For the live map. In Google Maps, right-click the place (on a phone,
             press and hold it) and copy its two numbers. Paste them in either
             box to fill both.

@@ -32,22 +32,21 @@ class RoleController extends Controller
                 'scope' => $role->scope->label(),
                 'is_owner' => $role->is_owner,
                 'users_count' => $role->users_count,
-                'manage_count' => count(array_filter(Area::cases(), fn (Area $area) => $role->level($area) === AccessLevel::Manage)),
-                'view_count' => count(array_filter(Area::cases(), fn (Area $area) => $role->level($area) === AccessLevel::View)),
+                'manages' => $role->areasAt(AccessLevel::Manage),
+                'views' => $role->areasAt(AccessLevel::View),
                 'can_edit' => $actor->can('update', $role),
                 'can_delete' => $actor->can('delete', $role),
             ]);
 
         return Inertia::render('admin/roles/Index', [
             'roles' => $roles,
-            'areaCount' => count(Area::cases()),
             'canCreate' => $actor->can('create', Role::class),
         ]);
     }
 
-    public function create(): Response
+    public function create(Request $request): Response
     {
-        return $this->form(null);
+        return $this->form($request, null);
     }
 
     public function store(SaveRoleRequest $request, SaveRole $save): RedirectResponse
@@ -57,9 +56,9 @@ class RoleController extends Controller
         return $this->saved(__('Role ":name" created.', ['name' => $role->name]));
     }
 
-    public function edit(Role $role): Response
+    public function edit(Request $request, Role $role): Response
     {
-        return $this->form($role);
+        return $this->form($request, $role);
     }
 
     public function update(SaveRoleRequest $request, Role $role, SaveRole $save): RedirectResponse
@@ -77,8 +76,11 @@ class RoleController extends Controller
         return $this->saved(__('Role ":name" deleted.', ['name' => $role->name]));
     }
 
-    private function form(?Role $role): Response
+    private function form(Request $request, ?Role $role): Response
     {
+        /** @var User $actor */
+        $actor = $request->user('web');
+
         return Inertia::render('admin/roles/Edit', [
             'role' => $role ? [
                 'id' => $role->id,
@@ -87,9 +89,29 @@ class RoleController extends Controller
                 'scope' => $role->scope->value,
                 'permissions' => $role->permissionMap(),
             ] : null,
-            'areas' => Area::options(),
-            'levels' => AccessLevel::options(),
-            'scopes' => Scope::options(),
+            'groups' => collect(Area::cases())
+                ->groupBy(fn (Area $area) => $area->group())
+                ->map(fn ($areas, string $label) => [
+                    'label' => $label,
+                    'areas' => $areas->map(fn (Area $area) => [
+                        'value' => $area->value,
+                        'label' => $area->label(),
+                        'needs' => $area->needs()?->value,
+                        'company_wide' => $area->isCompanyWide(),
+                        'levels' => array_map(fn (AccessLevel $level) => [
+                            'value' => $level->value,
+                            'label' => $level->label(),
+                            'description' => $area->description($level),
+                            // Staff can only give access they have themselves.
+                            'disabled' => ! $actor->canAccess($area, $level),
+                        ], $area->levels()),
+                    ]),
+                ])->values(),
+            'scopes' => array_map(fn (Scope $scope) => [
+                'value' => $scope->value,
+                'label' => $scope->label(),
+                'hint' => $scope->description(),
+            ], Scope::cases()),
         ]);
     }
 

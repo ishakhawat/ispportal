@@ -68,7 +68,7 @@ class WalletTest extends TestCase
 
         $this->post(route('admin.wallets.store', $this->reseller), ['type' => 'take_out', 'amount' => '200', 'note' => 'Paid out in cash'])->assertSessionHasNoErrors();
         $this->assertSame(0, WalletEntry::balance($this->reseller->id));
-        $this->get(route('admin.wallets.show', $this->reseller))->assertInertia(fn ($page) => $page->where('stats.earned', '৳200.00')->where('stats.to_pay', '৳800.00')->has('entries.data', 2));
+        $this->get(route('admin.wallets.show', $this->reseller))->assertInertia(fn ($page) => $page->where('stats.earned', '৳200')->where('reseller.unpaid', '৳800')->where('reseller.balance_minor', 0)->has('entries.data', 2));
     }
 
     public function test_a_wallet_is_seen_by_its_reseller_and_company_wide_billing_staff_only()
@@ -80,7 +80,36 @@ class WalletTest extends TestCase
         $this->get(route('admin.wallets.show', $this->reseller))->assertForbidden();
         $this->post(route('admin.invoices.pay-from-wallet', Invoice::query()->firstOrFail()))->assertForbidden();
         $this->actingAs($this->staffWithRole('Cash collector', $customer->region))->get(route('admin.wallets'))->assertForbidden();
-        $this->actingAs($this->staffWithRole('Billing officer'))->get(route('admin.wallets'))->assertInertia(fn ($page) => $page->has('resellers.data', 2));
+        $this->actingAs($this->staffWithRole('Billing officer'))->get(route('admin.wallets'))->assertInertia(fn ($page) => $page->has('resellers', 2));
+    }
+
+    public function test_the_list_says_who_needs_a_top_up_and_puts_them_first()
+    {
+        $billing = $this->staffWithRole('Billing officer');
+        $this->reseller->update(['name' => 'Zara']);
+        $rich = $this->staffWithRole('Reseller');
+        $rich->update(['name' => 'Anis']);
+        $off = $this->staffWithRole('Reseller');
+        $off->forceFill(['name' => 'Bashir', 'is_active' => false])->save();
+        $topUp = fn (User $to, string $amount) => $this->actingAs($billing)->post(route('admin.wallets.store', $to), ['type' => 'top_up', 'amount' => $amount, 'reference' => 'R-1'])->assertSessionHasNoErrors();
+
+        // Two unpaid bills cost the reseller 800 each.
+        $topUp($this->reseller, '1000.50');
+        $topUp($rich, '500');
+
+        $this->get(route('admin.wallets'))->assertInertia(fn ($page) => $page
+            ->where('totals', ['balance' => '৳1,500.50', 'unpaid' => '৳1,600', 'bills' => 2])
+            ->where('resellers.0.name', 'Zara')
+            ->where('resellers.0.balance', '৳1,000.50')
+            ->where('resellers.0.unpaid', '৳1,600')
+            ->where('resellers.0.missing', '৳599.50')
+            ->where('resellers.0.last_top_up', '1 Jan 2027')
+            ->where('resellers.0.can_change', true)
+            ->where('resellers.1.name', 'Anis')
+            ->where('resellers.1.needs_top_up', false)
+            ->where('resellers.2.last_top_up', null)
+            // Empty, but nobody tops up a reseller whose access is off.
+            ->where('resellers.2.needs_top_up', false));
     }
 
     public function test_the_wallet_is_not_a_payment_method_anyone_can_turn_on()

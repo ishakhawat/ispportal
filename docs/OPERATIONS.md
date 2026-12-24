@@ -4,24 +4,23 @@ How to run the portal on real servers: setup, backups, monitoring and going live
 
 ## 1. Server setup
 
-PHP 8.4.1+ with the MySQL, GD, sodium, zlib, mbstring and OpenSSL extensions, MySQL 8,
+PHP 8.4.1+ (with `allow_url_fopen` on, its default: router checks use it) and the MySQL, GD, sodium, zlib, mbstring and OpenSSL extensions, MySQL 8,
 nginx, Node (build only), and the `mysqldump`, `mysql` and `tar` commands.
 
 `.env` on a live system:
 
-| Setting                                            | Value                                                     |
-| -------------------------------------------------- | --------------------------------------------------------- |
-| `APP_ENV`, `APP_DEBUG`                             | `production`, `false`                                     |
-| `APP_URL`                                          | the `https://` address customers use                      |
-| `APP_KEY`                                          | made once with `php artisan key:generate`, never changed  |
-| `AUTH_STAFF_TWO_FACTOR`                            | `true`                                                    |
-| `SESSION_SECURE_COOKIE`                            | `true`                                                    |
-| `LOG_LEVEL`                                        | `warning`                                                 |
-| `MAIL_*`                                           | a real mail server: sign-in codes and staff resets use it |
-| `NETWORK_RADIUS_ADDRESS`, `NETWORK_PORTAL_ADDRESS` | the management VPN addresses                              |
-| `RADIUS_KEEP_DAYS`                                 | days to keep connection records: what BTRC asks of you    |
-| `MAP_TILE_URL`, `MAP_TILE_CREDIT`                  | your map provider, when many staff keep the live map open |
-| `BACKUP_KEY`, `BACKUP_DISK`                        | see Backups                                               |
+| Setting                           | Value                                                     |
+| --------------------------------- | --------------------------------------------------------- |
+| `APP_ENV`, `APP_DEBUG`            | `production`, `false`                                     |
+| `APP_URL`                         | the `https://` address customers use                      |
+| `APP_KEY`                         | made once with `php artisan key:generate`, never changed  |
+| `AUTH_STAFF_TWO_FACTOR`           | `true`                                                    |
+| `SESSION_SECURE_COOKIE`           | `true`                                                    |
+| `LOG_LEVEL`                       | `warning`                                                 |
+| `MAIL_*`                          | a real mail server: sign-in codes and staff resets use it |
+| `RADIUS_KEEP_DAYS`                | days to keep connection records: what BTRC asks of you    |
+| `MAP_TILE_URL`, `MAP_TILE_CREDIT` | your map provider, when many staff keep the live map open |
+| `BACKUP_KEY`, `BACKUP_DISK`       | see Backups                                               |
 
 First install only, after the first release's `migrate`:
 
@@ -48,7 +47,9 @@ Always running:
 - cron, every minute: `php artisan schedule:run`. Bills, suspensions, router checks,
   usage, night boost and backups all depend on it.
 - a queue worker kept alive by systemd or Supervisor:
-  `php artisan queue:work --tries=3 --max-time=3600`. SMS and email depend on it.
+  `php artisan queue:work --queue=default,low --tries=3 --max-time=3600`. SMS and email
+  depend on it. Both names matter: sign-in codes and reconnections go on `default`, bills
+  and bulk SMS on `low`, which is worked only when `default` is empty.
 
 nginx: HTTPS only, redirect HTTP, and send these headers:
 
@@ -63,8 +64,38 @@ With a load balancer in front, name its addresses in `bootstrap/app.php`
 (`$middleware->trustProxies(at: [...])`). Without it sign-in limits count every visitor
 as one. Never use `*`.
 
-Only ports 80 and 443 face the internet. MySQL, RADIUS and the router APIs stay on the
-management network.
+Only ports 80 and 443 face the internet, and UDP 51820 when you use WireGuard. MySQL never
+does. RADIUS (UDP 1812, 1813) is open only to your routers, one address at a time.
+
+### Connecting routers
+
+The commands do not create the router's PPPoE server, address pool or NAT: set those up as
+usual first. Network & bandwidth → Add router offers three ways. Each gives commands to paste into the
+router, and **Check** then tries every part and says what to fix.
+
+| Way           | Use it when                                      | Safety                                 |
+| ------------- | ------------------------------------------------ | -------------------------------------- |
+| Same network  | server and router share a private network        | good: nothing crosses the internet     |
+| WireGuard VPN | they are in different places; needs RouterOS 7   | best over the internet                 |
+| Public IP     | a VPN is not possible, or the router stays on v6 | weakest: RADIUS is not fully encrypted |
+
+In all three the portal's password goes only to a router whose certificate it knows, the
+router lets in only the portal, and opening the commands is written to the activity log.
+
+FreeRADIUS must send `Message-Authenticator` in its replies (3.2.5 or later does), or
+RouterOS 7.15 and later refuses every login. It reads the routers only when it starts, so
+restart it after adding one.
+
+The commands need this server's addresses: fill them in once under **Network & bandwidth →
+Settings**. After changing one there, run Setup on every router again.
+
+For WireGuard the same popup gives the commands that set it up on the server (Ubuntu) and
+print its public key. FreeRADIUS must run on that server. A `/24` holds 253 routers; use
+`/22` for up to 1,021. The network must not be in use anywhere else.
+
+The private key stays in `wg0.conf`, which only root can read: never in `.env`, chat or
+this repository. Each router makes its own and shows the portal only the public one. When
+a router is taken away, delete its `[Peer]` block (or its `ufw` rule) too.
 
 ## 2. Backups
 
@@ -110,7 +141,8 @@ server, is what closes that gap.
 
 - `GET /up` answers 200 while the app runs: point an uptime service at it.
 - The dashboard warns those who manage settings when the scheduler stops or a day has
-  no backup, and network staff when a router or upstream port is down.
+  no backup, or when SMS and other background work waits or fails. It warns network staff
+  when a router or upstream port is down.
 - `php artisan queue:failed` lists SMS and emails that were not sent.
 - `storage/logs/laravel.log`: watch it for `ERROR`. A customer whose bill, reminder,
   suspension or payment check fails is skipped until the next run; the entry ends with
@@ -122,7 +154,7 @@ server, is what closes that gap.
 Network, on a test router first:
 
 - [ ] FreeRADIUS reads the database with its own limited user (WORKFLOW.md section 7).
-- [ ] Each router added, its setup commands run, and its status is Online.
+- [ ] Each router added, its setup commands run, and all four checks are green.
 - [ ] A test PPPoE and a test DHCP customer connect at the package's speed.
 - [ ] The same PPPoE login on a second router is refused, and works again on the first
       after its power was cut (WORKFLOW.md section 7, item 9).

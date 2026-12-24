@@ -141,6 +141,9 @@ class BulkChangeTest extends TestCase
         $this->assertSame([[$first->id], '2027-02-02 09:00'], [$job->ids, $job->delay->setTimezone('Asia/Dhaka')->format('Y-m-d H:i')]);
         app()->call([$job, 'handle']);
         $this->assertSame(['Dear Rahim, work tonight.'], Queue::pushed(DeliverSms::class)->pluck('text')->all());
+        // Sign-in codes and reconnections go before them.
+        Queue::assertPushedOn('low', ChangeCustomers::class);
+        Queue::assertPushedOn('low', DeliverSms::class);
 
         // Resellers would spend the company's money.
         $this->actingAs($this->staffWithRole('Reseller'))->post(route('admin.customers.bulk', 'bulk_sms'), ['all' => '1', 'message' => 'Hi'])->assertForbidden();

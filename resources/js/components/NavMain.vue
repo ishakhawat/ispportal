@@ -34,7 +34,7 @@ const isActive = (item: NavItem): boolean =>
 const hasActiveChild = (item: NavItem): boolean =>
     item.children?.some((child) => isCurrentUrl(child.href)) ?? false;
 
-// Brand blue marks the current page; rows are 40 px tall on phones for touch.
+// The brand colour marks the current page; rows are 40 px tall on phones for touch.
 const rowClass =
     'h-10 md:h-8 data-[active=true]:bg-sidebar-primary data-[active=true]:text-sidebar-primary-foreground';
 </script>

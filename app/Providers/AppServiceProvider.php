@@ -8,11 +8,16 @@ use App\Enums\Scope;
 use App\Models\User;
 use App\Support\Settings;
 use Carbon\CarbonImmutable;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Foundation\DevCommands;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Lang;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
 
 class AppServiceProvider extends ServiceProvider
@@ -33,6 +38,19 @@ class AppServiceProvider extends ServiceProvider
         $this->configureDefaults();
         $this->configureGates();
         $this->configureTranslations();
+        $this->configureRateLimiting();
+
+        // Bulk and bill SMS wait on "low", so sign-in codes and reconnections never stand behind them.
+        DevCommands::artisan('queue:listen --queue=default,low --tries=1 --timeout=0', 'queue');
+    }
+
+    /** Finding a bill: few tries for one customer ID, many for one address, which customers share (CGNAT). */
+    protected function configureRateLimiting(): void
+    {
+        RateLimiter::for('pay-lookup', fn (Request $request) => [
+            Limit::perMinute(10)->by('code:'.Str::upper(is_string($code = $request->input('code')) ? trim($code) : '')),
+            Limit::perMinute(120)->by('ip:'.$request->ip()),
+        ]);
     }
 
     /**

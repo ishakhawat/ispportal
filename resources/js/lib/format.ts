@@ -22,3 +22,14 @@ export function formatSpeed(bits: number): string {
 export function formatMbps(bits: number): string {
     return oneDecimal.format(bits / 1e6);
 }
+
+/** 709950 paisa as "৳7,099.50", and 700000 as "৳7,000". */
+export function formatMoney(minor: number, symbol: string): string {
+    const digits = minor % 100 ? 2 : 0;
+    const amount = (Math.abs(minor) / 100).toLocaleString('en-US', {
+        minimumFractionDigits: digits,
+        maximumFractionDigits: digits,
+    });
+
+    return `${minor < 0 ? '−' : ''}${symbol}${amount}`;
+}

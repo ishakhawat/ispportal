@@ -157,10 +157,11 @@ class DemoSeeder extends Seeder
         $settings = app(Settings::class);
 
         foreach ([
-            [SettingGroup::Company, ['name' => 'Demo Net', 'legal_name' => 'Demo Net Ltd.', 'address' => 'House 1, Road 1, Mirpur, Dhaka', 'phone' => '09600000000', 'email' => 'help@example.com', 'website' => 'https://example.com']],
+            [SettingGroup::Company, ['name' => 'Sabiha IT', 'legal_name' => 'Sabiha IT', 'address' => 'House 1, Road 1, Mirpur, Dhaka', 'phone' => '09600000000', 'email' => 'help@example.com', 'website' => 'https://example.com']],
             // Bills fall on different days, so there is always one due, overdue and paid to look at.
             [SettingGroup::Billing, ['cycle' => BillingCycle::Anniversary->value, 'late_fee' => 5000, 'reconnection_fee' => 10000]],
             [SettingGroup::Tax, ['vat_enabled' => true, 'vat_rate' => 500, 'prices_include_vat' => true]],
+            [SettingGroup::Network, ['portal_address' => '10.255.0.5']],
         ] as [$group, $values]) {
             if (! Setting::query()->where('group', $group)->exists()) {
                 $settings->put($group, $values);

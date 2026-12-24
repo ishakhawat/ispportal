@@ -10,6 +10,8 @@ use App\Models\Customer;
 use App\Models\Package;
 use App\Models\Pop;
 use App\Models\Region;
+use App\Models\Role;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Crypt;
@@ -33,6 +35,58 @@ class CustomerManagementTest extends TestCase
         Storage::fake('local');
         $this->pop = Pop::factory()->create(['code' => 'MRP']);
         $this->package = Package::factory()->create(['price' => 100000]);
+    }
+
+    public function test_only_billing_staff_say_a_new_customer_has_already_paid()
+    {
+        $form = [...$this->form(), 'status' => 'active', 'paid_until' => now()->addMonths(6)->toDateString()];
+
+        $this->actingAs($this->staffWithRole('Reseller', $this->pop->region));
+        $this->get(route('admin.customers.create'))->assertInertia(fn ($page) => $page->where('canSetPaidUntil', false));
+        $this->post(route('admin.customers.store'), $form)->assertSessionHasErrors('paid_until');
+        $this->assertDatabaseCount('customers', 0);
+
+        $this->actingAs($this->staffWithRole('Manager'));
+        $this->get(route('admin.customers.create'))->assertInertia(fn ($page) => $page->where('canSetPaidUntil', true));
+        $this->post(route('admin.customers.store'), $form)->assertSessionHasNoErrors();
+        $this->assertSame($form['paid_until'], AuditLog::query()->where('action', AuditAction::CustomerCreated)->sole()->after['paid_until']);
+    }
+
+    public function test_pages_that_list_staff_ask_the_database_the_same_number_of_times_for_any_number_of_staff()
+    {
+        $customer = Customer::factory()->create(['pop_id' => $this->pop->id, 'region_id' => $this->pop->region_id, 'package_id' => $this->package->id]);
+        $manager = $this->staffWithRole('Manager');
+        $queries = function (string $url) use ($manager): int {
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            $this->actingAs($manager->fresh())->get($url)->assertOk();
+
+            return count(DB::getQueryLog());
+        };
+        $urls = [route('admin.customers.show', $customer), route('admin.staff.index')];
+        $this->staffWithRole('Field technician', $this->pop->region);
+        $queries($urls[0]); // the first request also fills caches
+        $before = array_map($queries, $urls);
+
+        User::factory()->count(10)->staff(Role::query()->where('name', 'Field technician')->sole(), $this->pop->region)->create();
+
+        $this->assertSame($before, array_map($queries, $urls));
+    }
+
+    public function test_one_loaded_record_follows_the_same_scope_as_the_lists()
+    {
+        $reseller = $this->staffWithRole('Reseller', $this->pop->region);
+        $staff = [$reseller, $this->staffWithRole('Manager'), $this->staffWithRole('Support agent', $this->pop->region), $this->staffWithRole('Support agent', Region::factory()->create()), $this->staffWithRole('Support agent')];
+        $customers = [
+            Customer::factory()->create(['pop_id' => $this->pop->id, 'region_id' => $this->pop->region_id, 'reseller_id' => $reseller->id]),
+            Customer::factory()->create(['pop_id' => $this->pop->id, 'region_id' => $this->pop->region_id]),
+        ];
+
+        foreach ($staff as $viewer) {
+            foreach ([...$customers, ...$staff] as $record) {
+                $this->assertSame($record::visibleTo($viewer)->whereKey($record->id)->exists(), $record->isVisibleTo($viewer));
+            }
+        }
     }
 
     /** @return array<string, mixed> */
