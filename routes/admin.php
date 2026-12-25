@@ -71,6 +71,7 @@ Route::middleware(['auth', 'verified', 'two-factor'])->prefix('admin')->group(fu
         Route::put('customers/{customer}', [CustomerController::class, 'update'])->name('customers.update')->can('update', 'customer');
         Route::get('customers/{customer}/documents/{document}', [CustomerController::class, 'document'])->name('customers.documents.show')->can('view', 'customer');
         Route::post('customers/{customer}/kyc-verified', [CustomerController::class, 'verifyKyc'])->name('customers.kyc-verified')->can('update', 'customer');
+        Route::post('customers/{customer}/portal', [CustomerController::class, 'openPortal'])->name('customers.portal')->can('openPortal', 'customer');
         Route::post('customers/{customer}/kick', [CustomerController::class, 'kick'])->name('customers.kick')->can('view', 'customer')->middleware('can:manage-suspend');
 
         // Routers are never deleted from here yet: customers' sessions and the RADIUS log point at them.

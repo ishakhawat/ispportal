@@ -8,6 +8,7 @@ use App\Http\Requests\Portal\UpdatePasswordRequest;
 use App\Models\AuditLog;
 use App\Models\Customer;
 use App\Support\OneTimeCode;
+use App\Support\StaffVisit;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\DB;
@@ -52,7 +53,7 @@ class PasswordController extends Controller
 
             AuditLog::record(AuditAction::AccountPasswordChanged, $customer, null, [
                 'account_password' => '(changed)',
-                'by' => 'the customer, in the portal',
+                'by' => StaffVisit::by(),
             ]);
         });
 

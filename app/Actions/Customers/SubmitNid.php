@@ -6,6 +6,7 @@ use App\Enums\AuditAction;
 use App\Enums\KycDocument;
 use App\Models\AuditLog;
 use App\Models\Customer;
+use App\Support\StaffVisit;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -42,7 +43,7 @@ class SubmitNid
                 AuditLog::record(AuditAction::NidSent, $customer, null, array_filter([
                     'nid' => $nid ? '(changed)' : null,
                     'kyc_documents' => $stored ? '(changed)' : null,
-                    'by' => 'the customer, in the portal',
+                    'by' => StaffVisit::by(),
                 ]));
 
                 return $replaced;

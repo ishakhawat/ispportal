@@ -7,6 +7,7 @@ import {
     Copy,
     EllipsisVertical,
     KeyRound,
+    LogIn,
     Mail,
     MapPin,
     Package,
@@ -91,6 +92,7 @@ const props = defineProps<{
     line: Note;
     canEdit: boolean;
     canKick: boolean;
+    canOpenPortal: boolean;
     staticIp: {
         id: number;
         ip: string;
@@ -281,7 +283,7 @@ const restartConnection = () =>
                             Edit
                         </Link>
                     </Button>
-                    <DropdownMenu v-if="canKick">
+                    <DropdownMenu v-if="canKick || canOpenPortal">
                         <DropdownMenuTrigger as-child>
                             <Button
                                 variant="outline"
@@ -294,6 +296,27 @@ const restartConnection = () =>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end" class="w-64">
                             <DropdownMenuItem
+                                v-if="canOpenPortal"
+                                class="items-start"
+                                @select="
+                                    router.post(
+                                        CustomerController.openPortal.url(
+                                            customer.id,
+                                        ),
+                                    )
+                                "
+                            >
+                                <LogIn class="mt-0.5" aria-hidden="true" />
+                                <span>
+                                    Log in as customer
+                                    <span class="block text-muted-foreground"
+                                        >Opens their portal. Changes are saved
+                                        under your name.</span
+                                    >
+                                </span>
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                                v-if="canKick"
                                 class="items-start"
                                 @select="restartConnection"
                             >

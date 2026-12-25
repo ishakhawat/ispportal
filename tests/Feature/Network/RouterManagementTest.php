@@ -341,23 +341,34 @@ class RouterManagementTest extends TestCase
         ]);
 
         $this->actingAs($this->staffWithRole('Support agent', $this->pop->region))
+            ->from(route('admin.customers.index', ['search' => 'rahim']))
             ->post(route('admin.customers.kick', $customer))
-            ->assertRedirect(route('admin.customers.show', $customer))
+            ->assertRedirect(route('admin.customers.index', ['search' => 'rahim']))
             ->assertSessionHas('inertia.flash_data.toast.type', 'success');
 
         Http::assertSent(fn (Request $request) => str_contains($request->url(), 'ppp/active?name=rahim'));
         Http::assertSent(fn (Request $request) => str_ends_with($request->url(), 'ppp/active/remove') && $request['.id'] === '*1A');
         $this->assertDatabaseHas('audit_logs', ['action' => 'customer.kicked', 'subject_id' => $customer->id]);
 
+        $listed = fn (bool $canKick) => $this->get(route('admin.customers.index'))->assertInertia(fn (AssertableInertia $page) => $page->where('customers.data.0.canKick', $canKick));
+        $listed(true);
+
         // Before the installation there is no connection to restart.
         $customer->forceFill(['status' => 'pending'])->save();
         $this->get(route('admin.customers.show', $customer))->assertInertia(fn (AssertableInertia $page) => $page->where('canKick', false));
+        $listed(false);
         $this->post(route('admin.customers.kick', $customer))->assertUnprocessable();
 
+        // Nor after the customer has left.
+        $customer->forceFill(['status' => 'closed'])->save();
+        $listed(false);
+
         // Billing officers may see customers but not disconnect them.
+        $customer->forceFill(['status' => 'active'])->save();
         $this->actingAs($this->staffWithRole('Billing officer'))
             ->post(route('admin.customers.kick', $customer))
             ->assertForbidden();
+        $listed(false);
     }
 
     public function test_disconnecting_a_dhcp_customer_ends_their_lease()

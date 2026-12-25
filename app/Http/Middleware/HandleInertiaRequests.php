@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Models\Customer;
 use App\Support\Settings;
+use App\Support\StaffVisit;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -51,11 +52,11 @@ class HandleInertiaRequests extends Middleware
                     'wallets' => $request->user('web')?->can('view-wallets') ? 'view' : 'none',
                 ],
             ],
-            // The customer signed in to the portal, if any: their name for the sidebar.
+            // The customer signed in to the portal, if any: their name for the sidebar, and whether it is staff visiting.
             'customer' => function () use ($request) {
                 $customer = $request->user('customer');
 
-                return $customer instanceof Customer ? ['name' => $customer->name, 'code' => $customer->code] : null;
+                return $customer instanceof Customer ? ['name' => $customer->name, 'code' => $customer->code, 'visited' => StaffVisit::staff() !== null] : null;
             },
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
         ];

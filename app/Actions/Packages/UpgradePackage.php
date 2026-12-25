@@ -9,6 +9,7 @@ use App\Enums\CustomerStatus;
 use App\Models\AuditLog;
 use App\Models\Customer;
 use App\Models\Package;
+use App\Support\StaffVisit;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -38,7 +39,7 @@ class UpgradePackage
 
             AuditLog::record(AuditAction::PackageUpgraded, $customer, ['package' => $old->name], [
                 'package' => $new->name,
-                'by' => 'the customer, in the portal',
+                'by' => StaffVisit::by(),
             ]);
         });
     }

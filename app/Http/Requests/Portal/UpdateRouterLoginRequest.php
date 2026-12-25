@@ -5,6 +5,7 @@ namespace App\Http\Requests\Portal;
 use App\Enums\ConnectionType;
 use App\Http\Requests\Admin\SaveCustomerRequest;
 use App\Models\Customer;
+use App\Support\StaffVisit;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -32,7 +33,7 @@ class UpdateRouterLoginRequest extends FormRequest
     {
         return [
             'password' => [...self::PASSWORD_RULES, Rule::notIn([$this->user('customer')?->pppoe_username])],
-            'code' => [$this->isMethod('put') ? 'required' : 'exclude', 'digits:6'],
+            'code' => [$this->isMethod('put') && ! StaffVisit::staff() ? 'required' : 'exclude', 'digits:6'],
         ];
     }
 

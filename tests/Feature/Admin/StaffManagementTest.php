@@ -156,6 +156,8 @@ class StaffManagementTest extends TestCase
 
     public function test_emails_carry_the_company_name_and_logo()
     {
+        // Not the name in the footer, whatever .env says.
+        config(['app.name' => 'The app name']);
         $email = fn () => (string) (new StaffInvitation('token', 'Dhaka Net'))->toMail(User::factory()->make())->render();
         $settings = app(Settings::class);
 

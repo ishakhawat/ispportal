@@ -25,6 +25,8 @@ defineProps<{
         username: string | null;
         mac: string | null;
     };
+    /** Not for staff visiting the portal. */
+    needsCode: boolean;
     ending: string;
     minutes: number;
 }>();
@@ -72,9 +74,13 @@ const password = ref('');
         <Card v-else-if="step === 'form'" class="max-w-xl">
             <CardContent>
                 <Form
-                    v-bind="RouterLoginController.code.form()"
+                    v-bind="
+                        needsCode
+                            ? RouterLoginController.code.form()
+                            : RouterLoginController.update.form()
+                    "
                     class="grid gap-6"
-                    @success="step = 'code'"
+                    @success="step = needsCode ? 'code' : 'done'"
                     v-slot="{ errors, processing }"
                 >
                     <div class="grid gap-1 text-sm">
@@ -102,7 +108,10 @@ const password = ref('');
                             <Spinner v-if="processing" />
                             {{ t('Save') }}
                         </Button>
-                        <p class="text-sm text-muted-foreground">
+                        <p
+                            v-if="needsCode"
+                            class="text-sm text-muted-foreground"
+                        >
                             {{
                                 t(
                                     'We text a code to the number ending in :ending to check it is you.',

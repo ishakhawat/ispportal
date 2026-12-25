@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\AuditAction;
+use App\Support\StaffVisit;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -38,13 +39,13 @@ class AuditLog extends Model
     /**
      * @param  array<string, mixed>|null  $before
      * @param  array<string, mixed>|null  $after
-     * @param  User|null  $by  who did it; defaults to the signed-in staff member, and to nobody
-     *                         on customer portal requests (their routes switch the default guard)
+     * @param  User|null  $by  who did it; defaults to the signed-in staff member; on customer portal requests
+     *                         (their routes switch the default guard) to staff visiting it, else nobody
      */
     public static function record(AuditAction $action, Model $subject, ?array $before = null, ?array $after = null, ?User $by = null): self
     {
         return self::create([
-            'user_id' => $by->id ?? (Auth::getDefaultDriver() === 'web' ? Auth::guard('web')->id() : null),
+            'user_id' => $by->id ?? (Auth::getDefaultDriver() === 'web' ? Auth::guard('web')->id() : StaffVisit::staff()?->id),
             'action' => $action,
             'subject_type' => $subject->getMorphClass(),
             'subject_id' => $subject->getKey(),

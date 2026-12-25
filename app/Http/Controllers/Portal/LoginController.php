@@ -9,6 +9,8 @@ use App\Http\Requests\Portal\SendCodeRequest;
 use App\Http\Requests\Portal\VerifyCodeRequest;
 use App\Models\Customer;
 use App\Support\OneTimeCode;
+use App\Support\StaffVisit;
+use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -17,6 +19,7 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 /**
  * Customers sign in with the mobile number or email on their account, and the
@@ -139,14 +142,16 @@ class LoginController extends Controller
         return $this->signIn($request, $request->integer('customer'));
     }
 
-    /** Signs the customer out only: a staff member signed in on the same browser stays in. */
-    public function destroy(Request $request): RedirectResponse
+    /** Signs the customer out only: a staff member signed in on the same browser stays in, and goes back to the console after a visit. */
+    public function destroy(Request $request, #[CurrentUser('customer')] Customer $customer): SymfonyResponse
     {
+        $visiting = StaffVisit::isOn();
         Auth::guard('customer')->logout();
-        $request->session()->forget(['portal.login', 'portal.choices']);
-        $request->session()->regenerateToken();
+        $request->session()->forget(['portal.login', 'portal.choices', StaffVisit::KEY]);
+        // A new session: a request still running would write the old one back, customer and all.
+        $request->session()->regenerate(true);
 
-        return to_route('portal.login');
+        return $visiting ? Inertia::location(route('admin.customers.show', $customer)) : to_route('portal.login');
     }
 
     /**
@@ -169,7 +174,7 @@ class LoginController extends Controller
     {
         Auth::guard('customer')->loginUsingId($id);
         // The password hash is kept by auth.session; one from an earlier account would sign this one out.
-        $request->session()->forget(['portal.choices', 'password_hash_customer']);
+        $request->session()->forget(['portal.choices', 'password_hash_customer', StaffVisit::KEY]);
         $request->session()->regenerate();
 
         // Back to the portal page they first asked for; never to a staff page.

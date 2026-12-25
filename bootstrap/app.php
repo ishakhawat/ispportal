@@ -1,10 +1,12 @@
 <?php
 
+use App\Http\Middleware\EndStaffVisit;
 use App\Http\Middleware\EnsureTwoFactorEnabled;
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\SetLocale;
+use Illuminate\Contracts\Session\Middleware\AuthenticatesSessions;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -22,6 +24,9 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->encryptCookies(except: ['appearance', 'locale', 'sidebar_state']);
 
         $middleware->alias(['two-factor' => EnsureTwoFactorEnabled::class]);
+
+        // Laravel sorts by this list: without it auth.session runs first and signs visiting staff out.
+        $middleware->prependToPriorityList(before: AuthenticatesSessions::class, prepend: EndStaffVisit::class);
 
         // The customer portal (/portal) has its own sign-in page and home.
         $middleware->redirectGuestsTo(fn (Request $request) => route($request->is('portal', 'portal/*') ? 'portal.login' : 'login'));

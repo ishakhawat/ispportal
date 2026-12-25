@@ -34,6 +34,7 @@ enum AuditAction: string
     case KycVerified = 'customer.kyc_verified';
     case NidSent = 'customer.nid_sent';
     case CustomerKicked = 'customer.kicked';
+    case PortalOpened = 'customer.portal_opened';
     case SmsSent = 'customer.sms_sent';
     case FieldJobPlanned = 'field_job.planned';
     case FieldJobFinished = 'field_job.finished';
@@ -48,6 +49,7 @@ enum AuditAction: string
     case StaticIpAssigned = 'static_ip.assigned';
     case StaticIpReleased = 'static_ip.released';
     case WalletChanged = 'wallet.changed';
+    case PaymentStarted = 'payment.started';
     case PaymentRecorded = 'payment.recorded';
     case RefundRecorded = 'payment.refunded';
     case CustomerSuspendedUnpaid = 'customer.suspended_unpaid';
@@ -87,6 +89,7 @@ enum AuditAction: string
             self::KycVerified => 'Checked customer NID',
             self::NidSent => 'Sent their NID',
             self::CustomerKicked => 'Restarted connection',
+            self::PortalOpened => 'Opened the customer portal of',
             self::SmsSent => 'Sent an SMS to customers',
             self::FieldJobPlanned => 'Planned a technician job',
             self::FieldJobFinished => 'Finished a technician job',
@@ -101,6 +104,7 @@ enum AuditAction: string
             self::StaticIpAssigned => 'Assigned static IP',
             self::StaticIpReleased => 'Released static IP',
             self::WalletChanged => 'Changed a reseller\'s wallet',
+            self::PaymentStarted => 'Opened the payment page for',
             self::PaymentRecorded => 'Recorded payment',
             self::RefundRecorded => 'Recorded refund',
             self::CustomerSuspendedUnpaid => 'Suspended for an unpaid bill',

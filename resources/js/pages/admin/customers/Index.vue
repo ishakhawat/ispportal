@@ -6,16 +6,19 @@ import {
     Check,
     EllipsisVertical,
     Eye,
+    LogIn,
     MessageSquare,
     Minus,
     Pencil,
     Plus,
     RotateCcw,
+    RotateCw,
     Upload,
     WifiOff,
 } from '@lucide/vue';
 import { watchDebounced } from '@vueuse/core';
 import { computed, ref, watch } from 'vue';
+import CustomerController from '@/actions/App/Http/Controllers/Admin/CustomerController';
 import CustomerImportController from '@/actions/App/Http/Controllers/Admin/CustomerImportController';
 import BulkChangeDialog from '@/components/BulkChangeDialog.vue';
 import CustomerAvatar from '@/components/CustomerAvatar.vue';
@@ -52,6 +55,8 @@ type CustomerRow = {
     bill: Note | null;
     /** What can be done to them from the list. */
     bulk: BulkAction[];
+    /** Their connection can be restarted. */
+    canKick: boolean;
 };
 
 const props = defineProps<{
@@ -66,6 +71,7 @@ const props = defineProps<{
     statuses: Option[];
     pops: Option[];
     canCreate: boolean;
+    canOpenPortal: boolean;
     /** Per action, how many customers matching the filters it is for; empty when this role has none. */
     bulk: Partial<Record<BulkAction, number>>;
     /** Above this many at once, a second person must approve. */
@@ -99,6 +105,17 @@ function reload() {
 
 watchDebounced(search, reload, { debounce: 300 });
 watch([status, pop], reload);
+
+/** Into the customer's own portal; what staff do there is saved under their name. */
+const logIn = (id: number) =>
+    router.post(CustomerController.openPortal.url(id));
+
+const restartConnection = (id: number) =>
+    router.post(
+        CustomerController.kick.url(id),
+        {},
+        { preserveScroll: true, preserveState: true },
+    );
 
 const ACTIONS = [
     { value: 'bulk_sms', label: 'Send SMS', icon: MessageSquare },
@@ -374,6 +391,22 @@ const chips = computed(() => [
                                     <Pencil aria-hidden="true" />
                                     Edit
                                 </Link>
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                                v-if="canOpenPortal"
+                                class="max-sm:min-h-11"
+                                @select="logIn(customer.id)"
+                            >
+                                <LogIn aria-hidden="true" />
+                                Log in as customer
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                                v-if="customer.canKick"
+                                class="max-sm:min-h-11"
+                                @select="restartConnection(customer.id)"
+                            >
+                                <RotateCw aria-hidden="true" />
+                                Restart connection
                             </DropdownMenuItem>
                         </DropdownMenuContent>
                     </DropdownMenu>

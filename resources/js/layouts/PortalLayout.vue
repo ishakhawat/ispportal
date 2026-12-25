@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Link, router, usePage } from '@inertiajs/vue3';
-import { LogOut } from '@lucide/vue';
+import { ArrowLeft, LogOut, UserCog } from '@lucide/vue';
 import { computed } from 'vue';
 import AppContent from '@/components/AppContent.vue';
 import AppShell from '@/components/AppShell.vue';
@@ -8,6 +8,7 @@ import AppSidebar from '@/components/AppSidebar.vue';
 import AppSidebarHeader from '@/components/AppSidebarHeader.vue';
 import CopyrightLine from '@/components/CopyrightLine.vue';
 import LanguageSwitch from '@/components/LanguageSwitch.vue';
+import { Button } from '@/components/ui/button';
 import {
     SidebarMenu,
     SidebarMenuButton,
@@ -49,7 +50,7 @@ const trail = computed(() => menuBreadcrumbs(navigation, currentUrl.value));
                             <LanguageSwitch />
                         </SidebarMenuButton>
                     </SidebarMenuItem>
-                    <SidebarMenuItem>
+                    <SidebarMenuItem v-if="!customer?.visited">
                         <SidebarMenuButton
                             as-child
                             :tooltip="t('Log out')"
@@ -70,7 +71,43 @@ const trail = computed(() => menuBreadcrumbs(navigation, currentUrl.value));
             </template>
         </AppSidebar>
         <AppContent variant="sidebar" class="min-w-0 overflow-x-clip">
-            <AppSidebarHeader :breadcrumbs="trail" />
+            <div class="sticky top-0 z-10 print:hidden">
+                <!-- For staff, so in English like the console. -->
+                <div
+                    v-if="customer?.visited"
+                    lang="en"
+                    class="flex items-center gap-3 bg-primary px-4 py-2 text-sm text-primary-foreground"
+                >
+                    <UserCog class="size-5 shrink-0" aria-hidden="true" />
+                    <p class="min-w-0 flex-1 wrap-anywhere">
+                        <span class="font-medium"
+                            >You are in the portal of {{ customer.name }}
+                            <template v-if="customer.code"
+                                >({{ customer.code }})</template
+                            ></span
+                        >
+                        <span class="block max-sm:hidden"
+                            >Changes are real and saved under your name.</span
+                        >
+                    </p>
+                    <Button
+                        as-child
+                        size="sm"
+                        variant="secondary"
+                        class="max-md:h-11"
+                    >
+                        <Link
+                            :href="logout()"
+                            as="button"
+                            @click="router.flushAll()"
+                        >
+                            <ArrowLeft aria-hidden="true" />
+                            Back to admin
+                        </Link>
+                    </Button>
+                </div>
+                <AppSidebarHeader :breadcrumbs="trail" />
+            </div>
             <slot />
             <CopyrightLine class="px-4 pb-4 md:px-6" />
         </AppContent>

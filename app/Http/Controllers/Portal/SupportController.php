@@ -13,6 +13,7 @@ use App\Models\Customer;
 use App\Models\Ticket;
 use App\Models\TicketMessage;
 use App\Support\Settings;
+use App\Support\StaffVisit;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Inertia\Inertia;
@@ -40,7 +41,7 @@ class SupportController extends Controller
 
     public function store(OpenTicketRequest $request, #[CurrentUser('customer')] Customer $customer, OpenTicket $open): RedirectResponse
     {
-        $ticket = $open->handle($customer, $request->enum('category', TicketCategory::class), $request->validated('body'));
+        $ticket = $open->handle($customer, $request->enum('category', TicketCategory::class), $request->validated('body'), StaffVisit::staff());
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Sent. We text you when we answer.')]);
 
         return to_route('portal.support.show', $ticket);
@@ -72,7 +73,7 @@ class SupportController extends Controller
     public function reply(TicketMessageRequest $request, #[CurrentUser('customer')] Customer $customer, Ticket $ticket, ReplyToTicket $reply): RedirectResponse
     {
         abort_unless($ticket->customer_id === $customer->id, 404);
-        $reply->handle($ticket, $request->validated('body'));
+        $reply->handle($ticket, $request->validated('body'), writer: StaffVisit::staff());
 
         return to_route('portal.support.show', $ticket);
     }

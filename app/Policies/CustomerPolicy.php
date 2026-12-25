@@ -32,4 +32,10 @@ class CustomerPolicy
     {
         return $this->create($actor) && $customer->isVisibleTo($actor);
     }
+
+    /** The portal changes the customer and shows their bills, so it takes the rights for both. */
+    public function openPortal(User $actor, Customer $customer): bool
+    {
+        return $this->update($actor, $customer) && $actor->canAccess(Area::Billing);
+    }
 }

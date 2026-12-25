@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers\Portal;
 
+use App\Enums\AuditAction;
 use App\Enums\ConnectionType;
 use App\Enums\InvoiceStatus;
 use App\Enums\SettingGroup;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Pay\QuickPayController;
+use App\Models\AuditLog;
 use App\Models\Customer;
 use App\Models\Invoice;
 use App\Models\Package;
@@ -14,6 +16,7 @@ use App\Support\BillDocument;
 use App\Support\BillingCalendar;
 use App\Support\Money;
 use App\Support\Settings;
+use App\Support\StaffVisit;
 use App\Support\UsageHistory;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
@@ -69,6 +72,11 @@ class HomeController extends Controller
 
         if ($invoice->status !== InvoiceStatus::Unpaid) {
             return to_route('portal.bills');
+        }
+
+        // The payment itself comes back from the gateway, often without a name.
+        if (StaffVisit::staff()) {
+            AuditLog::record(AuditAction::PaymentStarted, $customer, null, ['invoice' => $invoice->number, 'amount' => $invoice->total, 'by' => StaffVisit::by()]);
         }
 
         return redirect()->to(QuickPayController::invoiceLink($invoice));

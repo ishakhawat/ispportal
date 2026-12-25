@@ -442,6 +442,11 @@ resources/views/vendor/mail    email layout; its theme css repeats a few app.css
   `/portal/password` with an SMS code, one per mobile number, never the router password.
   5 tries per number or email in 15 minutes, then codes only. A change signs out other
   devices (`auth.session`); a new phone number on the account clears it.
+- Staff in the portal (built): "Log in" on the customer list and the customer's page signs staff in
+  as that customer (`StaffVisit`) for 30 minutes, beside their own sign-in. It takes "manage" on Customers and
+  "view" on Invoices & payments, checked on every page (`EndStaffVisit`). They can do all the
+  customer can, saved under their own name (pressing Pay too); the router password needs no SMS code, the account
+  password still does, or staff could sign in as the customer later without a trace.
 - **Done when:** a customer cannot move to a cheaper package even through the API, and
   can change their PPPoE password after an SMS code and log in with it.
 

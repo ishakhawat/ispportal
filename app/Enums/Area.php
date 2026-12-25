@@ -92,7 +92,7 @@ enum Area: string
         $manage = $level === AccessLevel::Manage;
 
         return match ($this) {
-            self::Customers => $manage ? 'Everything in View, and add, edit, import and text customers.' : 'See customers, answer support tickets and do jobs.',
+            self::Customers => $manage ? 'Everything in View, and add, edit, import and text customers. Opens their portal if the role also sees bills.' : 'See customers, answer support tickets and do jobs.',
             self::SuspendKick => 'Suspend and restore customers, and restart their connection.',
             self::Packages => $manage ? 'See, add and change packages and prices.' : 'See packages and prices.',
             self::Network => $manage ? 'See, add and change routers, POPs, fiber boxes and static IPs.' : 'See routers, POPs, fiber boxes, static IPs and the live map.',

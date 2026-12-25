@@ -37,6 +37,7 @@ use App\Support\LineStatus;
 use App\Support\Money;
 use App\Support\PopSessions;
 use App\Support\Settings;
+use App\Support\StaffVisit;
 use App\Support\UsageHistory;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -48,6 +49,7 @@ use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 use stdClass;
+use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 class CustomerController extends Controller
 {
@@ -67,6 +69,7 @@ class CustomerController extends Controller
             ->withQueryString();
         $lines = $this->lines->of($customers->getCollection());
         $bills = Gate::allows('view-billing') ? $this->billNotes($customers->getCollection()) : [];
+        $maySuspend = Gate::allows('manage-suspend');
         $customers->through(fn (Customer $customer) => [
             'id' => $customer->id,
             'code' => $customer->code,
@@ -77,6 +80,7 @@ class CustomerController extends Controller
             'line' => $lines[$customer->id],
             'bill' => $bills[$customer->id] ?? null,
             'bulk' => array_column(array_filter($bulk, fn (ApprovalAction $action) => $action->fits($customer->status, $customer->suspended_unpaid)), 'value'),
+            'canKick' => $maySuspend && $this->canBeKicked($customer),
         ]);
 
         /** @var array<string, int> $counts */
@@ -99,6 +103,8 @@ class CustomerController extends Controller
             'statuses' => CustomerStatus::options(),
             'pops' => Pop::options($actor),
             'canCreate' => $actor->can('create', Customer::class),
+            // As CustomerPolicy::openPortal, for everyone listed: they are all visible to this person.
+            'canOpenPortal' => $actor->can('create', Customer::class) && Gate::allows('view-billing'),
             // For "select all"; empty hides the tick boxes.
             'bulk' => (object) $this->bulkCounts($actor, $filters, $bulk),
             'bulkLimit' => ChangeManyCustomers::WITHOUT_APPROVAL,
@@ -276,6 +282,7 @@ class CustomerController extends Controller
             'line' => $this->lines->of(collect([$customer]))[$customer->id],
             'canEdit' => $canEdit,
             'canKick' => Gate::allows('manage-suspend') && $this->canBeKicked($customer),
+            'canOpenPortal' => $this->actor($request)->can('openPortal', $customer),
             'staticIp' => $this->staticIp($customer),
             'ipBlocks' => $canManageIps && ! $customer->staticIp ? $this->ipBlocksFor($customer) : [],
             'canManageIps' => $canManageIps,
@@ -288,6 +295,16 @@ class CustomerController extends Controller
             // For the "New ticket" window.
             'ticketKinds' => $canEdit ? TicketCategory::options() : [],
         ]);
+    }
+
+    /** Staff use the customer's own portal, with everything they do there under their name. */
+    public function openPortal(Request $request, Customer $customer): SymfonyResponse
+    {
+        AuditLog::record(AuditAction::PortalOpened, $customer);
+        StaffVisit::start($this->actor($request), $customer);
+
+        // A full page load: the portal may be in Bangla.
+        return Inertia::location(route('portal.home'));
     }
 
     /**
@@ -390,7 +407,8 @@ class CustomerController extends Controller
 
         Inertia::flash('toast', $toast);
 
-        return to_route('admin.customers.show', $customer);
+        // Asked for on the list or on the customer's page: stay there.
+        return back(fallback: route('admin.customers.show', $customer));
     }
 
     /**
@@ -436,8 +454,8 @@ class CustomerController extends Controller
 
     private function canBeKicked(Customer $customer): bool
     {
-        // Nothing is connected before the installation.
-        return $customer->status !== CustomerStatus::Pending && match ($customer->connection_type) {
+        // Nothing is connected before the installation or after the customer has left.
+        return ! in_array($customer->status, [CustomerStatus::Pending, CustomerStatus::Closed], true) && match ($customer->connection_type) {
             ConnectionType::Pppoe => $customer->pppoe_username !== null,
             ConnectionType::Dhcp => $customer->mac_address !== null,
             ConnectionType::Static => false,

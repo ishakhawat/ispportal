@@ -16,11 +16,12 @@ class ReplyToTicket
 
     /**
      * @param  User|null  $staff  who answers; null when the customer writes
+     * @param  User|null  $writer  staff who write it for the customer
      */
-    public function handle(Ticket $ticket, string $body, ?User $staff = null): void
+    public function handle(Ticket $ticket, string $body, ?User $staff = null, ?User $writer = null): void
     {
-        DB::transaction(function () use ($ticket, $body, $staff) {
-            $ticket->messages()->create(['user_id' => $staff?->id, 'body' => $body]);
+        DB::transaction(function () use ($ticket, $body, $staff, $writer) {
+            $ticket->messages()->create(['user_id' => $staff?->id, 'written_by' => $writer?->id, 'body' => $body]);
             $ticket->update(['status' => $staff ? TicketStatus::Answered : TicketStatus::Open, 'last_message_at' => now()]);
 
             if ($staff) {

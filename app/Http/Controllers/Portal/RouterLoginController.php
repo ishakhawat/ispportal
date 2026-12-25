@@ -10,6 +10,7 @@ use App\Http\Requests\Portal\UpdateRouterLoginRequest;
 use App\Models\AuditLog;
 use App\Models\Customer;
 use App\Support\OneTimeCode;
+use App\Support\StaffVisit;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\DB;
@@ -35,6 +36,8 @@ class RouterLoginController extends Controller
                 'username' => $customer->pppoe_username,
                 'mac' => $customer->mac_address,
             ],
+            // Staff may set it in the admin console without a code, so here too.
+            'needsCode' => StaffVisit::staff() === null,
             'ending' => substr($customer->phone, -4),
             'minutes' => OneTimeCode::MINUTES,
         ]);
@@ -49,7 +52,7 @@ class RouterLoginController extends Controller
 
     public function update(UpdateRouterLoginRequest $request, #[CurrentUser('customer')] Customer $customer, SyncRadiusLogin $radius): RedirectResponse
     {
-        if (! $this->codes->check("router:{$customer->id}", $request->string('code')->toString())) {
+        if (! StaffVisit::staff() && ! $this->codes->check("router:{$customer->id}", $request->string('code')->toString())) {
             throw ValidationException::withMessages(['code' => __('This code is wrong or has expired.')]);
         }
 
@@ -59,7 +62,7 @@ class RouterLoginController extends Controller
             $radius->handle($customer);
             AuditLog::record(AuditAction::RouterLoginChanged, $customer, null, [
                 'router_password' => '(changed)',
-                'by' => 'the customer, in the portal',
+                'by' => StaffVisit::by(),
             ]);
         });
 

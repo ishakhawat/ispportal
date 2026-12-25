@@ -8,6 +8,7 @@ use App\Http\Controllers\Portal\PasswordController;
 use App\Http\Controllers\Portal\RouterLoginController;
 use App\Http\Controllers\Portal\SupportController;
 use App\Http\Controllers\Portal\UsageController;
+use App\Http\Middleware\EndStaffVisit;
 use Illuminate\Support\Facades\Route;
 
 // The customer portal: sign in with a password or a code, see and print bills, pay, see usage,
@@ -28,7 +29,8 @@ Route::prefix('portal')->name('portal.')->group(function () {
     });
 
     // auth.session: a changed password signs out every other device.
-    Route::middleware(['auth:customer', 'auth.session'])->group(function () {
+    // EndStaffVisit: staff may use a customer's portal from the admin console, for a while.
+    Route::middleware(['auth:customer', EndStaffVisit::class, 'auth.session'])->group(function () {
         Route::get('/', [HomeController::class, 'show'])->name('home');
         Route::get('bills', [HomeController::class, 'bills'])->name('bills');
         Route::get('bills/{invoice}', [HomeController::class, 'bill'])->name('bills.show');
