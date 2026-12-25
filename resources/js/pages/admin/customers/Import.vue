@@ -1,16 +1,18 @@
 <script setup lang="ts">
-import { Form, Head, router as inertia, usePage } from '@inertiajs/vue3';
+import { Form, Head, router as inertia, usePoll } from '@inertiajs/vue3';
 import {
     Download,
     FileSpreadsheet,
     FileUp,
     Router as RouterIcon,
+    TriangleAlert,
 } from '@lucide/vue';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import CustomerImportController from '@/actions/App/Http/Controllers/Admin/CustomerImportController';
 import FileDrop from '@/components/FileDrop.vue';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
+import MeterBar from '@/components/MeterBar.vue';
 import SelectField from '@/components/SelectField.vue';
 import SwitchField from '@/components/SwitchField.vue';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -34,15 +36,22 @@ import {
 } from '@/components/ui/table';
 import type { Option } from '@/types';
 
-type Report = {
+/** This person's latest import. */
+type Import = {
+    state: 'running' | 'stalled' | 'finished';
+    total: number;
+    done: number;
     created: number;
     skipped: number;
     failed: number;
     rows: { line: number; name: string; errors: string[] }[];
+    /** Lines whose part broke, such as "101–200". */
+    lost: string[];
     checked: boolean;
 };
 
 const props = defineProps<{
+    import: Import | null;
     pops: Option[];
     packages: Option[];
     statuses: Option[];
@@ -58,10 +67,14 @@ const props = defineProps<{
     maxRows: number;
 }>();
 
-const page = usePage();
-const report = computed(
-    () => (page.flash as { import_report?: Report }).import_report,
+const report = computed(() => props.import);
+const running = computed(() => report.value?.state === 'running');
+const { start, stop } = usePoll(
+    2000,
+    { only: ['import'] },
+    { autoStart: running.value },
 );
+watch(running, (now) => (now ? start() : stop()));
 
 const file = ref<File | null>(null);
 const popId = ref(props.pops.length === 1 ? props.pops[0].value : '');
@@ -100,25 +113,72 @@ function readRouter() {
             class="mb-0"
         />
 
-        <Card v-if="report" class="max-w-5xl" aria-live="polite">
+        <Card v-if="report" class="max-w-5xl">
             <CardHeader>
-                <CardTitle>
-                    {{ report.checked ? 'Check result' : 'Import result' }}
+                <CardTitle aria-live="polite">
+                    <template v-if="report.state !== 'finished'">{{
+                        report.checked
+                            ? 'Checking customers'
+                            : 'Adding customers'
+                    }}</template>
+                    <template v-else>{{
+                        report.checked ? 'Check result' : 'Import result'
+                    }}</template>
                 </CardTitle>
-                <CardDescription>
+                <CardDescription v-if="report.state !== 'finished'">
+                    {{ report.done.toLocaleString() }} of
+                    {{ report.total.toLocaleString() }} done.
+                    <template v-if="running">
+                        You can leave this page, the result will be here.
+                    </template>
+                </CardDescription>
+                <CardDescription v-else>
                     <template v-if="report.checked">
-                        Nothing was saved. {{ report.created }} can be added,
-                        {{ report.skipped }} are already here and
-                        {{ report.failed }} need fixing.
+                        Nothing was saved.
+                        {{ report.created.toLocaleString() }} can be added,
+                        {{ report.skipped.toLocaleString() }} are already here
+                        and {{ report.failed.toLocaleString() }} need fixing.
                     </template>
                     <template v-else>
-                        {{ report.created }} added, {{ report.skipped }} already
-                        here and skipped, {{ report.failed }} not added.
+                        {{ report.created.toLocaleString() }} added,
+                        {{ report.skipped.toLocaleString() }} already here and
+                        skipped, {{ report.failed.toLocaleString() }} not added.
                     </template>
                 </CardDescription>
             </CardHeader>
-            <CardContent v-if="report.rows.length" class="grid gap-3">
-                <div class="overflow-x-auto rounded-lg border">
+            <CardContent
+                v-if="
+                    report.state !== 'finished' ||
+                    report.lost.length ||
+                    report.rows.length
+                "
+                class="grid gap-3"
+            >
+                <MeterBar
+                    v-if="report.state !== 'finished'"
+                    :percent="(report.done / report.total) * 100"
+                />
+                <Alert v-if="report.state === 'stalled'">
+                    <TriangleAlert class="text-warning" aria-hidden="true" />
+                    <AlertTitle>The import stopped</AlertTitle>
+                    <AlertDescription>
+                        Nothing happened for 5 minutes. The background worker on
+                        the server is probably not running. When it runs again,
+                        the import goes on by itself.
+                    </AlertDescription>
+                </Alert>
+                <Alert v-if="report.lost.length">
+                    <TriangleAlert class="text-warning" aria-hidden="true" />
+                    <AlertTitle>Some lines were not read</AlertTitle>
+                    <AlertDescription>
+                        An error stopped lines {{ report.lost.join(', ') }}.
+                        Nobody on them was added. Import only those lines again.
+                    </AlertDescription>
+                </Alert>
+                <div
+                    v-if="report.rows.length"
+                    class="overflow-x-auto rounded-lg border"
+                >
                     <Table class="min-w-[36rem]">
                         <TableHeader>
                             <TableRow>
@@ -157,8 +217,8 @@ function readRouter() {
                     class="text-sm text-muted-foreground"
                 >
                     Showing the first {{ report.rows.length }} of
-                    {{ report.failed }}. Fix these and check again to see the
-                    rest.
+                    {{ report.failed.toLocaleString() }}. Fix these and check
+                    again to see the rest.
                 </p>
             </CardContent>
         </Card>
@@ -184,7 +244,7 @@ function readRouter() {
                     <Form
                         v-bind="CustomerImportController.csv.form()"
                         class="grid gap-4"
-                        :options="{ preserveScroll: true }"
+                        :options="{ preserveScroll: 'errors' }"
                         v-slot="{ errors, processing }"
                     >
                         <Button
@@ -205,7 +265,7 @@ function readRouter() {
                                 name="file"
                                 accept=".csv,text/csv"
                                 types="CSV"
-                                :max-mb="4"
+                                :max-mb="20"
                                 :error="errors.file"
                                 required
                                 box-class="min-h-32 flex-col gap-1 p-4 text-center text-sm"
@@ -223,7 +283,7 @@ function readRouter() {
                                     {{
                                         file
                                             ? 'Click or drop to change it'
-                                            : 'or drop it here, up to 4 MB'
+                                            : 'or drop it here, up to 20 MB'
                                     }}
                                 </span>
                             </FileDrop>
@@ -260,9 +320,13 @@ function readRouter() {
                             description="Report what would happen without adding anyone."
                             :error="errors.check_only"
                         />
+                        <InputError :message="errors.import" />
                         <div>
-                            <Button type="submit" :disabled="processing">
-                                <Spinner v-if="processing" />
+                            <Button
+                                type="submit"
+                                :disabled="processing || running"
+                            >
+                                <Spinner v-if="processing || running" />
                                 {{ checkCsv ? 'Check file' : 'Import' }}
                             </Button>
                         </div>
@@ -317,7 +381,7 @@ function readRouter() {
                         :key="router.id"
                         v-bind="CustomerImportController.router.form(router.id)"
                         class="grid gap-4"
-                        :options="{ preserveScroll: true }"
+                        :options="{ preserveScroll: 'errors' }"
                         v-slot="{ errors, processing }"
                     >
                         <p class="text-sm">
@@ -345,7 +409,9 @@ function readRouter() {
                             :options="packages"
                             :error="errors[`packages.${profile.name}`]"
                         />
-                        <InputError :message="errors.packages" />
+                        <InputError
+                            :message="errors.packages ?? errors.import"
+                        />
                         <SwitchField
                             id="import-router-check"
                             v-model="checkRouter"
@@ -364,10 +430,12 @@ function readRouter() {
                             <Button
                                 type="submit"
                                 :disabled="
-                                    processing || !router.profiles.length
+                                    processing ||
+                                    running ||
+                                    !router.profiles.length
                                 "
                             >
-                                <Spinner v-if="processing" />
+                                <Spinner v-if="processing || running" />
                                 {{ checkRouter ? 'Check logins' : 'Import' }}
                             </Button>
                         </div>

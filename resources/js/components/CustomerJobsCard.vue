@@ -1,19 +1,13 @@
 <script setup lang="ts">
 import { Form, Link, usePage } from '@inertiajs/vue3';
-import { Wrench } from '@lucide/vue';
 import { ref, watch } from 'vue';
 import FieldJobController from '@/actions/App/Http/Controllers/Admin/FieldJobController';
+import JobIcon from '@/components/JobIcon.vue';
 import JobPlanFields from '@/components/JobPlanFields.vue';
+import ListCard from '@/components/ListCard.vue';
 import SelectField from '@/components/SelectField.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import { Button } from '@/components/ui/button';
-import {
-    Card,
-    CardAction,
-    CardContent,
-    CardHeader,
-    CardTitle,
-} from '@/components/ui/card';
 import {
     DialogBody,
     Dialog,
@@ -38,58 +32,47 @@ const props = defineProps<{
     fiberBox?: string;
 }>();
 
-// "Send technician" on the live map and the box page opens the window at once: ?technician=1,
-// or =box when everyone on the box is offline.
-const asked = new URLSearchParams(usePage().url.split('?')[1]).get(
-    'technician',
-);
+// "Send technician" on the box page: everyone on the box is offline.
 const note =
-    asked === 'box' && props.fiberBox
+    new URLSearchParams(usePage().url.split('?')[1]).get('technician') ===
+        'box' && props.fiberBox
         ? `Everyone on box ${props.fiberBox} is offline. Check the box and its cable first.`
         : undefined;
-const open = ref(asked !== null && props.jobs.canPlan);
+const open = defineModel<boolean>('open', { required: true });
 const type = ref(props.jobs.type);
 watch(open, () => (type.value = props.jobs.type));
 </script>
 
 <template>
-    <Card v-bind="$attrs">
-        <CardHeader>
-            <CardTitle>Technician jobs</CardTitle>
-            <CardAction v-if="jobs.canPlan">
-                <Button variant="outline" size="sm" @click="open = true">
-                    <Wrench aria-hidden="true" />
-                    Send a technician
-                </Button>
-            </CardAction>
-        </CardHeader>
-        <CardContent class="px-0">
-            <ul v-if="jobs.latest.length" class="divide-y">
-                <li
-                    v-for="job in jobs.latest"
-                    :key="job.id"
-                    class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-6 py-3 text-sm"
+    <ListCard
+        v-bind="$attrs"
+        title="Technician visits"
+        :empty="!jobs.latest.length && 'No visits yet.'"
+    >
+        <template v-if="jobs.canPlan" #action>
+            <Button variant="link" class="px-0 max-md:h-11" @click="open = true"
+                >Send technician</Button
+            >
+        </template>
+        <li v-for="job in jobs.latest" :key="job.id">
+            <JobIcon :job="job" class="size-9" />
+            <div class="min-w-0 flex-1 wrap-anywhere">
+                <Link
+                    :href="show(job.id)"
+                    class="font-medium outline-none after:absolute after:inset-0 focus-visible:underline"
+                    >{{ job.type }} #{{ job.id }}</Link
                 >
-                    <Link
-                        :href="show(job.id)"
-                        class="font-medium underline-offset-4 hover:underline"
-                        >{{ job.type }} #{{ job.id }}</Link
-                    >
-                    <span class="text-muted-foreground">
-                        {{ job.technician ?? 'Not taken yet'
-                        }}<template v-if="job.due">, {{ job.due }}</template>
-                    </span>
-                    <StatusBadge
-                        :tone="job.late ? 'danger' : job.status.tone"
-                        :label="job.late ? 'Late' : job.status.label"
-                    />
-                </li>
-            </ul>
-            <p v-else class="px-6 text-sm text-muted-foreground">
-                No visits yet.
-            </p>
-        </CardContent>
-    </Card>
+                <p class="text-muted-foreground">
+                    {{ job.technician ?? 'Not taken yet'
+                    }}<template v-if="job.due">, {{ job.due }}</template>
+                </p>
+            </div>
+            <StatusBadge
+                :tone="job.late ? 'danger' : job.status.tone"
+                :label="job.late ? 'Late' : job.status.label"
+            />
+        </li>
+    </ListCard>
 
     <Dialog v-model:open="open">
         <DialogContent class="sm:max-w-md">

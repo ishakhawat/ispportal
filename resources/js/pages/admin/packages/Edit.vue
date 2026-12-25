@@ -1,24 +1,39 @@
 <script setup lang="ts">
-import { Hourglass } from '@lucide/vue';
-import { computed, ref } from 'vue';
+import {
+    ChevronDown,
+    CircleArrowUp,
+    EyeOff,
+    Gauge,
+    Hourglass,
+    MapPin,
+    Moon,
+    Upload,
+    Zap,
+} from '@lucide/vue';
+import type { LucideIcon } from '@lucide/vue';
+import { computed, reactive } from 'vue';
 import PackageController from '@/actions/App/Http/Controllers/Admin/PackageController';
+import ExtraRow from '@/components/ExtraRow.vue';
+import FigureField from '@/components/FigureField.vue';
 import FormPage from '@/components/FormPage.vue';
-import SaveFooter from '@/components/SaveFooter.vue';
 import InputError from '@/components/InputError.vue';
 import MoveCustomersCard from '@/components/MoveCustomersCard.vue';
+import SegmentedChoice from '@/components/SegmentedChoice.vue';
 import SelectField from '@/components/SelectField.vue';
-import SwitchField from '@/components/SwitchField.vue';
 import TextField from '@/components/TextField.vue';
+import TimeField from '@/components/TimeField.vue';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
-    Card,
-    CardContent,
-    CardDescription,
-    CardHeader,
-    CardTitle,
-} from '@/components/ui/card';
-import { Checkbox } from '@/components/ui/checkbox';
-import { Label } from '@/components/ui/label';
+    DropdownMenu,
+    DropdownMenuCheckboxItem,
+    DropdownMenuContent,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { Spinner } from '@/components/ui/spinner';
+import { formatMoney } from '@/lib/format';
 import type { MoveCustomers, Option } from '@/types';
 
 /** Creates a package, or edits one when `package` is given. */
@@ -73,44 +88,146 @@ const action = computed(() =>
         : PackageController.store.form(),
 );
 
-// Field state starts from the saved package; after a save it already matches.
-const saved = props.package;
-const type = ref(saved?.type ?? 'home');
-const status = ref(saved?.status ?? 'active');
-const download = ref<string | number>(saved?.download_mbps ?? '');
-const burst = ref<string | number>(saved?.burst_mbps ?? '');
-const nightBoost = ref(saved?.night_boost ?? false);
-const nightStart = ref<string | number>(saved?.night_start ?? '00:00');
-const nightEnd = ref<string | number>(saved?.night_end ?? '08:00');
-const nightSpeed = ref(saved?.night_speed ?? '2');
-const nightDays = ref(saved?.night_days ?? 'every');
-const fairUse = ref<string | number>(saved?.fair_use_gb ?? '');
-const afterLimit = ref(saved?.after_limit ?? 'half');
-const selfUpgrade = ref(saved?.self_upgrade ?? true);
-const chosenRegions = ref<string[]>(saved?.regions ?? []);
+/** The form as the server has it now; blanks and usual choices for a new package. */
+function saved() {
+    const p = props.package;
+    const amount = (value?: string | null) => value?.replace(/\.00$/, '') ?? '';
 
-function toggleRegion(id: string, on: boolean | 'indeterminate') {
-    chosenRegions.value = on
-        ? [...chosenRegions.value, id]
-        : chosenRegions.value.filter((r) => r !== id);
+    return {
+        type: p?.type ?? 'home',
+        status: p?.status ?? 'active',
+        download: (p?.download_mbps ?? '') as string | number,
+        upload: (p?.upload_mbps ?? '') as string | number,
+        price: amount(p?.price) as string | number,
+        resellerPrice: amount(p?.reseller_price) as string | number,
+        burst: Boolean(p?.burst_mbps),
+        burstMbps: (p?.burst_mbps ?? '') as string | number,
+        burstSeconds: (p?.burst_seconds ?? 30) as string | number,
+        nightBoost: p?.night_boost ?? false,
+        nightStart: p?.night_start ?? '00:00',
+        nightEnd: p?.night_end ?? '08:00',
+        nightSpeed: p?.night_speed ?? '2',
+        nightDays: p?.night_days ?? 'every',
+        limit: Boolean(p?.fair_use_gb),
+        limitGb: (p?.fair_use_gb ?? '') as string | number,
+        afterLimit: p?.after_limit ?? 'half',
+        selfUpgrade: p?.self_upgrade ?? true,
+        regions: [...(p?.regions ?? [])],
+    };
 }
 
-/** Plain-language check of the boost window, so a typo is caught before saving. */
-const nightSummary = computed(() => {
-    const start = String(nightStart.value);
-    const end = String(nightEnd.value);
+const form = reactive(saved());
 
-    if (!start || !end || start === end) {
-        return 'Choose different start and end times.';
+function toggleRegion(id: string, on: boolean) {
+    form.regions = on
+        ? [...form.regions, id]
+        : form.regions.filter((region) => region !== id);
+}
+
+const labelOf = (options: Option[], value: string) =>
+    options.find((option) => option.value === value)?.label ?? '';
+
+const regionNames = computed(() =>
+    form.regions.length
+        ? props.regions
+              .filter((region) => form.regions.includes(region.value))
+              .map((region) => region.label)
+              .join(', ')
+        : 'All regions',
+);
+
+/** "22:00" as "10 PM", "22:30" as "10:30 PM", never broken over two lines. */
+function clock(time: string): string {
+    const [hour, minute] = time.split(':');
+
+    return `${Number(hour) % 12 || 12}${minute === '00' ? '' : `:${minute}`}\u00a0${Number(hour) < 12 ? 'AM' : 'PM'}`;
+}
+
+/** Something the server would refuse, said before saving. */
+const problem = computed(() => {
+    if (Number(form.resellerPrice) > Number(form.price)) {
+        return 'The reseller price cannot be above the customer price.';
     }
 
-    const days =
-        nightDays.value === 'every' ? 'Every night' : 'Thu & Fri nights';
-    const midnight = end < start ? ' (runs past midnight)' : '';
-    const boosted = Number(download.value) * Number(nightSpeed.value);
-    const speed = boosted ? `, ${boosted} Mbps download` : '';
+    if (
+        form.burst &&
+        Number(form.burstMbps || Infinity) <= Number(form.download)
+    ) {
+        return 'Burst must be faster than the download speed.';
+    }
 
-    return `${days} from ${start} to ${end}${midnight}, at ${nightSpeed.value} × normal speed${speed}.`;
+    if (
+        form.nightBoost &&
+        (!form.nightStart ||
+            !form.nightEnd ||
+            form.nightStart === form.nightEnd)
+    ) {
+        return 'Night boost needs a different start and end time.';
+    }
+
+    return null;
+});
+
+const monthlyPrice = computed(() =>
+    form.price === '' || Number.isNaN(Number(form.price))
+        ? '–'
+        : formatMoney(
+              Math.round(Number(form.price) * 100),
+              props.currencySymbol,
+          ),
+);
+
+/** The package in short lines as it is typed, so a mistake is seen before saving. */
+const facts = computed(() => {
+    const lines: { icon: LucideIcon; text: string }[] = [];
+
+    if (form.upload && Number(form.upload) !== Number(form.download)) {
+        lines.push({ icon: Upload, text: `Upload ${form.upload} Mbps` });
+    }
+
+    if (form.burst && form.burstMbps) {
+        lines.push({
+            icon: Zap,
+            text: `Burst ${form.burstMbps} Mbps for ${form.burstSeconds} s`,
+        });
+    }
+
+    if (form.nightBoost && form.nightStart && form.nightEnd) {
+        const speed = form.download
+            ? `${Number(form.download) * Number(form.nightSpeed)} Mbps`
+            : `${form.nightSpeed} × speed`;
+        const days =
+            form.nightDays === 'every'
+                ? ''
+                : `, ${labelOf(props.nights, form.nightDays)}`;
+        lines.push({
+            icon: Moon,
+            text: `${speed} at night, ${clock(form.nightStart)} to ${clock(form.nightEnd)}${days}`,
+        });
+    }
+
+    lines.push(
+        {
+            icon: Gauge,
+            text:
+                form.limit && form.limitGb
+                    ? `${form.limitGb} GB, then ${labelOf(props.afterLimits, form.afterLimit).toLowerCase()}`
+                    : 'Unlimited data',
+        },
+        { icon: MapPin, text: regionNames.value },
+    );
+
+    if (form.status !== 'active') {
+        lines.push({
+            icon: EyeOff,
+            text:
+                form.status === 'hidden'
+                    ? 'Hidden, only staff can give it'
+                    : 'Archived, nobody new can get it',
+        });
+    }
+
+    return lines;
 });
 
 const rateLines = computed(() =>
@@ -118,7 +235,7 @@ const rateLines = computed(() =>
         { label: 'Normal', value: pkg.value?.rate_limits.normal },
         { label: 'During night boost', value: pkg.value?.rate_limits.boosted },
         {
-            label: 'Over the fair-use limit',
+            label: 'Over the data limit',
             value: pkg.value?.rate_limits.over_fair_use,
         },
     ].filter((line) => line.value),
@@ -128,295 +245,423 @@ const rateLines = computed(() =>
 <template>
     <FormPage
         :title="title"
-        description="Speeds, price and rules. Changes reach customers when they reconnect."
+        description="A new speed reaches customers who are online within a few minutes."
         :action="action"
         :can-manage="canManage"
+        wide
+        @success="Object.assign(form, saved())"
         v-slot="{ errors, processing }"
     >
-        <Card>
-            <CardHeader>
-                <CardTitle>Details</CardTitle>
-            </CardHeader>
-            <CardContent class="grid gap-4 sm:grid-cols-3">
-                <TextField
-                    id="package-name"
-                    label="Name"
-                    name="name"
-                    :default-value="pkg?.name"
-                    required
-                    maxlength="60"
-                    :error="errors.name"
-                />
-                <SelectField
-                    id="package-type"
-                    v-model="type"
-                    label="Type"
-                    name="type"
-                    :options="types"
-                    :error="errors.type"
-                />
-                <SelectField
-                    id="package-status"
-                    v-model="status"
-                    label="Status"
-                    name="status"
-                    :options="statuses"
-                    :error="errors.status"
-                />
-            </CardContent>
-        </Card>
-
-        <Card>
-            <CardHeader>
-                <CardTitle>Speed</CardTitle>
-            </CardHeader>
-            <CardContent class="grid gap-6">
-                <div class="grid gap-4 sm:grid-cols-2">
-                    <TextField
-                        id="package-download"
-                        v-model="download"
-                        label="Download"
-                        name="download_mbps"
-                        type="number"
-                        min="1"
-                        required
-                        suffix="Mbps"
-                        :error="errors.download_mbps"
-                    />
-                    <TextField
-                        id="package-upload"
-                        label="Upload"
-                        name="upload_mbps"
-                        type="number"
-                        min="1"
-                        required
-                        suffix="Mbps"
-                        :default-value="pkg?.upload_mbps"
-                        :error="errors.upload_mbps"
-                    />
-                    <TextField
-                        id="package-burst"
-                        v-model="burst"
-                        label="Burst download to"
-                        name="burst_mbps"
-                        type="number"
-                        min="1"
-                        placeholder="Off"
-                        suffix="Mbps"
-                        hint="A short speed-up for page loads. Leave blank for none."
-                        :error="errors.burst_mbps"
-                    />
-                    <TextField
-                        v-show="burst !== ''"
-                        id="package-burst-seconds"
-                        label="Burst lasts"
-                        name="burst_seconds"
-                        type="number"
-                        min="1"
-                        max="300"
-                        suffix="sec"
-                        :default-value="pkg?.burst_seconds ?? 30"
-                        :error="errors.burst_seconds"
-                    />
-                </div>
-
-                <SwitchField
-                    id="package-night-boost"
-                    v-model="nightBoost"
-                    name="night_boost"
-                    label="Night boost"
-                    description="Faster speed during quiet hours. For staff only: customers never see it."
-                    :error="errors.night_boost"
-                />
-                <!-- v-show, not v-if: the times are kept while the boost is off. -->
-                <div v-show="nightBoost" class="grid gap-4 sm:grid-cols-2">
-                    <TextField
-                        id="package-night-start"
-                        v-model="nightStart"
-                        label="Starts at"
-                        name="night_start"
-                        type="time"
-                        :error="errors.night_start"
-                    />
-                    <TextField
-                        id="package-night-end"
-                        v-model="nightEnd"
-                        label="Ends at"
-                        name="night_end"
-                        type="time"
-                        :error="errors.night_end"
-                    />
-                    <SelectField
-                        id="package-night-speed"
-                        v-model="nightSpeed"
-                        label="Speed during boost"
-                        name="night_speed"
-                        :options="speeds"
-                        :error="errors.night_speed"
-                    />
-                    <SelectField
-                        id="package-night-days"
-                        v-model="nightDays"
-                        label="Nights"
-                        name="night_days"
-                        :options="nights"
-                        :error="errors.night_days"
-                    />
-                    <p
-                        class="text-sm text-muted-foreground sm:col-span-2"
-                        aria-live="polite"
-                    >
-                        {{ nightSummary }}
-                    </p>
-                </div>
-            </CardContent>
-        </Card>
-
-        <Card>
-            <CardHeader>
-                <CardTitle>Price & rules</CardTitle>
-            </CardHeader>
-            <CardContent class="grid gap-6">
-                <Alert v-if="waitingPrice">
-                    <Hourglass aria-hidden="true" />
-                    <AlertTitle>A new price waits for approval</AlertTitle>
-                    <AlertDescription>
-                        {{ waitingPrice.by }} asked for {{ waitingPrice.new }}.
-                        Until a second person says yes, the price stays
-                        {{ waitingPrice.now }}.
-                    </AlertDescription>
-                </Alert>
-                <div class="grid gap-4 sm:grid-cols-2">
-                    <TextField
-                        id="package-price"
-                        label="Price per month"
-                        name="price"
-                        inputmode="decimal"
-                        required
-                        :prefix="currencySymbol"
-                        :default-value="pkg?.price"
-                        :error="errors.price"
-                    />
-                    <TextField
-                        id="package-reseller-price"
-                        label="Reseller price"
-                        name="reseller_price"
-                        inputmode="decimal"
-                        :prefix="currencySymbol"
-                        :default-value="pkg?.reseller_price ?? ''"
-                        hint="What resellers pay you. Leave blank if not sold by resellers."
-                        :error="errors.reseller_price"
-                    />
-                    <TextField
-                        id="package-fair-use"
-                        v-model="fairUse"
-                        label="Fair-use limit"
-                        name="fair_use_gb"
-                        type="number"
-                        min="1"
-                        placeholder="Unlimited"
-                        suffix="GB"
-                        hint="Data per month. Leave blank for unlimited."
-                        :error="errors.fair_use_gb"
-                    />
-                    <SelectField
-                        v-show="fairUse !== ''"
-                        id="package-after-limit"
-                        v-model="afterLimit"
-                        label="After the limit"
-                        name="after_limit"
-                        :options="afterLimits"
-                        :error="errors.after_limit"
-                    />
-                </div>
-
-                <SwitchField
-                    id="package-self-upgrade"
-                    v-model="selfUpgrade"
-                    name="self_upgrade"
-                    label="Customers can switch to this package themselves"
-                    description="Only upgrades: moving to a cheaper package is done by staff."
-                    :error="errors.self_upgrade"
-                />
-
-                <fieldset class="grid gap-3">
-                    <legend class="mb-1 text-sm font-medium">Offered in</legend>
-                    <p class="text-sm text-muted-foreground">
-                        Tick none to offer it in every region.
-                    </p>
-                    <div class="grid gap-3 sm:grid-cols-4">
-                        <div
-                            v-for="region in regions"
-                            :key="region.value"
-                            class="flex items-center gap-2"
-                        >
-                            <Checkbox
-                                :id="`package-region-${region.value}`"
-                                :model-value="
-                                    chosenRegions.includes(region.value)
-                                "
-                                @update:model-value="
-                                    toggleRegion(region.value, $event)
-                                "
+        <div class="@container">
+            <div
+                class="grid items-start gap-6 @min-[52rem]:grid-cols-[minmax(0,1fr)_18rem]"
+            >
+                <Card>
+                    <CardContent class="@container grid gap-6">
+                        <div class="grid gap-4 @lg:grid-cols-2">
+                            <TextField
+                                id="package-name"
+                                label="Name"
+                                name="name"
+                                :default-value="pkg?.name"
+                                required
+                                maxlength="60"
+                                :error="errors.name"
                             />
-                            <Label
-                                :for="`package-region-${region.value}`"
-                                class="font-normal"
-                                >{{ region.label }}</Label
-                            >
+                            <SelectField
+                                id="package-type"
+                                v-model="form.type"
+                                label="Type"
+                                name="type"
+                                :options="types"
+                                :error="errors.type"
+                            />
+                            <div class="@lg:col-span-2">
+                                <SegmentedChoice
+                                    v-model="form.status"
+                                    name="status"
+                                    label="Status"
+                                    :options="statuses"
+                                    strong="active"
+                                />
+                                <InputError :message="errors.status" />
+                            </div>
                         </div>
-                    </div>
-                    <input
-                        v-for="id in chosenRegions"
-                        :key="id"
-                        type="hidden"
-                        name="regions[]"
-                        :value="id"
-                    />
-                    <InputError :message="errors.regions" />
-                </fieldset>
-            </CardContent>
-        </Card>
 
-        <Card>
-            <CardHeader>
-                <CardTitle>What the routers get</CardTitle>
-                <CardDescription>
-                    The Mikrotik-Rate-Limit value RADIUS sends. Upload comes
-                    first: that is how MikroTik reads it.
-                </CardDescription>
-            </CardHeader>
-            <CardContent>
-                <dl v-if="rateLines.length" class="grid gap-3">
-                    <div
-                        v-for="line in rateLines"
-                        :key="line.label"
-                        class="grid gap-1"
-                    >
-                        <dt class="text-sm font-medium">{{ line.label }}</dt>
-                        <dd>
-                            <code
-                                class="block rounded-md bg-muted px-3 py-2 text-sm break-all"
-                                >{{ line.value }}</code
+                        <div class="grid grid-cols-2 gap-3 @xl:grid-cols-4">
+                            <FigureField
+                                id="package-download"
+                                v-model="form.download"
+                                label="Download"
+                                name="download_mbps"
+                                type="number"
+                                min="1"
+                                required
+                                suffix="Mbps"
+                                :error="errors.download_mbps"
+                            />
+                            <FigureField
+                                id="package-upload"
+                                v-model="form.upload"
+                                label="Upload"
+                                name="upload_mbps"
+                                type="number"
+                                min="1"
+                                required
+                                suffix="Mbps"
+                                :error="errors.upload_mbps"
+                            />
+                            <FigureField
+                                id="package-price"
+                                v-model="form.price"
+                                label="Price a month"
+                                name="price"
+                                inputmode="decimal"
+                                autocomplete="off"
+                                required
+                                :prefix="currencySymbol"
+                                :error="errors.price"
+                            />
+                            <FigureField
+                                id="package-reseller-price"
+                                v-model="form.resellerPrice"
+                                label="Reseller pays"
+                                name="reseller_price"
+                                inputmode="decimal"
+                                autocomplete="off"
+                                placeholder="—"
+                                :prefix="currencySymbol"
+                                :error="errors.reseller_price"
+                            />
+                        </div>
+
+                        <Alert v-if="waitingPrice">
+                            <Hourglass aria-hidden="true" />
+                            <AlertTitle
+                                >A new price waits for approval</AlertTitle
                             >
-                        </dd>
-                    </div>
-                </dl>
-                <p v-else class="text-sm text-muted-foreground">
-                    Shown here after you save.
-                </p>
-            </CardContent>
-            <SaveFooter
-                v-if="canManage"
-                :processing="processing"
-                :label="pkg ? undefined : 'Create package'"
-            />
-        </Card>
+                            <AlertDescription>
+                                {{ waitingPrice.by }} asked for
+                                {{ waitingPrice.new }}. Until a second person
+                                says yes, the price stays
+                                {{ waitingPrice.now }}.
+                            </AlertDescription>
+                        </Alert>
 
-        <MoveCustomersCard
-            v-if="pkg && move"
-            :package-id="pkg.id"
-            :move="move"
-        />
+                        <section
+                            class="grid gap-3 border-t pt-6"
+                            aria-labelledby="package-extras"
+                        >
+                            <h2
+                                id="package-extras"
+                                class="font-display font-semibold"
+                            >
+                                Extras
+                            </h2>
+                            <div class="divide-y rounded-lg border">
+                                <ExtraRow
+                                    id="package-burst"
+                                    v-model="form.burst"
+                                    :icon="Zap"
+                                    label="Burst"
+                                    description="Short speed-up for opening pages."
+                                >
+                                    <TextField
+                                        id="package-burst-mbps"
+                                        v-model="form.burstMbps"
+                                        label="Up to, Mbps"
+                                        name="burst_mbps"
+                                        type="number"
+                                        min="1"
+                                        required
+                                        :error="errors.burst_mbps"
+                                    />
+                                    <TextField
+                                        id="package-burst-seconds"
+                                        v-model="form.burstSeconds"
+                                        label="For, seconds"
+                                        name="burst_seconds"
+                                        type="number"
+                                        min="1"
+                                        max="300"
+                                        required
+                                        :error="errors.burst_seconds"
+                                    />
+                                </ExtraRow>
+
+                                <ExtraRow
+                                    id="package-night-boost"
+                                    v-model="form.nightBoost"
+                                    name="night_boost"
+                                    :icon="Moon"
+                                    label="Night boost"
+                                    description="Faster in quiet hours. Only staff see this."
+                                    :error="errors.night_boost"
+                                >
+                                    <TimeField
+                                        id="package-night-start"
+                                        v-model="form.nightStart"
+                                        label="From"
+                                        name="night_start"
+                                        :error="errors.night_start"
+                                    />
+                                    <TimeField
+                                        id="package-night-end"
+                                        v-model="form.nightEnd"
+                                        label="Until"
+                                        name="night_end"
+                                        :error="errors.night_end"
+                                    />
+                                    <SelectField
+                                        id="package-night-speed"
+                                        v-model="form.nightSpeed"
+                                        label="Speed"
+                                        name="night_speed"
+                                        :options="speeds"
+                                        :error="errors.night_speed"
+                                    />
+                                    <SelectField
+                                        id="package-night-days"
+                                        v-model="form.nightDays"
+                                        label="Nights"
+                                        name="night_days"
+                                        :options="nights"
+                                        :error="errors.night_days"
+                                    />
+                                </ExtraRow>
+
+                                <ExtraRow
+                                    id="package-limit"
+                                    v-model="form.limit"
+                                    :icon="Gauge"
+                                    label="Data limit"
+                                    description="Off means unlimited data."
+                                >
+                                    <TextField
+                                        id="package-fair-use"
+                                        v-model="form.limitGb"
+                                        label="GB a month"
+                                        name="fair_use_gb"
+                                        type="number"
+                                        min="1"
+                                        required
+                                        :error="errors.fair_use_gb"
+                                    />
+                                    <SelectField
+                                        id="package-after-limit"
+                                        class="@xl:col-span-2"
+                                        v-model="form.afterLimit"
+                                        label="After that"
+                                        name="after_limit"
+                                        :options="afterLimits"
+                                        :error="errors.after_limit"
+                                    />
+                                </ExtraRow>
+
+                                <ExtraRow
+                                    id="package-self-upgrade"
+                                    v-model="form.selfUpgrade"
+                                    name="self_upgrade"
+                                    :icon="CircleArrowUp"
+                                    label="Self upgrade"
+                                    description="Customers can move up to it themselves. Moving down is done by staff."
+                                    :error="errors.self_upgrade"
+                                />
+                            </div>
+                        </section>
+
+                        <div
+                            class="grid gap-3 border-t pt-6 @lg:grid-cols-2 @lg:items-center"
+                        >
+                            <div>
+                                <h2
+                                    id="package-regions"
+                                    class="font-display font-semibold"
+                                >
+                                    Regions
+                                </h2>
+                                <p class="text-sm text-muted-foreground">
+                                    Where new customers can get it.
+                                </p>
+                            </div>
+                            <div class="min-w-0">
+                                <DropdownMenu>
+                                    <DropdownMenuTrigger as-child>
+                                        <Button
+                                            id="package-regions-button"
+                                            type="button"
+                                            variant="outline"
+                                            class="h-auto min-h-9 w-full justify-between bg-transparent text-left font-normal whitespace-normal max-sm:min-h-11 dark:bg-input/30"
+                                            aria-labelledby="package-regions package-regions-button"
+                                        >
+                                            <span
+                                                class="min-w-0 wrap-anywhere"
+                                                >{{ regionNames }}</span
+                                            >
+                                            <ChevronDown aria-hidden="true" />
+                                        </Button>
+                                    </DropdownMenuTrigger>
+                                    <!-- @select.prevent keeps the menu open, to tick more than one. -->
+                                    <DropdownMenuContent
+                                        align="end"
+                                        class="w-(--reka-dropdown-menu-trigger-width)"
+                                    >
+                                        <DropdownMenuCheckboxItem
+                                            :model-value="!form.regions.length"
+                                            class="max-sm:min-h-11"
+                                            @update:model-value="
+                                                form.regions = []
+                                            "
+                                            @select.prevent
+                                            >All
+                                            regions</DropdownMenuCheckboxItem
+                                        >
+                                        <DropdownMenuSeparator />
+                                        <DropdownMenuCheckboxItem
+                                            v-for="region in regions"
+                                            :key="region.value"
+                                            :model-value="
+                                                form.regions.includes(
+                                                    region.value,
+                                                )
+                                            "
+                                            class="max-sm:min-h-11"
+                                            @update:model-value="
+                                                toggleRegion(
+                                                    region.value,
+                                                    $event === true,
+                                                )
+                                            "
+                                            @select.prevent
+                                            >{{
+                                                region.label
+                                            }}</DropdownMenuCheckboxItem
+                                        >
+                                    </DropdownMenuContent>
+                                </DropdownMenu>
+                                <input
+                                    v-for="id in form.regions"
+                                    :key="id"
+                                    type="hidden"
+                                    name="regions[]"
+                                    :value="id"
+                                />
+                                <InputError :message="errors.regions" />
+                            </div>
+                        </div>
+                    </CardContent>
+                </Card>
+
+                <!-- Stays in view beside the long form. -->
+                <div
+                    class="grid min-w-0 gap-6 @min-[52rem]:sticky @min-[52rem]:top-20"
+                >
+                    <Card>
+                        <CardHeader>
+                            <CardTitle>Summary</CardTitle>
+                        </CardHeader>
+                        <CardContent class="grid gap-5">
+                            <div class="flex items-center gap-4">
+                                <p
+                                    class="min-w-19 rounded-lg bg-primary/10 px-3 py-2 text-center leading-tight text-primary"
+                                >
+                                    <span
+                                        class="block font-display text-2xl font-semibold tabular-nums"
+                                        >{{ form.download || '–' }}</span
+                                    >
+                                    <span class="text-xs">Mbps</span>
+                                </p>
+                                <p class="min-w-0 leading-tight">
+                                    <span
+                                        class="block font-display text-2xl font-semibold wrap-anywhere tabular-nums"
+                                        >{{ monthlyPrice }}</span
+                                    >
+                                    <span class="text-sm text-muted-foreground"
+                                        >a month</span
+                                    >
+                                </p>
+                            </div>
+                            <ul class="grid gap-2.5 text-sm">
+                                <li
+                                    v-for="fact in facts"
+                                    :key="fact.text"
+                                    class="flex gap-2.5"
+                                >
+                                    <component
+                                        :is="fact.icon"
+                                        class="mt-0.5 size-4 shrink-0 text-primary"
+                                        aria-hidden="true"
+                                    />
+                                    <span class="min-w-0 wrap-anywhere">{{
+                                        fact.text
+                                    }}</span>
+                                </li>
+                            </ul>
+                            <details
+                                v-if="rateLines.length"
+                                class="group text-sm"
+                            >
+                                <summary
+                                    class="flex cursor-pointer list-none items-center justify-between gap-4 rounded-md text-muted-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden"
+                                >
+                                    What the routers get
+                                    <ChevronDown
+                                        class="size-4 shrink-0 transition-transform group-open:rotate-180 motion-reduce:transition-none"
+                                        aria-hidden="true"
+                                    />
+                                </summary>
+                                <p class="mt-2 text-muted-foreground">
+                                    The saved Mikrotik-Rate-Limit value RADIUS
+                                    sends. Upload comes first: that is how
+                                    MikroTik reads it.
+                                </p>
+                                <dl class="mt-4 grid gap-3">
+                                    <div
+                                        v-for="line in rateLines"
+                                        :key="line.label"
+                                        class="grid gap-1"
+                                    >
+                                        <dt class="font-medium">
+                                            {{ line.label }}
+                                        </dt>
+                                        <dd>
+                                            <code
+                                                class="block rounded-md bg-muted px-3 py-2 break-all"
+                                                >{{ line.value }}</code
+                                            >
+                                        </dd>
+                                    </div>
+                                </dl>
+                            </details>
+                            <div v-if="canManage">
+                                <div aria-live="polite">
+                                    <p
+                                        v-if="problem"
+                                        class="mb-3 text-sm text-destructive-foreground"
+                                    >
+                                        {{ problem }}
+                                    </p>
+                                </div>
+                                <Button
+                                    type="submit"
+                                    class="w-full max-sm:h-11"
+                                    :disabled="processing"
+                                >
+                                    <Spinner v-if="processing" />
+                                    {{
+                                        pkg ? 'Save changes' : 'Create package'
+                                    }}
+                                </Button>
+                            </div>
+                        </CardContent>
+                    </Card>
+                    <MoveCustomersCard
+                        v-if="pkg && move"
+                        :package-id="pkg.id"
+                        :move="move"
+                    />
+                </div>
+            </div>
+        </div>
     </FormPage>
 </template>

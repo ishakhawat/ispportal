@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Actions\Customers\ChangeManyCustomers;
 use App\Actions\Packages\BuildRateLimit;
 use App\Actions\Packages\SavePackage;
+use App\Actions\Packages\SwitchPackageSale;
 use App\Enums\AfterLimit;
 use App\Enums\ApprovalAction;
 use App\Enums\ApprovalStatus;
@@ -24,6 +25,7 @@ use App\Support\Money;
 use App\Support\Settings;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
@@ -39,32 +41,48 @@ class PackageController extends Controller
         $actor = $request->user('web');
         $currency = $this->settings->currency();
 
-        // Active first, archived last; then slowest to fastest.
+        // The only kind of approval that is about a price, and at most one waits per package.
+        $newPrices = Approval::query()->where('action', ApprovalAction::PriceChange)->where('status', ApprovalStatus::Waiting)->get()->keyBy('subject_id');
+
         $packages = Package::query()
-            ->orderByRaw('case status when ? then 0 when ? then 1 else 2 end', [PackageStatus::Active->value, PackageStatus::Hidden->value])
+            ->with('regions:id,name')
             ->orderBy('download_kbps')
-            ->orderBy('name')
+            ->orderBy('price')
             // Counted inside the viewer's scope, so regional staff see their own numbers.
             ->withCount(['customers' => fn ($query) => $query->visibleTo($actor)])
             ->get()
             ->map(fn (Package $package) => [
                 'id' => $package->id,
                 'name' => $package->name,
-                'type' => $package->type->label(),
-                'status' => ['label' => $package->status->label(), 'tone' => $package->status->tone()],
-                'speed' => Package::mbps($package->download_kbps).' / '.Package::mbps($package->upload_kbps),
-                'burst' => $package->burst_kbps ? __(':speed for :seconds s', ['speed' => Package::mbps($package->burst_kbps), 'seconds' => $package->burst_seconds]) : null,
-                'price' => Money::format($package->price, $currency),
+                'type' => $package->type->value,
+                'status' => $package->status->value,
+                'mbps' => $package->download_kbps / 1000,
+                'price' => Money::short($package->price, $currency),
+                'reseller_price' => $package->reseller_price === null ? null : Money::short($package->reseller_price, $currency),
                 'customers' => (int) $package->getAttribute('customers_count'),
-                'night_boost' => $package->night_boost
-                    ? $package->night_speed?->value.'× · '.substr((string) $package->night_start, 0, 5).'–'.substr((string) $package->night_end, 0, 5)
-                    : null,
+                'facts' => $this->facts($package, $newPrices->get($package->id)),
             ]);
 
         return Inertia::render('admin/packages/Index', [
             'packages' => $packages,
+            'types' => PackageType::options(),
             'canManage' => Gate::allows('manage-packages'),
         ]);
+    }
+
+    /** The switch on the list: on sale, or hidden from customers. */
+    public function sale(Request $request, Package $package, SwitchPackageSale $switch): RedirectResponse
+    {
+        $onSale = (bool) $request->validate(['on_sale' => ['required', 'boolean']])['on_sale'];
+        $name = ['name' => $package->name];
+
+        Inertia::flash('toast', match (true) {
+            ! $switch->handle($package, $onSale) => ['type' => 'error', 'message' => __(':name is archived. Open it to bring it back.', $name)],
+            $onSale => ['type' => 'success', 'message' => __(':name is on sale.', $name)],
+            default => ['type' => 'success', 'message' => __(':name is hidden from customers.', $name)],
+        });
+
+        return to_route('admin.packages.index');
     }
 
     public function create(): Response
@@ -212,6 +230,41 @@ class PackageController extends Controller
             'currencySymbol' => $this->settings->currency()->symbol(),
             'canManage' => Gate::allows('manage-packages'),
         ]);
+    }
+
+    /**
+     * What is special about a package, for its line in the list. Plain ones have none.
+     *
+     * @return list<array{kind: string, text: string}>
+     */
+    private function facts(Package $package, ?Approval $newPrice): array
+    {
+        $time = fn (?string $time) => Carbon::parse((string) $time)->format('g:i A');
+        $limit = $package->after_limit?->percent() ?? 100;
+        $facts = [
+            'price' => $newPrice ? __('New price :price waits for approval', ['price' => $this->prices($newPrice->after)]) : null,
+            'staff' => match (true) {
+                $package->status === PackageStatus::Hidden => __('Hidden, only staff can give it'),
+                $package->status === PackageStatus::Active && ! $package->self_upgrade => __('Only staff can give it'),
+                default => null,
+            },
+            'place' => $package->regions->isEmpty() ? null : __('Only in :regions', ['regions' => $package->regions->pluck('name')->sort()->implode(', ')]),
+            'upload' => $package->upload_kbps === $package->download_kbps ? null : __('Upload :speed', ['speed' => Package::mbps($package->upload_kbps)]),
+            'burst' => $package->burst_kbps ? __('Burst :speed for :seconds s', ['speed' => Package::mbps($package->burst_kbps), 'seconds' => $package->burst_seconds]) : null,
+            'night' => $package->night_boost ? __('Night :speed×, :start to :end', ['speed' => $package->night_speed?->value, 'start' => $time($package->night_start), 'end' => $time($package->night_end)])
+                .($package->night_days === BoostNights::Weekend ? ', '.$package->night_days->label() : '') : null,
+            'limit' => $package->fair_use_gb ? __(':gb GB, then :rule', ['gb' => number_format($package->fair_use_gb), 'rule' => $limit < 100 ? __(':percent% speed', ['percent' => $limit]) : __('only a notice')]) : null,
+        ];
+
+        $lines = [];
+
+        foreach ($facts as $kind => $text) {
+            if (is_string($text)) {
+                $lines[] = ['kind' => $kind, 'text' => $text];
+            }
+        }
+
+        return $lines;
     }
 
     /** @param  array<string, mixed>  $prices  in paisa */

@@ -15,19 +15,9 @@ enum PackageStatus: string
     public function label(): string
     {
         return match ($this) {
-            self::Active => 'Active',
-            self::Hidden => 'Hidden from customers',
+            self::Active => 'On sale',
+            self::Hidden => 'Hidden',
             self::Archived => 'Archived',
-        };
-    }
-
-    /** Badge colour; the label always goes with it. */
-    public function tone(): string
-    {
-        return match ($this) {
-            self::Active => 'success',
-            self::Hidden => 'warning',
-            self::Archived => 'neutral',
         };
     }
 

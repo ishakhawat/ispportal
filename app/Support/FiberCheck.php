@@ -26,8 +26,7 @@ class FiberCheck
     public function __construct(PopSessions $sessions, array $popIds)
     {
         $this->online = $sessions->onlineAt($popIds);
-        $customers = Customer::query()->whereIn('pop_id', $popIds)->where('status', CustomerStatus::Active)
-            ->where('connection_type', '!=', ConnectionType::Static)->toBase()->get(['id', 'pop_id', 'fiber_box_id']);
+        $customers = Customer::query()->whereIn('pop_id', $popIds)->reportsOnline()->toBase()->get(['id', 'pop_id', 'fiber_box_id']);
 
         foreach ($customers as $customer) {
             $state = isset($this->online[$customer->id]) ? 'online' : 'offline';

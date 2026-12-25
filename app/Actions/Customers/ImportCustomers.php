@@ -12,7 +12,8 @@ use Throwable;
 
 /**
  * Adds customers in bulk, each checked by the same rules as the customer form
- * and saved the same way (audit log, RADIUS login). A row whose router username
+ * and saved the same way (audit log, RADIUS login). One part of an import: a queued job
+ * runs it. A row whose router username
  * or MAC is already a customer is skipped, so importing twice adds nobody twice.
  * Bad rows are reported, never half-saved. A check run rolls everything back.
  * A source can reject a row itself by giving it an `_error` message.
@@ -26,11 +27,11 @@ class ImportCustomers
 
     /**
      * @param  iterable<int, array<string, mixed>>  $rows  line number => customer form fields, and maybe `_error`
-     * @return array{created: int, skipped: int, failed: int, rows: list<array{line: int, name: string, errors: list<string>}>, checked: bool}
+     * @return array{created: int, skipped: int, failed: int, rows: list<array{line: int, name: string, errors: list<string>}>}
      */
     public function handle(iterable $rows, User $actor, bool $checkOnly): array
     {
-        $report = ['created' => 0, 'skipped' => 0, 'failed' => 0, 'rows' => [], 'checked' => $checkOnly];
+        $report = ['created' => 0, 'skipped' => 0, 'failed' => 0, 'rows' => []];
 
         DB::beginTransaction();
 

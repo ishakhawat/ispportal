@@ -3,11 +3,12 @@ import InputError from '@/components/InputError.vue';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 
-/** An on/off setting. Always sends 1 or 0, so "off" is saved too. */
+/** An on/off setting. With a name it always sends 1 or 0, so "off" is saved too. */
 const props = defineProps<{
     id: string;
     label: string;
-    name: string;
+    /** Left out for a switch that only shows or hides other fields. */
+    name?: string;
     description?: string;
     error?: string;
 }>();
@@ -34,6 +35,6 @@ const descriptionId = `${props.id}-description`;
             v-model="model"
             :aria-describedby="description ? descriptionId : undefined"
         />
-        <input type="hidden" :name="name" :value="model ? 1 : 0" />
+        <input v-if="name" type="hidden" :name="name" :value="model ? 1 : 0" />
     </div>
 </template>

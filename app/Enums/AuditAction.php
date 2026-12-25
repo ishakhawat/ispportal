@@ -86,7 +86,7 @@ enum AuditAction: string
             self::FiberPortChanged => 'Changed their fiber port',
             self::KycVerified => 'Checked customer NID',
             self::NidSent => 'Sent their NID',
-            self::CustomerKicked => 'Disconnected customer',
+            self::CustomerKicked => 'Restarted connection',
             self::SmsSent => 'Sent an SMS to customers',
             self::FieldJobPlanned => 'Planned a technician job',
             self::FieldJobFinished => 'Finished a technician job',

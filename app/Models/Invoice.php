@@ -91,4 +91,14 @@ class Invoice extends Model
     {
         $query->whereIn('customer_id', Customer::visibleTo($viewer)->select('id'));
     }
+
+    /**
+     * Unpaid bills past their due date.
+     *
+     * @param  Builder<Invoice>  $query
+     */
+    public function scopeOverdue(Builder $query, CarbonImmutable $today): void
+    {
+        $query->where('status', InvoiceStatus::Unpaid)->whereDate('due_at', '<', $today->toDateString());
+    }
 }

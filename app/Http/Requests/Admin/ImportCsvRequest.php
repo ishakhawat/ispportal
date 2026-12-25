@@ -5,6 +5,7 @@ namespace App\Http\Requests\Admin;
 use App\Enums\CustomerStatus;
 use App\Models\Package;
 use App\Models\Pop;
+use Generator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -16,8 +17,8 @@ use SplFileObject;
  */
 class ImportCsvRequest extends FormRequest
 {
-    // shortcut: rows are saved in the request, so a file is capped; queue the import if ISPs need bigger files.
-    public const MAX_ROWS = 2000;
+    // shortcut: the request reads the file twice (about 2 seconds at this many); read it in the queue if ISPs need bigger files.
+    public const MAX_ROWS = 50_000;
 
     /** Heading => customer field. */
     private const COLUMNS = [
@@ -28,9 +29,6 @@ class ImportCsvRequest extends FormRequest
         'package' => 'package', 'connection_type' => 'connection_type', 'status' => 'status', 'paid_until' => 'paid_until',
     ];
 
-    /** @var array<int, array<string, string>>|null line number => row */
-    private ?array $parsed = null;
-
     /**
      * @return array<string, mixed>
      */
@@ -38,7 +36,7 @@ class ImportCsvRequest extends FormRequest
     {
         return [
             // shortcut: CSV only; .xlsx needs a spreadsheet library, so staff use "Save as CSV UTF-8".
-            'file' => ['required', 'file', 'mimes:csv,txt', 'max:4096'],
+            'file' => ['required', 'file', 'mimes:csv,txt', 'max:20480'],
             'pop_id' => ['required', 'integer', Rule::in(Pop::visibleTo($this->user('web'))->pluck('id'))],
             'package_id' => ['required', 'integer', 'exists:packages,id'],
             'status' => ['required', Rule::enum(CustomerStatus::class)->only([CustomerStatus::Pending, CustomerStatus::Active])],
@@ -64,11 +62,23 @@ class ImportCsvRequest extends FormRequest
                 return;
             }
 
-            $rows = $this->parsed();
+            $rows = 0;
 
-            if ($rows === []) {
+            foreach ($this->parsed() as $row) {
+                if (! mb_check_encoding($row, 'UTF-8')) {
+                    $validator->errors()->add('file', $this->messages()['file.mimes']);
+
+                    return;
+                }
+
+                if (++$rows > self::MAX_ROWS) {
+                    break;
+                }
+            }
+
+            if ($rows === 0) {
                 $validator->errors()->add('file', __('The file has no customers. The first row must be the headings, with at least a "name" column.'));
-            } elseif (count($rows) > self::MAX_ROWS) {
+            } elseif ($rows > self::MAX_ROWS) {
                 $validator->errors()->add('file', __('Import at most :max customers at a time; split the file.', ['max' => number_format(self::MAX_ROWS)]));
             }
         }];
@@ -77,12 +87,11 @@ class ImportCsvRequest extends FormRequest
     /**
      * Customer form fields per spreadsheet line, blanks filled from the form.
      *
-     * @return array<int, array<string, mixed>>
+     * @return Generator<int, array<string, mixed>>
      */
-    public function rows(): array
+    public function rows(): Generator
     {
         $packages = Package::query()->pluck('id', 'name')->mapWithKeys(fn (int $id, string $name) => [mb_strtolower($name) => $id]);
-        $rows = [];
 
         foreach ($this->parsed() as $line => $row) {
             $package = mb_strtolower(trim($row['package'] ?? ''));
@@ -90,7 +99,7 @@ class ImportCsvRequest extends FormRequest
             $type = $type !== '' ? $type : (trim($row['mac_address'] ?? '') !== '' && trim($row['pppoe_username'] ?? '') === '' ? 'dhcp' : 'pppoe');
             $status = strtolower(trim($row['status'] ?? ''));
 
-            $rows[$line] = [
+            yield $line => [
                 ...array_intersect_key($row, array_flip(['name', 'phone', 'email', 'address', 'pppoe_username', 'pppoe_password', 'mac_address', 'nid', 'paid_until'])),
                 'pop_id' => $this->integer('pop_id'),
                 // An unknown package name fails the package check with that row's line.
@@ -99,25 +108,18 @@ class ImportCsvRequest extends FormRequest
                 'connection_type' => $type,
             ];
         }
-
-        return $rows;
     }
 
     /**
-     * Data lines by line number (headings are line 1), blank lines left out.
+     * Data lines by line number (headings are line 1), blank lines left out. One at a time, so a large file needs little memory.
      *
-     * @return array<int, array<string, string>>
+     * @return Generator<int, array<string, string>>
      */
-    private function parsed(): array
+    private function parsed(): Generator
     {
-        if ($this->parsed !== null) {
-            return $this->parsed;
-        }
-
         $file = new SplFileObject((string) $this->file('file')?->getRealPath());
         $file->setFlags(SplFileObject::READ_CSV | SplFileObject::SKIP_EMPTY | SplFileObject::READ_AHEAD);
         $headings = null;
-        $rows = [];
 
         foreach ($file as $index => $cells) {
             if (! is_array($cells) || $cells === [null]) {
@@ -132,7 +134,7 @@ class ImportCsvRequest extends FormRequest
                 $headings = array_map(fn (string $heading) => self::COLUMNS[str_replace([' ', '-'], '_', strtolower($heading))] ?? null, $cells);
 
                 if (! in_array('name', $headings, true)) {
-                    return $this->parsed = [];
+                    return;
                 }
 
                 continue;
@@ -147,14 +149,8 @@ class ImportCsvRequest extends FormRequest
             }
 
             if ($row !== []) {
-                $rows[(int) $index + 1] = $row;
-            }
-
-            if (count($rows) > self::MAX_ROWS) {
-                break;
+                yield (int) $index + 1 => $row;
             }
         }
-
-        return $this->parsed = $rows;
     }
 }

@@ -349,6 +349,11 @@ class RouterManagementTest extends TestCase
         Http::assertSent(fn (Request $request) => str_ends_with($request->url(), 'ppp/active/remove') && $request['.id'] === '*1A');
         $this->assertDatabaseHas('audit_logs', ['action' => 'customer.kicked', 'subject_id' => $customer->id]);
 
+        // Before the installation there is no connection to restart.
+        $customer->forceFill(['status' => 'pending'])->save();
+        $this->get(route('admin.customers.show', $customer))->assertInertia(fn (AssertableInertia $page) => $page->where('canKick', false));
+        $this->post(route('admin.customers.kick', $customer))->assertUnprocessable();
+
         // Billing officers may see customers but not disconnect them.
         $this->actingAs($this->staffWithRole('Billing officer'))
             ->post(route('admin.customers.kick', $customer))

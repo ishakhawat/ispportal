@@ -71,9 +71,8 @@ function paste(event: ClipboardEvent) {
             :id="`${id}-hint`"
             class="col-span-full text-sm text-muted-foreground"
         >
-            For the live map. In Google Maps, right-click the place (on a phone,
-            press and hold it) and copy its two numbers. Paste them in either
-            box to fill both.
+            In Google Maps, right-click the place (on a phone, hold it), copy
+            the two numbers and paste them in either box.
         </p>
     </fieldset>
 </template>

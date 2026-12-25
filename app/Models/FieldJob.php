@@ -86,6 +86,7 @@ class FieldJob extends Model
         return [
             'id' => $this->id,
             'type' => $this->type->label(),
+            'kind' => $this->type->value,
             'status' => ['value' => $this->status->value, 'label' => $this->status->label(), 'tone' => $this->status->tone()],
             'technician' => $this->technician?->name,
             'due' => $this->due_on?->format('j M Y'),

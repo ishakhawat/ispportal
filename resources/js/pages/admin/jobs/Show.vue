@@ -1,33 +1,46 @@
 <script setup lang="ts">
 import { Form, Head, Link } from '@inertiajs/vue3';
-import { LocateFixed, Navigation, Phone, X } from '@lucide/vue';
+import {
+    Ban,
+    CalendarDays,
+    ChevronLeft,
+    ChevronRight,
+    LocateFixed,
+    MapPin,
+    MessageSquareText,
+    Navigation,
+    Phone,
+    Wifi,
+    X,
+} from '@lucide/vue';
 import { computed, ref } from 'vue';
 import FieldJobController from '@/actions/App/Http/Controllers/Admin/FieldJobController';
 import FiberPortFields from '@/components/FiberPortFields.vue';
-import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
-import JobPlanFields from '@/components/JobPlanFields.vue';
+import JobIcon from '@/components/JobIcon.vue';
+import JobPlanDialog from '@/components/JobPlanDialog.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import TextField from '@/components/TextField.vue';
 import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
-    Card,
-    CardContent,
-    CardDescription,
-    CardHeader,
-    CardTitle,
-} from '@/components/ui/card';
+    Dialog,
+    DialogClose,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
 import { Spinner } from '@/components/ui/spinner';
 import { directionsUrl } from '@/lib/maps';
+import { jobs as index } from '@/routes/admin';
 import { show as showCustomer } from '@/routes/admin/customers';
-import type { FiberBoxOption, FieldJobSummary, Option } from '@/types';
+import type { FiberBoxOption, FieldJobDetails, Technician } from '@/types';
 
 const props = defineProps<{
-    job: FieldJobSummary & {
+    job: FieldJobDetails & {
         assigned_to: string;
-        due_on: string | null;
-        note: string | null;
-        result: string | null;
         finished_at: string | null;
         created_by: string;
     };
@@ -55,8 +68,28 @@ const props = defineProps<{
     canFinish: boolean;
     canTake: boolean;
     canPlan: boolean;
-    technicians: Option[];
+    technicians: Technician[];
 }>();
+
+const planning = ref(false);
+const cancelling = ref(false);
+const isOpen = computed(() => props.job.status.value === 'open');
+const badge = computed(() => {
+    const { late, days_late, status } = props.job;
+
+    return late
+        ? {
+              tone: 'danger' as const,
+              label: `${days_late} ${days_late === 1 ? 'day' : 'days'} late`,
+          }
+        : status;
+});
+const when = computed(() => {
+    const { day, due } = props.job;
+
+    // Today and Tomorrow come with a date; other headings do not.
+    return day.date ? `${day.title}, ${due}` : (due ?? 'Any day');
+});
 
 const place = ref<{ latitude: number; longitude: number } | null>(null);
 /** Where the technician stands now, or the saved home. */
@@ -107,40 +140,151 @@ function locate() {
     <Head :title="`${job.type} #${job.id}`" />
 
     <div class="flex flex-1 flex-col gap-4 p-4 md:p-6">
-        <Heading
-            :level="1"
-            :title="`${job.type} #${job.id}`"
-            :description="`Planned by ${job.created_by}`"
-            class="mb-0"
+        <Link
+            :href="index()"
+            class="flex items-center gap-1 self-start text-sm text-muted-foreground underline-offset-4 hover:underline"
         >
-            <StatusBadge
-                :tone="job.late ? 'danger' : job.status.tone"
-                :label="job.late ? 'Late' : job.status.label"
-            />
-        </Heading>
+            <ChevronLeft class="size-4" aria-hidden="true" />
+            Technician jobs
+        </Link>
 
-        <div class="grid max-w-5xl items-start gap-4 lg:grid-cols-2">
+        <header
+            class="flex max-w-5xl flex-wrap items-center justify-between gap-4"
+        >
+            <div class="flex min-w-0 items-center gap-3">
+                <JobIcon :job="job" class="size-11 border" />
+                <div class="min-w-0">
+                    <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <h1
+                            class="text-xl font-semibold tracking-tight wrap-anywhere"
+                        >
+                            {{ customer.name }}
+                        </h1>
+                        <StatusBadge :tone="badge.tone" :label="badge.label" />
+                    </div>
+                    <p class="text-sm text-muted-foreground">
+                        {{ job.type }} #{{ job.id }}, planned by
+                        {{ job.created_by }}
+                    </p>
+                </div>
+            </div>
+            <div v-if="canPlan" class="flex flex-wrap gap-2">
+                <Button variant="outline" @click="planning = true">
+                    <CalendarDays aria-hidden="true" />
+                    Change plan
+                </Button>
+                <Button
+                    variant="outline"
+                    class="text-destructive-foreground"
+                    @click="cancelling = true"
+                >
+                    <Ban aria-hidden="true" />
+                    Cancel job
+                </Button>
+            </div>
+        </header>
+
+        <div
+            class="grid max-w-5xl items-start gap-4 lg:grid-cols-2 lg:grid-rows-[auto_1fr]"
+        >
             <Card>
                 <CardHeader>
-                    <CardTitle>
-                        <Link
-                            :href="showCustomer(customer.id)"
-                            class="underline-offset-4 hover:underline"
-                            >{{ customer.name }}</Link
-                        >
-                    </CardTitle>
-                    <CardDescription>{{ customer.code }}</CardDescription>
+                    <CardTitle>{{ isOpen ? 'Visit' : badge.label }}</CardTitle>
+                    <p
+                        v-if="job.finished_at"
+                        class="text-sm text-muted-foreground"
+                    >
+                        {{ job.finished_at }}
+                    </p>
                 </CardHeader>
                 <CardContent class="grid gap-4 text-sm">
-                    <p class="whitespace-pre-line">{{ customer.address }}</p>
-                    <div class="flex flex-wrap gap-2">
-                        <Button variant="outline" as-child>
+                    <p
+                        v-if="job.result"
+                        class="text-base wrap-anywhere whitespace-pre-line"
+                    >
+                        {{ job.result }}
+                    </p>
+                    <dl class="grid grid-cols-2 gap-4">
+                        <div>
+                            <dt class="text-muted-foreground">
+                                {{ isOpen ? 'When' : 'Planned for' }}
+                            </dt>
+                            <dd
+                                class="font-medium"
+                                :class="{
+                                    'text-destructive-foreground': job.late,
+                                }"
+                            >
+                                {{ when }}
+                            </dd>
+                        </div>
+                        <div class="min-w-0">
+                            <dt class="text-muted-foreground">Technician</dt>
+                            <dd
+                                class="font-medium wrap-anywhere"
+                                :class="{
+                                    'text-warning': isOpen && !job.technician,
+                                }"
+                            >
+                                {{
+                                    job.technician ??
+                                    (isOpen ? 'Nobody yet' : 'No technician')
+                                }}
+                            </dd>
+                        </div>
+                    </dl>
+                    <div
+                        v-if="job.note"
+                        class="flex gap-2 rounded-lg bg-warning/10 p-3"
+                    >
+                        <MessageSquareText
+                            class="mt-0.5 size-4 shrink-0 text-warning"
+                            aria-hidden="true"
+                        />
+                        <p class="min-w-0 wrap-anywhere whitespace-pre-line">
+                            <span class="sr-only">Note:</span>
+                            {{ job.note }}
+                        </p>
+                    </div>
+                    <Form
+                        v-if="canTake"
+                        v-bind="FieldJobController.take.form(job.id)"
+                        v-slot="{ processing }"
+                    >
+                        <Button
+                            type="submit"
+                            class="w-full max-md:h-11"
+                            :disabled="processing"
+                        >
+                            <Spinner v-if="processing" />
+                            Take this job
+                        </Button>
+                    </Form>
+                </CardContent>
+            </Card>
+
+            <!-- In the first column, so on phones it comes before the form. -->
+            <Card :class="{ 'lg:col-start-1': isOpen }">
+                <CardHeader>
+                    <CardTitle>Customer</CardTitle>
+                </CardHeader>
+                <CardContent class="grid gap-4 text-sm">
+                    <div>
+                        <p class="wrap-anywhere whitespace-pre-line">
+                            {{ customer.address }}
+                        </p>
+                        <p class="text-muted-foreground tabular-nums">
+                            {{ customer.phone }}
+                        </p>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <Button variant="outline" class="max-md:h-11" as-child>
                             <a :href="`tel:${customer.phone}`">
                                 <Phone aria-hidden="true" />
-                                {{ customer.phone }}
+                                Call
                             </a>
                         </Button>
-                        <Button variant="outline" as-child>
+                        <Button variant="outline" class="max-md:h-11" as-child>
                             <a
                                 :href="directionsUrl(customer)"
                                 target="_blank"
@@ -152,67 +296,47 @@ function locate() {
                             </a>
                         </Button>
                     </div>
-                    <dl class="grid gap-4 sm:grid-cols-2">
-                        <div>
-                            <dt class="text-muted-foreground">Package</dt>
-                            <dd class="font-medium">{{ customer.package }}</dd>
-                        </div>
-                        <div>
-                            <dt class="text-muted-foreground">POP</dt>
-                            <dd class="font-medium">{{ customer.pop }}</dd>
-                        </div>
-                        <div>
-                            <dt class="text-muted-foreground">
-                                {{ customer.connection_type }}
-                            </dt>
-                            <dd class="font-medium break-all">
-                                {{
+                    <dl class="grid gap-2">
+                        <div
+                            v-for="[label, value] in [
+                                ['Customer ID', customer.code ?? 'None yet'],
+                                ['Package', customer.package],
+                                ['POP', customer.pop],
+                                [
+                                    customer.connection_type,
                                     customer.pppoe_username ??
-                                    customer.mac_address ??
-                                    'See the customer page'
-                                }}
+                                        customer.mac_address ??
+                                        'See the customer page',
+                                ],
+                            ]"
+                            :key="label"
+                            class="flex justify-between gap-4"
+                        >
+                            <dt class="text-muted-foreground">{{ label }}</dt>
+                            <dd class="text-right font-medium wrap-anywhere">
+                                {{ value }}
                             </dd>
                         </div>
                     </dl>
+                    <Link
+                        :href="showCustomer(customer.id)"
+                        class="flex items-center gap-1 self-start justify-self-start font-medium text-primary underline-offset-4 hover:underline"
+                    >
+                        Open customer page
+                        <ChevronRight class="size-4" aria-hidden="true" />
+                    </Link>
                 </CardContent>
             </Card>
 
-            <Card>
+            <Card
+                v-if="canFinish"
+                class="lg:col-start-2 lg:row-span-2 lg:row-start-1"
+            >
                 <CardHeader>
-                    <CardTitle>Visit</CardTitle>
-                    <CardDescription>
-                        {{ job.technician ?? 'Not taken yet'
-                        }}<template v-if="job.due">, {{ job.due }}</template>
-                    </CardDescription>
+                    <CardTitle>Finish this job</CardTitle>
                 </CardHeader>
-                <CardContent class="grid gap-4 text-sm">
-                    <p v-if="job.note" class="whitespace-pre-line">
-                        {{ job.note }}
-                    </p>
-                    <div v-if="job.finished_at">
-                        <p class="text-muted-foreground">
-                            {{ job.status.label }} {{ job.finished_at }}
-                        </p>
-                        <p v-if="job.result" class="whitespace-pre-line">
-                            {{ job.result }}
-                        </p>
-                    </div>
+                <CardContent class="text-sm">
                     <Form
-                        v-if="canTake"
-                        v-bind="FieldJobController.take.form(job.id)"
-                        v-slot="{ processing }"
-                    >
-                        <Button
-                            type="submit"
-                            variant="outline"
-                            :disabled="processing"
-                        >
-                            <Spinner v-if="processing" />
-                            Take this job
-                        </Button>
-                    </Form>
-                    <Form
-                        v-if="canFinish"
                         v-bind="FieldJobController.finish.form(job.id)"
                         :options="{ preserveScroll: true }"
                         class="grid gap-4"
@@ -225,17 +349,15 @@ function locate() {
                             multiline
                             required
                             maxlength="500"
-                            :hint="
-                                turnsOn
-                                    ? 'Finishing turns this customer\'s internet on and starts their billing.'
-                                    : undefined
-                            "
                             :error="errors.result"
                         />
-                        <div class="grid justify-items-start gap-2">
+                        <div class="grid gap-2">
+                            <p id="job-place" class="font-medium">
+                                Place on the map (optional)
+                            </p>
                             <div
                                 v-if="place"
-                                class="flex items-center gap-2"
+                                class="flex items-center gap-2 rounded-md border px-3 py-1"
                                 role="status"
                             >
                                 <input
@@ -248,7 +370,11 @@ function locate() {
                                     name="longitude"
                                     :value="place.longitude"
                                 />
-                                <span class="tabular-nums">
+                                <MapPin
+                                    class="size-4 shrink-0 text-success"
+                                    aria-hidden="true"
+                                />
+                                <span class="min-w-0 flex-1 tabular-nums">
                                     {{ place.latitude }}, {{ place.longitude }}
                                 </span>
                                 <Button
@@ -265,12 +391,14 @@ function locate() {
                                 v-else
                                 type="button"
                                 variant="outline"
+                                class="max-md:h-11"
+                                aria-describedby="job-place"
                                 :disabled="locating"
                                 @click="locate"
                             >
                                 <Spinner v-if="locating" />
                                 <LocateFixed v-else aria-hidden="true" />
-                                Save this place on the map
+                                Save where I am now
                             </Button>
                             <p class="text-muted-foreground">
                                 Only press it at the customer's home.
@@ -285,7 +413,7 @@ function locate() {
                         </div>
                         <div
                             v-if="boxes.length"
-                            class="grid gap-4 sm:grid-cols-2"
+                            class="grid gap-4 sm:grid-cols-2 sm:*:first:col-span-2"
                         >
                             <FiberPortFields
                                 :boxes="boxes"
@@ -294,60 +422,74 @@ function locate() {
                                 :errors="errors"
                             />
                         </div>
+                        <p v-if="turnsOn" class="flex gap-2 border-t pt-4">
+                            <Wifi
+                                class="mt-0.5 size-4 shrink-0 text-success"
+                                aria-hidden="true"
+                            />
+                            This turns the customer's internet on and starts
+                            their billing.
+                        </p>
+                        <!-- One main button: take the job first when nobody has it. -->
                         <Button
                             type="submit"
-                            class="justify-self-start"
+                            :variant="canTake ? 'outline' : 'default'"
+                            class="max-md:h-11"
                             :disabled="processing"
                         >
                             <Spinner v-if="processing" />
-                            Finish job
-                        </Button>
-                    </Form>
-                </CardContent>
-            </Card>
-
-            <Card v-if="canPlan" class="lg:col-start-2">
-                <CardHeader>
-                    <CardTitle>Change the plan</CardTitle>
-                </CardHeader>
-                <CardContent class="grid gap-4">
-                    <Form
-                        v-bind="FieldJobController.update.form(job.id)"
-                        :options="{ preserveScroll: true }"
-                        class="grid gap-4"
-                        v-slot="{ errors, processing }"
-                    >
-                        <JobPlanFields
-                            :technicians="technicians"
-                            :errors="errors"
-                            :technician="job.assigned_to"
-                            :due-on="job.due_on"
-                            :note="job.note"
-                        />
-                        <Button
-                            type="submit"
-                            variant="outline"
-                            class="justify-self-start"
-                            :disabled="processing"
-                        >
-                            <Spinner v-if="processing" />
-                            Save changes
-                        </Button>
-                    </Form>
-                    <Form
-                        v-bind="FieldJobController.cancel.form(job.id)"
-                        v-slot="{ processing }"
-                    >
-                        <Button
-                            type="submit"
-                            variant="destructive"
-                            :disabled="processing"
-                        >
-                            Cancel this job
+                            {{
+                                turnsOn
+                                    ? 'Finish and turn on internet'
+                                    : 'Finish job'
+                            }}
                         </Button>
                     </Form>
                 </CardContent>
             </Card>
         </div>
     </div>
+
+    <JobPlanDialog
+        v-if="canPlan"
+        v-model:open="planning"
+        title="Change plan"
+        :job="job"
+        :customer="customer"
+        :technicians="technicians"
+        :technician="job.assigned_to"
+    />
+
+    <Dialog v-if="canPlan" v-model:open="cancelling">
+        <DialogContent class="sm:max-w-md">
+            <DialogHeader>
+                <DialogTitle>Cancel this job?</DialogTitle>
+                <DialogDescription>
+                    Nobody will visit {{ customer.name }}. This cannot be
+                    undone, but you can send a technician again from the
+                    customer's page.
+                </DialogDescription>
+            </DialogHeader>
+            <Form
+                v-bind="FieldJobController.cancel.form(job.id)"
+                v-slot="{ processing }"
+            >
+                <DialogFooter>
+                    <DialogClose as-child>
+                        <Button type="button" variant="outline"
+                            >Keep the job</Button
+                        >
+                    </DialogClose>
+                    <Button
+                        type="submit"
+                        variant="destructive"
+                        :disabled="processing"
+                    >
+                        <Spinner v-if="processing" />
+                        Cancel job
+                    </Button>
+                </DialogFooter>
+            </Form>
+        </DialogContent>
+    </Dialog>
 </template>

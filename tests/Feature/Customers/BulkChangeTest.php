@@ -17,6 +17,7 @@ use App\Models\Region;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 
@@ -74,7 +75,7 @@ class BulkChangeTest extends TestCase
         $this->assertSame([51, 'Mirpur (51)'], [$approval->after['customers'], $approval->after['pops']]);
 
         // The asker sees their request but cannot approve it; nor can a colleague of one region.
-        $this->get(route('admin.approvals'))->assertInertia(fn ($page) => $page->where('approvals.data.0.subject', '51 customers')->where('approvals.data.0.can_withdraw', true));
+        $this->get(route('admin.approvals'))->assertInertia(fn ($page) => $page->where('waiting.data.0.subject', '51 customers')->where('waiting.data.0.can_withdraw', true)->where('toAnswer', 0));
         $this->post(route('admin.approvals.approve', $approval))->assertForbidden();
         $this->actingAs($this->staffWithRole('Support agent', Region::factory()->create()))->post(route('admin.approvals.approve', $approval))->assertForbidden();
 
@@ -125,6 +126,28 @@ class BulkChangeTest extends TestCase
 
         $this->assertSame([CustomerStatus::Active, CustomerStatus::Suspended], [$byStaff->refresh()->status, $unpaid->refresh()->status]);
         $this->assertDatabaseMissing('radreply', ['customer_id' => $byStaff->id, 'attribute' => 'Mikrotik-Address-List']);
+    }
+
+    public function test_offline_now_lists_and_changes_only_customers_whose_line_is_down()
+    {
+        $this->travelTo(now()->startOfMinute());
+        [$online, $dropped, $never] = $this->customers(3);
+        $this->customers(1, ['status' => CustomerStatus::Suspended]);
+        $elsewhere = Customer::factory()->create(['package_id' => $this->package->id]);
+        $session = fn (Customer $customer, array $values) => DB::table('radacct')->insert(['acctuniqueid' => $customer->id, 'username' => $customer->pppoe_username, 'acctstarttime' => now()->subDay(), ...$values]);
+        $session($online, ['acctupdatetime' => now()]);
+        $session($dropped, ['acctupdatetime' => now()->subHours(2), 'acctstoptime' => now()->subHours(2)]);
+
+        $this->actingAs($this->staffWithRole('Support agent', $this->pop->region))
+            ->get(route('admin.customers.index', ['status' => 'offline']))
+            ->assertInertia(fn ($page) => $page->where('offline', 2)->where('bulk.bulk_suspend', 2)
+                ->where('customers.data', fn ($rows) => $rows->pluck('line.label', 'id')->all() === [$never->id => 'Offline now', $dropped->id => 'Offline 2 hours']));
+        $this->get(route('admin.customers.index', ['status' => 'nonsense']))->assertSessionHasErrors('status');
+
+        $this->post(route('admin.customers.bulk', 'bulk_suspend'), ['all' => '1', 'status' => 'offline', 'reason' => 'Line removed'])->assertSessionHasNoErrors();
+
+        $status = fn (Customer $customer) => $customer->refresh()->status;
+        $this->assertSame([CustomerStatus::Active, CustomerStatus::Suspended, CustomerStatus::Suspended, CustomerStatus::Active], array_map($status, [$online, $dropped, $never, $elsewhere]));
     }
 
     public function test_an_sms_goes_once_to_each_person_and_waits_for_the_morning()

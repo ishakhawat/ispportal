@@ -1,9 +1,18 @@
 <script setup lang="ts">
 import { Form, Head, Link, router } from '@inertiajs/vue3';
-import { Pencil, Search, WifiOff, Wrench } from '@lucide/vue';
+import {
+    ChevronRight,
+    Pencil,
+    Search,
+    Unplug,
+    UserRound,
+    WifiOff,
+    Wrench,
+} from '@lucide/vue';
 import { watchDebounced } from '@vueuse/core';
 import { computed, ref, watch } from 'vue';
 import FiberBoxController from '@/actions/App/Http/Controllers/Admin/FiberBoxController';
+import CustomerAvatar from '@/components/CustomerAvatar.vue';
 import FiberBoxDialog from '@/components/FiberBoxDialog.vue';
 import FiberLine from '@/components/FiberLine.vue';
 import Heading from '@/components/Heading.vue';
@@ -253,25 +262,44 @@ function connect(customer: number) {
                             :label="state(port).label"
                         />
                     </CardTitle>
-                    <CardDescription v-if="port.customer">
-                        {{ port.customer.name }}, {{ port.customer.code
-                        }}<template v-if="port.customer.drop_length"
-                            >, {{ port.customer.drop_length }} m of
-                            cable</template
-                        >
-                    </CardDescription>
                 </CardHeader>
                 <CardContent class="grid gap-4 text-sm">
                     <template v-if="port.customer">
+                        <Link
+                            :href="showCustomer(port.customer.id)"
+                            class="-mx-3 -mt-3 flex items-center gap-3 rounded-lg px-3 py-2 transition-colors outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50"
+                        >
+                            <CustomerAvatar :name="port.customer.name" />
+                            <span class="min-w-0 flex-1 wrap-anywhere">
+                                <span class="block text-base font-medium">{{
+                                    port.customer.name
+                                }}</span>
+                                <span class="block text-muted-foreground"
+                                    >{{ port.customer.code
+                                    }}<template v-if="port.customer.drop_length"
+                                        >, {{ port.customer.drop_length }} m of
+                                        cable</template
+                                    ></span
+                                >
+                            </span>
+                            <ChevronRight
+                                class="size-4 shrink-0 text-muted-foreground"
+                                aria-hidden="true"
+                            />
+                        </Link>
                         <template v-if="port.customer.online === false">
                             <p>{{ guide[port.customer.fault].advice }}</p>
                             <FiberLine
                                 :parts="guide[port.customer.fault].parts"
                             />
                         </template>
-                        <div class="flex flex-wrap gap-2">
+                        <!-- The buttons share a line, or stand under each other when it is too narrow. -->
+                        <div
+                            class="flex flex-wrap gap-2 *:flex-1 max-md:*:h-11"
+                        >
                             <Button
                                 v-if="canPlan && port.customer.online === false"
+                                class="basis-full"
                                 as-child
                             >
                                 <Link
@@ -286,16 +314,19 @@ function connect(customer: number) {
                                 </Link>
                             </Button>
                             <Button variant="outline" as-child>
-                                <Link :href="showCustomer(port.customer.id)"
-                                    >View customer</Link
-                                >
+                                <Link :href="showCustomer(port.customer.id)">
+                                    <UserRound aria-hidden="true" />
+                                    View customer
+                                </Link>
                             </Button>
                             <Button
                                 v-if="canManage"
                                 variant="outline"
                                 @click="freeing = true"
-                                >Free this port</Button
                             >
+                                <Unplug aria-hidden="true" />
+                                Free port
+                            </Button>
                         </div>
                     </template>
                     <p v-else-if="port.used">
@@ -392,7 +423,7 @@ function connect(customer: number) {
                     </DialogClose>
                     <Button type="submit" :disabled="processing">
                         <Spinner v-if="processing" />
-                        Free this port
+                        Free port
                     </Button>
                 </DialogFooter>
             </Form>

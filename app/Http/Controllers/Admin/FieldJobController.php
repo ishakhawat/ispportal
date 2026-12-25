@@ -16,6 +16,7 @@ use App\Models\FiberBox;
 use App\Models\FieldJob;
 use App\Models\User;
 use App\Support\BillingCalendar;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -40,25 +41,46 @@ class FieldJobController extends Controller
         $actor = $this->actor($request);
         $filters = $request->validate([
             'search' => ['nullable', 'string', 'max:100'],
-            'status' => ['nullable', Rule::enum(FieldJobStatus::class)],
+            'status' => ['nullable', Rule::in(['open', 'late', 'free', 'done', 'cancelled'])],
+            'job' => ['nullable', 'integer'],
         ]);
-        $status = $filters['status'] ?? null;
-        $today = $this->calendar->today()->toDateString();
+        $status = $filters['status'] ?? 'open';
+        $closed = in_array($status, ['done', 'cancelled'], true);
+        $today = $this->calendar->today();
+        $open = fn () => FieldJob::visibleTo($actor)->where('status', FieldJobStatus::Open);
+        $late = fn () => $open()->where('due_on', '<', $today->toDateString());
+        $free = fn () => $open()->whereNull('assigned_to');
+        $jobs = match ($status) {
+            'late' => $late(),
+            'free' => $free(),
+            'open' => $open(),
+            default => FieldJob::visibleTo($actor)->where('status', $status),
+        };
 
         return Inertia::render('admin/jobs/Index', [
-            'jobs' => FieldJob::visibleTo($actor)
+            'jobs' => $jobs
                 ->when($filters['search'] ?? null, fn (Builder $query, string $text) => $query->whereIn('customer_id', Customer::visibleTo($actor)->search($text)->select('id')))
-                ->when($status, fn (Builder $query, string $status) => $query->where('status', $status))
-                ->with(['customer:id,code,name,phone,address', 'technician:id,name'])
-                // To do first, the nearest date on top; closed ones newest first.
-                ->orderByRaw('case status when ? then 0 else 1 end', [FieldJobStatus::Open->value])
-                ->orderByRaw('case when status = ? and due_on is not null then due_on else ? end', [FieldJobStatus::Open->value, '9999-12-31'])
-                ->latest('id')
+                ->with(['customer:id,code,name,phone,address,latitude,longitude,region_id,reseller_id', 'technician:id,name'])
+                // Closed ones newest first; the rest by day, "any day" last.
+                ->when($closed, fn (Builder $query) => $query->latest('finished_at')->latest('id'), fn (Builder $query) => $query->orderByRaw('due_on is null')->orderBy('due_on')->orderBy('id'))
                 ->paginate(25)
                 ->withQueryString()
-                ->through(fn (FieldJob $job) => [...$job->summary($today), 'customer' => $job->customer->only(['id', 'code', 'name', 'phone', 'address'])]),
-            'open' => FieldJob::visibleTo($actor)->where('status', FieldJobStatus::Open)->count(),
-            'filters' => ['search' => $filters['search'] ?? '', 'status' => $status ?? ''],
+                ->through(fn (FieldJob $job) => [
+                    ...$this->details($job, $today),
+                    'finished' => $job->finished_at?->timezone($today->getTimezone())->format('j M Y'),
+                    'mine' => $job->assigned_to === $actor->id,
+                    'canPlan' => $actor->can('update', $job->customer),
+                    'customer' => $job->customer->only(['name', 'phone', 'address', 'latitude', 'longitude']),
+                ]),
+            'counts' => ['open' => $open()->count(), 'late' => $late()->count(), 'free' => $free()->count()],
+            'filters' => ['search' => $filters['search'] ?? '', 'status' => $status],
+            // Asked for by the "Give to" window, for one job.
+            'technicians' => Inertia::optional(function () use ($open, $filters) {
+                $customer = $open()->whereKey($filters['job'] ?? null)->firstOrFail()->customer;
+                Gate::authorize('update', $customer);
+
+                return self::technicians($customer);
+            }),
         ]);
     }
 
@@ -67,17 +89,15 @@ class FieldJobController extends Controller
         $actor = $this->actor($request);
         $this->authorizeSee($actor, $job);
         $customer = $job->customer;
+        $today = $this->calendar->today();
         $open = $job->status === FieldJobStatus::Open;
         $canPlan = $open && $actor->can('update', $customer);
 
         return Inertia::render('admin/jobs/Show', [
             'job' => [
-                ...$job->summary($this->calendar->today()->toDateString()),
+                ...$this->details($job, $today),
                 'assigned_to' => (string) $job->assigned_to,
-                'due_on' => $job->due_on?->toDateString(),
-                'note' => $job->note,
-                'result' => $job->result,
-                'finished_at' => $job->finished_at?->timezone($this->calendar->today()->getTimezone())->format('j M Y, g:i A'),
+                'finished_at' => $job->finished_at?->timezone($today->getTimezone())->format('j M Y, g:i A'),
                 'created_by' => $job->creator->name,
             ],
             'customer' => [
@@ -163,16 +183,59 @@ class FieldJobController extends Controller
     }
 
     /**
-     * Staff who may be sent to this customer.
+     * Staff who may be sent to this customer, and how many open jobs each has per date ('' is any day).
      *
-     * @return list<array{value: string, label: string}>
+     * @return list<array{value: string, label: string, busy: array<string, int>}>
      */
     public static function technicians(Customer $customer): array
     {
+        $jobs = FieldJob::query()->where('status', FieldJobStatus::Open)->whereNotNull('assigned_to')->get(['assigned_to', 'due_on'])->groupBy('assigned_to');
+
         return array_values(User::query()->where('is_active', true)->with('role')->orderBy('name')->get()
             ->filter(fn (User $user) => $user->can('view', $customer))
-            ->map(fn (User $user) => ['value' => (string) $user->id, 'label' => $user->name.' · '.$user->role?->name])
+            ->map(fn (User $user) => [
+                'value' => (string) $user->id,
+                'label' => $user->name.' · '.$user->role?->name,
+                'busy' => $jobs->get($user->id)?->countBy(fn (FieldJob $job) => (string) $job->due_on?->toDateString())->all() ?? [],
+            ])
             ->all());
+    }
+
+    /**
+     * What the list and the job page both show.
+     *
+     * @return array<string, mixed>
+     */
+    private function details(FieldJob $job, CarbonImmutable $today): array
+    {
+        return [
+            ...$job->summary($today->toDateString()),
+            'day' => $this->day($job, $today),
+            'days_late' => (int) $job->due_on?->diffInDays($today->toDateString()),
+            'due_on' => $job->due_on?->toDateString(),
+            'note' => $job->note,
+            'result' => $job->result,
+        ];
+    }
+
+    /**
+     * The heading a job stands under in the list.
+     *
+     * @return array{title: string, date: string|null}
+     */
+    private function day(FieldJob $job, CarbonImmutable $today): array
+    {
+        $due = $job->due_on?->toDateString();
+        $date = $job->due_on?->format('l, j M Y');
+
+        return match (true) {
+            $job->status !== FieldJobStatus::Open => ['title' => $job->status->label(), 'date' => null],
+            $due === null => ['title' => __('Any day'), 'date' => null],
+            $due < $today->toDateString() => ['title' => __('Late'), 'date' => null],
+            $due === $today->toDateString() => ['title' => __('Today'), 'date' => $date],
+            $due === $today->addDay()->toDateString() => ['title' => __('Tomorrow'), 'date' => $date],
+            default => ['title' => $date, 'date' => null],
+        };
     }
 
     /** @return array<string, mixed> */

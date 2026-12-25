@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { InertiaLinkProps } from '@inertiajs/vue3';
-import { Link } from '@inertiajs/vue3';
+import { Link, router } from '@inertiajs/vue3';
+import { onMounted, onUnmounted } from 'vue';
 import AppLogo from '@/components/AppLogo.vue';
 import NavMain from '@/components/NavMain.vue';
 import {
@@ -11,6 +12,7 @@ import {
     SidebarMenu,
     SidebarMenuButton,
     SidebarMenuItem,
+    useSidebar,
 } from '@/components/ui/sidebar';
 import type { NavGroup } from '@/types';
 
@@ -19,6 +21,12 @@ defineProps<{
     groups: NavGroup[];
     home: NonNullable<InertiaLinkProps['href']>;
 }>();
+
+// On a phone the sidebar lies over the page: a tapped link shows its page.
+const { setOpenMobile } = useSidebar();
+let stop: (() => void) | undefined;
+onMounted(() => (stop = router.on('navigate', () => setOpenMobile(false))));
+onUnmounted(() => stop?.());
 </script>
 
 <template>
@@ -39,7 +47,7 @@ defineProps<{
             <NavMain :groups="groups" />
         </SidebarContent>
 
-        <SidebarFooter>
+        <SidebarFooter v-if="$slots.footer">
             <slot name="footer" />
         </SidebarFooter>
     </Sidebar>

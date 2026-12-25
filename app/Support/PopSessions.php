@@ -4,6 +4,8 @@ namespace App\Support;
 
 use App\Enums\ConnectionType;
 use App\Enums\CustomerStatus;
+use App\Models\Customer;
+use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
@@ -22,6 +24,9 @@ class PopSessions
 
     /** Customers last seen within this many minutes count as dropped lately. */
     public const LATELY = 30;
+
+    /** How RADIUS knows a customer, by connection type. */
+    private const LOGINS = [[ConnectionType::Pppoe, 'pppoe_username'], [ConnectionType::Dhcp, 'mac_address']];
 
     /** @return array<int, array{online: int, dropped: int, since: string|null}> by POP id */
     public function perPop(): array
@@ -48,16 +53,66 @@ class PopSessions
         return $pops;
     }
 
+    /** @param  EloquentBuilder<Customer>  $customers */
+    public function countOnline(EloquentBuilder $customers): int
+    {
+        return array_sum(array_map(
+            fn (Builder $query) => DB::query()->fromSub($query->whereIn('customers.id', (clone $customers)->select('id')), 'sessions')->where('online', 1)->count(),
+            $this->perCustomer(),
+        ));
+    }
+
     /**
      * @param  list<int>  $popIds
      * @return array<int, bool> ids of the customers online at these POPs
      */
     public function onlineAt(array $popIds): array
     {
+        return $this->online('customers.pop_id', $popIds);
+    }
+
+    /**
+     * @param  list<int>  $customerIds
+     * @return array<int, bool> ids of the ones online
+     */
+    public function onlineAmong(array $customerIds): array
+    {
+        return $this->online('customers.id', $customerIds);
+    }
+
+    /**
+     * When each of these customers was last online, as far back as connection records are kept.
+     *
+     * @param  list<int>  $customerIds
+     * @return array<int, string> times by customer id
+     */
+    public function lastSeen(array $customerIds): array
+    {
+        $seen = [];
+
+        foreach ($customerIds === [] ? [] : self::LOGINS as [$type, $login]) {
+            $seen += DB::table('radacct')
+                ->join('customers', "customers.{$login}", '=', 'radacct.username')
+                ->where('customers.connection_type', $type->value)
+                ->whereIn('customers.id', $customerIds)
+                ->groupBy('customers.id')
+                ->selectRaw('customers.id, max(coalesce(radacct.acctstoptime, radacct.acctupdatetime, radacct.acctstarttime)) as seen')
+                ->pluck('seen', 'id')->all();
+        }
+
+        return $seen;
+    }
+
+    /**
+     * @param  list<int>  $values
+     * @return array<int, bool>
+     */
+    private function online(string $column, array $values): array
+    {
         $ids = [];
 
         foreach ($this->perCustomer() as $customers) {
-            $ids += DB::query()->fromSub($customers, 'sessions')->whereIn('pop_id', $popIds)->where('online', 1)->pluck('id')->mapWithKeys(fn ($id) => [(int) $id => true])->all();
+            $ids += DB::query()->fromSub($customers->whereIn($column, $values), 'sessions')->where('online', 1)->pluck('id')->mapWithKeys(fn ($id) => [(int) $id => true])->all();
         }
 
         return $ids;
@@ -100,6 +155,6 @@ class PopSessions
                     ->orWhere('radacct.acctupdatetime', '>=', $lately))))
             ->groupBy('customers.id', 'customers.pop_id')
             ->selectRaw("customers.id, customers.pop_id, max(case when {$online} then 1 else 0 end) as online, max(coalesce(radacct.acctstoptime, radacct.acctupdatetime)) as seen", [$quiet]),
-            [[ConnectionType::Pppoe, 'pppoe_username'], [ConnectionType::Dhcp, 'mac_address']]);
+            self::LOGINS);
     }
 }

@@ -68,6 +68,9 @@ use Illuminate\Support\Carbon;
 #[Hidden(['password', 'pppoe_password', 'nid'])]
 class Customer extends Model implements AuthenticatableContract
 {
+    /** How many days ahead paid time "ends soon". */
+    public const ENDING_DAYS = 3;
+
     use Authenticatable;
 
     /** @use HasFactory<CustomerFactory> */
@@ -243,6 +246,28 @@ class Customer extends Model implements AuthenticatableContract
             Scope::Region => $query->where('region_id', $viewer->region_id ?? 0),
             default => $query->where('reseller_id', $viewer->id),
         };
+    }
+
+    /**
+     * Those the portal can see online or offline: a static IP never reports.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeReportsOnline(Builder $query): void
+    {
+        $query->where('status', CustomerStatus::Active)->where('connection_type', '!=', ConnectionType::Static);
+    }
+
+    /**
+     * Active customers whose paid time ends today or in the next few days.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeEndingSoon(Builder $query, CarbonImmutable $today): void
+    {
+        $query->where('status', CustomerStatus::Active)
+            ->whereDate('expires_at', '>=', $today->toDateString())
+            ->whereDate('expires_at', '<=', $today->addDays(self::ENDING_DAYS)->toDateString());
     }
 
     /** The same rule as scopeVisibleTo, for one customer that is already loaded. */

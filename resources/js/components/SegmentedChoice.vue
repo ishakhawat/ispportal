@@ -28,7 +28,7 @@ const model = defineModel<string>({ required: true });
             :key="option.value"
             :value="option.value"
             :disabled="option.disabled"
-            class="h-8 flex-1 cursor-pointer rounded-md px-3 text-sm whitespace-nowrap text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:line-through disabled:opacity-60 data-[state=checked]:font-medium data-[state=checked]:shadow-xs max-md:h-11"
+            class="h-8 flex-1 cursor-pointer rounded-md px-3 text-sm whitespace-nowrap text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60 data-disabled:line-through data-[state=checked]:font-medium data-[state=checked]:shadow-xs max-md:h-11"
             :class="
                 option.value === strong
                     ? 'data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground'

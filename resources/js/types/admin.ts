@@ -38,6 +38,54 @@ export type StatusValue = {
     tone: 'success' | 'warning' | 'info' | 'danger' | 'neutral';
 };
 
+/** A package as one line of Admin › Packages. */
+export type PackageRow = {
+    id: number;
+    name: string;
+    type: string;
+    status: 'active' | 'hidden' | 'archived';
+    mbps: number;
+    price: string;
+    reseller_price: string | null;
+    /** Only those the viewer may see. */
+    customers: number;
+    /** What is special about it; empty for a plain package. */
+    facts: {
+        kind:
+            | 'price'
+            | 'staff'
+            | 'place'
+            | 'upload'
+            | 'burst'
+            | 'night'
+            | 'limit';
+        text: string;
+    }[];
+};
+
+/** One line of "Do now": on the dashboard and behind the bell. */
+export type AttentionItem = {
+    /** The line itself, and the date of the newest thing behind it: together they tell the bell what is new. */
+    key: string;
+    mark: string;
+    kind:
+        | 'outage'
+        | 'router'
+        | 'upstream'
+        | 'server'
+        | 'refund'
+        | 'approval'
+        | 'ticket'
+        | 'nid'
+        | 'job'
+        | 'bill'
+        | 'suspended';
+    title: string;
+    text: string;
+    tone: StatusValue['tone'];
+    url: string | null;
+};
+
 /** A customer's KYC record: the NID is masked, images are private links. */
 export type CustomerKyc = {
     nid: string | null;
@@ -110,11 +158,25 @@ export type BulkAction = 'bulk_suspend' | 'bulk_restore' | 'bulk_sms';
 export type FieldJobSummary = {
     id: number;
     type: string;
+    kind: 'installation' | 'repair' | 'other';
     status: StatusValue;
     technician: string | null;
     due: string | null;
     late: boolean;
 };
+
+/** A visit with its plan and what was done: the jobs list and the job page. */
+export type FieldJobDetails = FieldJobSummary & {
+    /** The heading it stands under in the list. */
+    day: { title: string; date: string | null };
+    days_late: number;
+    due_on: string | null;
+    note: string | null;
+    result: string | null;
+};
+
+/** Someone who can be sent, with their open jobs per date ('' is any day). */
+export type Technician = Option & { busy: Record<string, number> };
 
 /** The jobs card on a customer's page. */
 export type CustomerJobs = {
@@ -123,7 +185,7 @@ export type CustomerJobs = {
     types: Option[];
     /** Chosen first: a new connection for a waiting customer, else a repair. */
     type: string;
-    technicians: Option[];
+    technicians: Technician[];
 };
 
 /** Something drawn on a map. */

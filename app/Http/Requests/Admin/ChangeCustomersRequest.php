@@ -10,6 +10,26 @@ use Illuminate\Validation\Rule;
 /** The ticked customers, or `all`: every one that matches the list's filters. */
 class ChangeCustomersRequest extends FormRequest
 {
+    /** The status button for customers who should be online but are not. */
+    public const OFFLINE = 'offline';
+
+    /** The status button for customers whose paid time ends in a few days. */
+    public const ENDING = 'ending';
+
+    /**
+     * The list's filters. The list and "select all that match" must read them the same way.
+     *
+     * @return array<string, mixed>
+     */
+    public static function filters(): array
+    {
+        return [
+            'search' => ['nullable', 'string', 'max:100'],
+            'status' => ['nullable', Rule::in([self::OFFLINE, self::ENDING, ...array_column(CustomerStatus::cases(), 'value')])],
+            'pop' => ['nullable', 'integer'],
+        ];
+    }
+
     /** @return array<string, mixed> */
     public function rules(): array
     {
@@ -20,9 +40,7 @@ class ChangeCustomersRequest extends FormRequest
             'all' => ['nullable', 'boolean'],
             'ids' => ['exclude_if:all,1', 'required', 'array', 'max:100'],
             'ids.*' => ['integer'],
-            'search' => ['nullable', 'string', 'max:100'],
-            'status' => ['nullable', Rule::enum(CustomerStatus::class)],
-            'pop' => ['nullable', 'integer'],
+            ...self::filters(),
         ];
     }
 

@@ -33,3 +33,13 @@ export function formatMoney(minor: number, symbol: string): string {
 
     return `${minor < 0 ? '−' : ''}${symbol}${amount}`;
 }
+
+/** "2026-12-28" as "Mon, 28 Dec 2026". */
+export function formatDay(day: string): string {
+    // toDateString() is always "Mon Dec 28 2026", in every browser.
+    const [weekday, month, date, year] = new Date(`${day}T00:00`)
+        .toDateString()
+        .split(' ');
+
+    return `${weekday}, ${Number(date)} ${month} ${year}`;
+}

@@ -3,15 +3,18 @@
 namespace Tests\Feature\Customers;
 
 use App\Enums\AuditAction;
+use App\Enums\Currency;
 use App\Enums\CustomerStatus;
 use App\Enums\PackageStatus;
 use App\Models\AuditLog;
 use App\Models\Customer;
+use App\Models\Invoice;
 use App\Models\Package;
 use App\Models\Pop;
 use App\Models\Region;
 use App\Models\Role;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Crypt;
@@ -312,6 +315,54 @@ class CustomerManagementTest extends TestCase
             ->assertSessionHasNoErrors();
 
         $this->assertSame(CustomerStatus::Suspended, $customer->refresh()->status);
+    }
+
+    public function test_the_list_says_who_owes_what_only_to_staff_who_may_see_bills()
+    {
+        // Already the 21st in Dhaka: days are counted there, not in UTC.
+        $this->travelTo(CarbonImmutable::parse('2027-01-21 01:00', 'Asia/Dhaka'));
+        $customer = fn (string $name, array $values = []) => Customer::factory()->create(['name' => $name, 'pop_id' => $this->pop->id, ...$values]);
+        $bill = fn (Customer $customer, string $due) => Invoice::query()->create(['customer_id' => $customer->id, 'period_start' => $due, 'period_end' => '2027-02-28', 'due_at' => $due, 'currency' => Currency::Bdt, 'subtotal' => 80000, 'vat' => 0, 'total' => 80000]);
+        $bill($customer('Late'), '2027-01-20');
+        $bill($customer('Today'), '2027-01-21');
+        $bill($customer('Soon'), '2027-01-23');
+        $customer('Paid', ['expires_at' => '2027-02-10']);
+        $customer('New', ['expires_at' => null]);
+
+        $rows = fn (string $role) => collect($this->actingAs($this->staffWithRole($role, $this->pop->region))->get(route('admin.customers.index'))->assertOk()->inertiaProps('customers.data'))->pluck('bill', 'name');
+        $bills = $rows('Billing officer');
+
+        $this->assertSame([
+            'Late' => '৳800, 1 day late',
+            'Today' => '৳800, due today',
+            'Soon' => '৳800, due in 2 days',
+            'Paid' => 'Paid until 10 Feb 2027',
+            'New' => 'No bill yet',
+        ], $bills->map(fn (array $bill) => $bill['label'])->reverse()->all());
+        $this->assertSame('danger', $bills['Late']['tone']);
+        $this->assertSame([null], $rows('NOC engineer')->unique()->values()->all());
+    }
+
+    public function test_the_details_page_says_how_the_line_is_what_is_owed_and_what_they_asked()
+    {
+        $this->travelTo(CarbonImmutable::parse('2027-01-21 12:00', 'Asia/Dhaka'));
+        $customer = Customer::factory()->create(['pop_id' => $this->pop->id, 'expires_at' => '2027-01-15']);
+        DB::table('radacct')->insert(['acctuniqueid' => 'gone', 'username' => $customer->pppoe_username, 'acctstarttime' => now()->subDay(), 'acctupdatetime' => now()->subHours(2), 'acctstoptime' => now()->subHours(2)]);
+        Invoice::query()->create(['customer_id' => $customer->id, 'period_start' => '2027-01-15', 'period_end' => '2027-02-15', 'due_at' => '2027-01-15', 'currency' => Currency::Bdt, 'subtotal' => 80000, 'vat' => 0, 'total' => 80000]);
+        $customer->tickets()->create(['category' => 'billing', 'status' => 'closed', 'last_message_at' => now()->subDays(3)]);
+        $customer->tickets()->create(['category' => 'no_internet', 'status' => 'open', 'last_message_at' => now()->subHour()])->messages()->create(['body' => "The red\nlight is on"]);
+        Customer::factory()->create()->tickets()->create(['category' => 'other', 'status' => 'open', 'last_message_at' => now()]);
+
+        $this->actingAs($this->staffWithRole('Manager'))->get(route('admin.customers.show', $customer))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('line', ['label' => 'Offline 2 hours', 'tone' => 'danger'])
+                ->where('billing.note', ['label' => '৳800, 6 days late', 'tone' => 'danger'])
+                ->has('tickets', 2)
+                ->where('tickets.0.message', 'The red light is on')->where('tickets.0.waited', '1 hour')
+                ->where('tickets.1.waited', null));
+
+        $this->actingAs($this->staffWithRole('NOC engineer', $this->pop->region))->get(route('admin.customers.show', $customer))
+            ->assertInertia(fn (Assert $page) => $page->where('billing', null)->where('ticketKinds', []));
     }
 
     public function test_regional_staff_only_see_and_change_their_own_regions_customers()

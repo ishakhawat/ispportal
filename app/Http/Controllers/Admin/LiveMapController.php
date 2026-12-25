@@ -4,17 +4,16 @@ namespace App\Http\Controllers\Admin;
 
 use App\Enums\CustomerStatus;
 use App\Enums\FiberFault;
-use App\Enums\RouterStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Customer;
 use App\Models\FiberBox;
 use App\Models\Outage;
 use App\Models\Pop;
-use App\Models\Router;
 use App\Models\User;
 use App\Support\BillingCalendar;
 use App\Support\FiberCheck;
 use App\Support\PopSessions;
+use App\Support\Zones;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
@@ -23,42 +22,21 @@ use Inertia\Response;
 /** Every POP with who is online, and the fiber boxes and customers of one POP. */
 class LiveMapController extends Controller
 {
-    /** Dots on the map for one POP. */
+    /** Customers listed for one POP. */
     private const MAX_CUSTOMERS = 2000;
 
     public function __construct(private PopSessions $sessions, private BillingCalendar $calendar) {}
 
-    public function __invoke(Request $request): Response
+    public function __invoke(Request $request, Zones $zones): Response
     {
         /** @var User $actor */
         $actor = $request->user('web');
         $chosen = $request->validate(['pop' => ['nullable', 'integer']])['pop'] ?? null;
         $chosen = $chosen === null ? null : Pop::visibleTo($actor)->whereKey((int) $chosen)->firstOrFail();
-        $live = $this->sessions->perPop();
-        $outages = Outage::visibleTo($actor)->whereNull('ended_at')->with('pop.routers')->get()->keyBy('pop_id');
         $timezone = $this->calendar->today()->getTimezone();
 
         return Inertia::render('admin/LiveMap', [
-            'pops' => Pop::visibleTo($actor)
-                ->with(['region:id,name', 'routers:id,pop_id,status'])
-                ->withCount(['customers' => fn ($query) => $query->where('status', CustomerStatus::Active)])
-                ->orderBy('name')->get()
-                ->map(function (Pop $pop) use ($live, $outages, $timezone) {
-                    $outage = $outages->get($pop->id);
-
-                    return [
-                        ...$pop->only(['id', 'name', 'latitude', 'longitude']),
-                        'region' => $pop->region->name,
-                        'customers' => $pop->getAttribute('customers_count'),
-                        'online' => $live[$pop->id]['online'] ?? 0,
-                        'router_down' => $pop->routers->contains(fn (Router $router) => $router->status === RouterStatus::Unreachable),
-                        'outage' => $outage ? [
-                            'dropped' => $outage->dropped,
-                            'since' => $outage->started_at->timezone($timezone)->format('j M, g:i A'),
-                            'hint' => $outage->hint(),
-                        ] : null,
-                    ];
-                }),
+            'pops' => $zones->for($actor),
             'chosen' => $chosen?->id,
             ...$this->zone($actor, $chosen),
             'guide' => FiberFault::guide(),
@@ -91,8 +69,8 @@ class LiveMapController extends Controller
             ? Customer::visibleTo($actor)
                 ->where('pop_id', $pop->id)
                 ->where('status', CustomerStatus::Active)
-                ->whereNotNull('latitude')->whereNotNull('longitude')
-                ->orderBy('id')
+                // Those with a place on the map first, in case there are more than the limit.
+                ->orderByRaw('case when latitude is null or longitude is null then 1 else 0 end')->orderBy('id')
                 ->limit(self::MAX_CUSTOMERS)
                 ->get(['id', 'name', 'code', 'phone', 'latitude', 'longitude', 'pop_id', 'fiber_box_id', 'fiber_port', 'status', 'connection_type'])
             : collect();

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, usePoll } from '@inertiajs/vue3';
+import { Head } from '@inertiajs/vue3';
 import { CircleAlert, Clock, Plus, TriangleAlert } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import Heading from '@/components/Heading.vue';
@@ -17,6 +17,7 @@ import {
     TableHeader,
     TableRow,
 } from '@/components/ui/table';
+import { useLivePage } from '@/composables/useWhileHere';
 import { formatSpeed } from '@/lib/format';
 import type { Option, StatusValue } from '@/types';
 
@@ -59,7 +60,7 @@ const props = defineProps<{
     canManage: boolean;
 }>();
 
-usePoll(30000, { only: ['totals', 'links'] });
+useLivePage(['totals', 'links']);
 
 const IIG = 'iig';
 /** Percent from which a link is called nearly full. */

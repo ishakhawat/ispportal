@@ -43,6 +43,7 @@ class HandleInertiaRequests extends Middleware
             'company' => fn () => app(Settings::class)->brand(),
             'auth' => [
                 'user' => $request->user('web')?->only(['id', 'name', 'email', 'email_verified_at', 'created_at', 'updated_at']),
+                'role' => $request->user('web')?->role?->name,
                 // area => none|view|manage; the menu hides what the user cannot open.
                 // Display only: every route checks its own permission on the server.
                 'access' => [

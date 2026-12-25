@@ -18,6 +18,11 @@ const props = defineProps<{
     errors: Record<string, string | undefined>;
 }>();
 
+/** Another box or port is chosen: the box's code, nothing when they are not on a box. */
+const emit = defineEmits<{
+    plugged: [box: string | undefined, port: string];
+}>();
+
 // A select box cannot hold an empty value.
 const NONE = 'none';
 const box = ref(String(props.saved?.fiber_box_id ?? NONE));
@@ -72,6 +77,14 @@ watch(free, (ports) => {
         port.value = String(ports[0] ?? '');
     }
 });
+
+watch([box, port], () =>
+    emit(
+        'plugged',
+        props.boxes.find((option) => option.value === box.value)?.label,
+        port.value,
+    ),
+);
 </script>
 
 <template>

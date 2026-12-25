@@ -71,7 +71,7 @@ watch(
             <!-- Not over a picture: the bottom of an NID must stay readable. -->
             <span
                 v-if="over || !preview"
-                class="absolute bottom-3 rounded-full bg-primary px-3 py-1 text-sm font-medium whitespace-nowrap text-primary-foreground"
+                class="absolute bottom-3 rounded-full bg-primary px-2.5 py-1 text-xs font-medium whitespace-nowrap text-primary-foreground"
                 aria-hidden="true"
             >
                 {{ over ? t('Drop here') : t('Add photo') }}

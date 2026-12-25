@@ -51,6 +51,8 @@ what the surrounding code already does.
   npm package (`cn`) instead of importing `cn` from `@/lib/utils`.
 - Shared app components live in `resources/js/components`; page-only pieces stay in the
   page until a second page needs them.
+- Every date is picked with `DateField` (label, box and our `Calendar`), never `type="date"`;
+  every time with `TimeField` (a box to type in and our `Clock`), never `type="time"`.
 - Routes come from Wayfinder (`@/routes`, `@/actions`), never hard-coded URLs.
 - Icons from `@lucide/vue`, `aria-hidden` when next to text.
 - Text on customer pages (`/portal`, `/pay`) goes through `t('English text')` from

@@ -23,6 +23,8 @@ return new class extends Migration
             $table->foreignId('ticket_id')->constrained()->cascadeOnDelete();
             // The staff member who wrote it; null means the customer did.
             $table->foreignId('user_id')->nullable()->constrained();
+            // The staff member who wrote down the customer's words, e.g. on the phone.
+            $table->foreignId('written_by')->nullable()->constrained('users');
             $table->text('body');
             $table->timestamps();
         });

@@ -16,8 +16,6 @@ const props = defineProps<{
     /** The map moves to show these; again whenever `fitKey` changes. */
     fit: MapPoint[];
     fitKey: string;
-    /** Pixels at the bottom that something covers, kept free when the map moves. */
-    covered?: number;
 }>();
 
 const TILE = 256;
@@ -276,7 +274,7 @@ watch(
 
             if (
                 box.right - box.left < width.value - 140 &&
-                box.bottom - box.top < height.value - 140 - (props.covered ?? 0)
+                box.bottom - box.top < height.value - 140
             ) {
                 break;
             }
@@ -286,7 +284,7 @@ watch(
         zoom.value = level;
         center.value = unproject(
             (box.left + box.right) / 2,
-            (box.top + box.bottom + (props.covered ?? 0)) / 2,
+            (box.top + box.bottom) / 2,
             level,
         );
     },

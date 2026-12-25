@@ -122,6 +122,7 @@ class SaveCustomer
                 ...array_fill_keys($secrets, __('(changed)')),
                 ...($reason ? ['reason' => $reason] : []),
             ],
+            $actor,
         );
 
         return [$customer, $replaced];

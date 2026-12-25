@@ -14,7 +14,8 @@ class RoleFactory extends Factory
     public function definition(): array
     {
         return [
-            'name' => fake()->unique()->jobTitle(),
+            // Never the name of a real role, such as "Manager".
+            'name' => 'Test '.fake()->unique()->jobTitle(),
             'permissions' => [],
             'scope' => Scope::All,
         ];

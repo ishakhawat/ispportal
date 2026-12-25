@@ -2,7 +2,9 @@
 import { Head, Link, router } from '@inertiajs/vue3';
 import {
     Ban,
+    CalendarClock,
     Check,
+    EllipsisVertical,
     Eye,
     MessageSquare,
     Minus,
@@ -10,41 +12,44 @@ import {
     Plus,
     RotateCcw,
     Upload,
+    WifiOff,
 } from '@lucide/vue';
 import { watchDebounced } from '@vueuse/core';
 import { computed, ref, watch } from 'vue';
 import CustomerImportController from '@/actions/App/Http/Controllers/Admin/CustomerImportController';
 import BulkChangeDialog from '@/components/BulkChangeDialog.vue';
+import CustomerAvatar from '@/components/CustomerAvatar.vue';
 import Heading from '@/components/Heading.vue';
-import ListFilters from '@/components/ListFilters.vue';
-import ListTable from '@/components/ListTable.vue';
+import SearchField from '@/components/SearchField.vue';
 import SelectField from '@/components/SelectField.vue';
 import SimplePagination from '@/components/SimplePagination.vue';
-import StatusBadge from '@/components/StatusBadge.vue';
+import StatusChips from '@/components/StatusChips.vue';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Label } from '@/components/ui/label';
 import {
-    TableBody,
-    TableCell,
-    TableEmpty,
-    TableHead,
-    TableHeader,
-    TableRow,
-} from '@/components/ui/table';
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { Label } from '@/components/ui/label';
+import { toneText } from '@/lib/tones';
 import { create, edit, index, show } from '@/routes/admin/customers';
 import type { BulkAction, Option, Paginated, StatusValue } from '@/types';
+
+type Note = Pick<StatusValue, 'label' | 'tone'>;
 
 type CustomerRow = {
     id: number;
     code: string | null;
     name: string;
-    phone: string;
     login: string;
     package: string;
     pop: string;
-    status: StatusValue;
+    line: Note;
+    /** What they owe or until when they paid; null for staff who may not see bills. */
+    bill: Note | null;
     /** What can be done to them from the list. */
     bulk: BulkAction[];
 };
@@ -54,6 +59,10 @@ const props = defineProps<{
     filters: { search: string; status: string; pop: string };
     total: number;
     counts: Record<string, number>;
+    /** Active, but their internet is off now. */
+    offline: number;
+    /** Active, and their paid time ends in a few days. */
+    ending: number;
     statuses: Option[];
     pops: Option[];
     canCreate: boolean;
@@ -79,7 +88,12 @@ function reload() {
             },
         }),
         {},
-        { preserveState: true, preserveScroll: true, replace: true },
+        {
+            preserveState: true,
+            preserveScroll: true,
+            replace: true,
+            except: ['offline'],
+        },
     );
 }
 
@@ -147,6 +161,18 @@ const people = (count: number) =>
 // Counts change as customers do, so the buttons follow the props.
 const chips = computed(() => [
     { value: '', label: 'All', count: props.total },
+    {
+        value: 'offline',
+        label: 'Offline now',
+        count: props.offline,
+        icon: WifiOff,
+    },
+    {
+        value: 'ending',
+        label: 'Ends soon',
+        count: props.ending,
+        icon: CalendarClock,
+    },
     ...props.statuses.map((option) => ({
         value: option.value,
         // "Waiting for installation" is long for a chip.
@@ -163,7 +189,7 @@ const chips = computed(() => [
         <Heading
             :level="1"
             title="Customers"
-            :description="`${(counts.active ?? 0).toLocaleString()} active · ${(counts.suspended ?? 0).toLocaleString()} suspended`"
+            :description="`${people(total)}, ${offline.toLocaleString()} offline now`"
             class="mb-0"
         >
             <div v-if="canCreate" class="flex flex-wrap gap-2">
@@ -182,26 +208,33 @@ const chips = computed(() => [
             </div>
         </Heading>
 
-        <ListFilters
-            id="customer-search"
-            v-model:search="search"
-            v-model:status="status"
-            placeholder="Name, mobile, customer ID or router username"
-            label="Show customers by status"
-            :chips="chips"
-        >
-            <SelectField
-                id="customer-pop-filter"
-                v-model="pop"
-                label="POP"
-                :options="[{ value: ALL, label: 'All POPs' }, ...pops]"
-            />
-        </ListFilters>
-
         <Card class="gap-0 overflow-hidden py-0">
+            <div class="grid gap-3 border-b p-4">
+                <StatusChips
+                    v-model="status"
+                    label="Show customers by status"
+                    :chips="chips"
+                />
+                <!-- The boxes say what they are for; their labels are for screen readers. -->
+                <div
+                    class="grid gap-3 md:grid-cols-[minmax(0,1fr)_14rem] [&_label]:sr-only"
+                >
+                    <SearchField
+                        id="customer-search"
+                        v-model="search"
+                        placeholder="Name, mobile, customer ID or username"
+                    />
+                    <SelectField
+                        id="customer-pop-filter"
+                        v-model="pop"
+                        label="POP"
+                        :options="[{ value: ALL, label: 'All POPs' }, ...pops]"
+                    />
+                </div>
+            </div>
             <div
                 v-if="tickable.length"
-                class="flex min-h-14 flex-wrap items-center gap-x-4 gap-y-2 border-b px-4 py-2"
+                class="flex min-h-13 flex-wrap items-center gap-x-4 gap-y-2 border-b bg-muted/50 px-4 py-2"
             >
                 <div class="flex items-center gap-3">
                     <Checkbox
@@ -217,9 +250,7 @@ const chips = computed(() => [
                     </Checkbox>
                     <Label for="tick-page" class="py-2">
                         {{
-                            chosen
-                                ? `${people(chosen)} selected`
-                                : 'Select customers'
+                            chosen ? `${people(chosen)} selected` : 'Select all'
                         }}
                     </Label>
                 </div>
@@ -250,102 +281,114 @@ const chips = computed(() => [
                     </template>
                 </div>
             </div>
-            <ListTable class="min-w-[52rem]">
-                <TableHeader>
-                    <TableRow>
-                        <TableHead>Customer</TableHead>
-                        <TableHead>Mobile</TableHead>
-                        <TableHead>Package</TableHead>
-                        <TableHead>POP</TableHead>
-                        <TableHead>Status</TableHead>
-                        <TableHead>
-                            <span class="sr-only">Actions</span>
-                        </TableHead>
-                    </TableRow>
-                </TableHeader>
-                <TableBody>
-                    <TableRow
-                        v-for="customer in customers.data"
-                        :key="customer.id"
+            <!-- isolate: the tick boxes and menus sit above their line, not above the page header. -->
+            <ul
+                v-if="customers.data.length"
+                class="@container isolate divide-y"
+            >
+                <li
+                    v-for="customer in customers.data"
+                    :key="customer.id"
+                    class="relative grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-3 text-sm transition-colors @2xl:grid-cols-[auto_minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1.2fr)_auto] @2xl:gap-x-4"
+                    :class="
+                        ticked.includes(customer.id)
+                            ? 'bg-primary/10'
+                            : 'focus-within:bg-muted/50 hover:bg-muted/50'
+                    "
+                >
+                    <div
+                        class="flex items-center gap-3 self-start @2xl:self-center"
                     >
-                        <TableCell>
-                            <div class="flex items-start gap-3">
-                                <Checkbox
-                                    v-if="tickable.length"
-                                    class="relative mt-0.5 before:absolute before:-inset-3"
-                                    :aria-label="`Select ${customer.name}`"
-                                    :disabled="!customer.bulk.length"
-                                    :model-value="ticked.includes(customer.id)"
-                                    @update:model-value="
-                                        (on) => tick([customer.id], on)
-                                    "
-                                />
-                                <div class="min-w-0">
-                                    <Link
-                                        :href="show(customer.id)"
-                                        class="row-link font-medium underline-offset-4 hover:underline"
-                                        >{{ customer.name }}</Link
-                                    >
-                                    <div class="text-muted-foreground">
-                                        {{ customer.code }} ·
-                                        {{ customer.login }}
-                                    </div>
-                                </div>
-                            </div>
-                        </TableCell>
-                        <TableCell class="tabular-nums">
-                            <a
-                                :href="`tel:${customer.phone}`"
-                                class="underline-offset-4 hover:underline max-md:underline"
-                                >{{ customer.phone }}</a
+                        <!-- before: a 44 px touch area round the small box. -->
+                        <Checkbox
+                            v-if="tickable.length"
+                            class="relative z-10 before:absolute before:-inset-3.5"
+                            :aria-label="`Select ${customer.name}`"
+                            :disabled="!customer.bulk.length"
+                            :model-value="ticked.includes(customer.id)"
+                            @update:model-value="
+                                (on) => tick([customer.id], on)
+                            "
+                        />
+                        <CustomerAvatar
+                            :name="customer.name"
+                            :tone="customer.line.tone"
+                        />
+                    </div>
+                    <div class="min-w-0 wrap-anywhere">
+                        <!-- after: the whole line opens the customer. -->
+                        <Link
+                            :href="show(customer.id)"
+                            class="text-base font-medium outline-none after:absolute after:inset-0 focus-visible:underline"
+                            >{{ customer.name }}</Link
+                        >
+                        <p class="text-muted-foreground">
+                            {{ customer.code }}, {{ customer.login }}
+                        </p>
+                    </div>
+                    <div
+                        class="flex min-w-0 flex-wrap gap-x-2 wrap-anywhere @max-2xl:col-start-2 @2xl:flex-col"
+                    >
+                        <p>{{ customer.package }}</p>
+                        <p class="text-muted-foreground">{{ customer.pop }}</p>
+                    </div>
+                    <div
+                        class="flex min-w-0 flex-wrap gap-x-2 wrap-anywhere @max-2xl:col-start-2 @2xl:flex-col"
+                    >
+                        <p :class="toneText[customer.line.tone]">
+                            {{ customer.line.label }}
+                        </p>
+                        <p
+                            v-if="customer.bill"
+                            class="tabular-nums"
+                            :class="toneText[customer.bill.tone]"
+                        >
+                            {{ customer.bill.label }}
+                        </p>
+                    </div>
+                    <DropdownMenu>
+                        <DropdownMenuTrigger as-child>
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                class="z-10 -mr-2 max-sm:size-11 @max-2xl:col-start-3 @max-2xl:row-start-1"
+                                :aria-label="`More for ${customer.name}`"
                             >
-                        </TableCell>
-                        <TableCell>{{ customer.package }}</TableCell>
-                        <TableCell>{{ customer.pop }}</TableCell>
-                        <TableCell data-top>
-                            <StatusBadge
-                                :tone="customer.status.tone"
-                                :label="customer.status.label"
-                            />
-                        </TableCell>
-                        <!-- On phones the whole row opens the customer, and Edit is there. -->
-                        <TableCell class="max-md:hidden">
-                            <div class="flex justify-end gap-2">
-                                <Button variant="outline" size="sm" as-child>
-                                    <Link :href="show(customer.id)">
-                                        <Eye aria-hidden="true" />
-                                        View
-                                        <span class="sr-only">{{
-                                            customer.name
-                                        }}</span>
-                                    </Link>
-                                </Button>
-                                <Button
-                                    v-if="canCreate"
-                                    variant="outline"
-                                    size="sm"
-                                    as-child
-                                >
-                                    <Link :href="edit(customer.id)">
-                                        <Pencil aria-hidden="true" />
-                                        Edit
-                                        <span class="sr-only">{{
-                                            customer.name
-                                        }}</span>
-                                    </Link>
-                                </Button>
-                            </div>
-                        </TableCell>
-                    </TableRow>
-                    <TableEmpty v-if="!customers.data.length" :colspan="6">
-                        {{
-                            total
-                                ? 'No customers match. Try a shorter search or another status.'
-                                : 'No customers yet.'
-                        }}
-                    </TableEmpty>
-                </TableBody>
-            </ListTable>
+                                <EllipsisVertical aria-hidden="true" />
+                            </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                            <DropdownMenuItem as-child class="max-sm:min-h-11">
+                                <Link :href="show(customer.id)">
+                                    <Eye aria-hidden="true" />
+                                    View
+                                </Link>
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                                v-if="canCreate"
+                                as-child
+                                class="max-sm:min-h-11"
+                            >
+                                <Link :href="edit(customer.id)">
+                                    <Pencil aria-hidden="true" />
+                                    Edit
+                                </Link>
+                            </DropdownMenuItem>
+                        </DropdownMenuContent>
+                    </DropdownMenu>
+                </li>
+            </ul>
+            <p
+                v-else
+                class="px-4 py-10 text-center text-sm text-muted-foreground"
+            >
+                {{
+                    total
+                        ? 'No customers match. Try a shorter search or another status.'
+                        : 'No customers yet.'
+                }}
+            </p>
         </Card>
 
         <SimplePagination :page="customers" />

@@ -9,6 +9,7 @@ use App\Http\Controllers\Admin\CustomerImportController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\FiberBoxController;
 use App\Http\Controllers\Admin\FieldJobController;
+use App\Http\Controllers\Admin\HeaderController;
 use App\Http\Controllers\Admin\LiveMapController;
 use App\Http\Controllers\Admin\PackageController;
 use App\Http\Controllers\Admin\PaymentMethodController;
@@ -33,6 +34,11 @@ Route::middleware(['auth', 'verified', 'two-factor'])->prefix('admin')->group(fu
     Route::get('/', DashboardController::class)->name('dashboard');
 
     Route::name('admin.')->group(function () {
+        // The header of every page: the bell shows each person only what they may see.
+        Route::get('header/attention', [HeaderController::class, 'attention'])->name('header.attention');
+        // Tickets are seen by whoever may see customers, as on the tickets page.
+        Route::get('header/search', [HeaderController::class, 'search'])->name('header.search')->can('viewAny', Customer::class);
+
         Route::get('staff', [StaffController::class, 'index'])->name('staff.index')->can('viewAny', User::class);
         Route::post('staff', [StaffController::class, 'store'])->name('staff.store')->can('create', User::class);
         Route::put('staff/{staff}', [StaffController::class, 'update'])->name('staff.update')->can('update', 'staff');
@@ -104,7 +110,7 @@ Route::middleware(['auth', 'verified', 'two-factor'])->prefix('admin')->group(fu
 
         // Staff see the tickets of customers in their scope; the controller checks each customer.
         Route::get('tickets', [TicketController::class, 'index'])->name('tickets')->can('viewAny', Customer::class);
-        Route::get('tickets/{ticket}', [TicketController::class, 'show'])->name('tickets.show')->can('viewAny', Customer::class);
+        Route::post('tickets', [TicketController::class, 'store'])->name('tickets.store')->can('create', Customer::class);
         Route::post('tickets/{ticket}/messages', [TicketController::class, 'reply'])->name('tickets.reply')->can('viewAny', Customer::class);
         Route::post('tickets/{ticket}/close', [TicketController::class, 'close'])->name('tickets.close')->can('viewAny', Customer::class);
 
@@ -140,6 +146,7 @@ Route::middleware(['auth', 'verified', 'two-factor'])->prefix('admin')->group(fu
         Route::post('packages', [PackageController::class, 'store'])->name('packages.store')->can('manage-packages');
         Route::get('packages/{package}/edit', [PackageController::class, 'edit'])->name('packages.edit')->can('view-packages');
         Route::put('packages/{package}', [PackageController::class, 'update'])->name('packages.update')->can('manage-packages');
+        Route::put('packages/{package}/sale', [PackageController::class, 'sale'])->name('packages.sale')->can('manage-packages');
         Route::post('packages/{package}/move', [PackageController::class, 'move'])->name('packages.move')->can('manage-packages')->middleware('can:create,'.Customer::class);
 
         Route::get('settings/payment-methods', [PaymentMethodController::class, 'index'])->name('settings.payment-methods.index')->can('view-settings');

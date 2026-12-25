@@ -2,6 +2,7 @@
 import { Form } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 import UpstreamController from '@/actions/App/Http/Controllers/Admin/UpstreamController';
+import DateField from '@/components/DateField.vue';
 import SelectField from '@/components/SelectField.vue';
 import SwitchField from '@/components/SwitchField.vue';
 import TextField from '@/components/TextField.vue';
@@ -52,6 +53,7 @@ const routerId = ref(
 const type = ref(props.link?.type.value ?? props.types[0].value);
 const inUse = ref(props.link?.in_use ?? true);
 const capacity = ref<string | number>(props.link?.capacity_mbps ?? '');
+const contractEnds = ref(props.link?.contract_ends_at ?? '');
 const price = ref<string | number>(props.link?.price ?? '');
 
 const action = computed(() =>
@@ -117,12 +119,11 @@ const cost = computed(() => {
                             :error="errors.provider"
                             maxlength="60"
                         />
-                        <TextField
+                        <DateField
                             id="link-contract"
+                            v-model="contractEnds"
                             label="Contract ends (optional)"
                             name="contract_ends_at"
-                            type="date"
-                            :default-value="link?.contract_ends_at ?? undefined"
                             :error="errors.contract_ends_at"
                         />
                     </div>

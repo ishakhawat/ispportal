@@ -54,8 +54,10 @@ class ApprovalTest extends TestCase
 
         $this->actingAs($other)->get(route('dashboard'))->assertInertia(fn ($page) => $page->where('attention.0.title', '1 request waiting for approval'));
         $this->get(route('admin.approvals'))->assertInertia(fn ($page) => $page
-            ->where('approvals.data.0.changes', [['label' => 'Price', 'from' => '৳1,000.00', 'to' => '৳1,200.00']])
-            ->where('approvals.data.0.can_approve', true));
+            ->where('waiting.data.0.changes', [['label' => 'Price', 'from' => '৳1,000', 'to' => '৳1,200', 'note' => '৳200 more a month']])
+            ->where('waiting.data.0.can_approve', true)
+            ->where('toAnswer', 1)
+            ->where('answered.data', []));
         $this->post(route('admin.approvals.approve', $approval))->assertSessionHasNoErrors();
 
         $this->assertSame(120000, $package->refresh()->price);
@@ -89,6 +91,11 @@ class ApprovalTest extends TestCase
         $this->post(route('admin.approvals.decline', Approval::query()->latest('id')->first()));
 
         $this->assertSame([ApprovalStatus::Withdrawn, ApprovalStatus::Declined, ApprovalStatus::Withdrawn], Approval::query()->orderBy('id')->pluck('status')->all());
+
+        // Answered requests leave the waiting cards and can be filtered.
+        $this->get(route('admin.approvals'))->assertInertia(fn ($page) => $page->has('waiting.data', 0)->where('toAnswer', 0)->has('answered.data', 3)->where('answered.data.0.decided_by', 'You'));
+        $this->get(route('admin.approvals', ['status' => 'declined']))->assertInertia(fn ($page) => $page->has('answered.data', 1)->where('answered.data.0.id', $second->id)->where('answered.data.0.decided_by', $other->name));
+        $this->get(route('admin.approvals', ['status' => 'waiting']))->assertSessionHasErrors('status');
         $this->assertSame(100000, $package->refresh()->price);
     }
 

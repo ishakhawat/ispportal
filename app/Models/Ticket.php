@@ -5,10 +5,13 @@ namespace App\Models;
 use App\Enums\TicketCategory;
 use App\Enums\TicketStatus;
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Str;
 
 /**
  * A customer's support request. Written only by OpenTicket and ReplyToTicket.
@@ -20,6 +23,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property CarbonImmutable $last_message_at
  * @property CarbonImmutable $created_at
  * @property-read Customer $customer
+ * @property-read TicketMessage|null $lastMessage
  */
 class Ticket extends Model
 {
@@ -46,6 +50,12 @@ class Ticket extends Model
         return $this->hasMany(TicketMessage::class)->orderBy('id');
     }
 
+    /** @return HasOne<TicketMessage, $this> */
+    public function lastMessage(): HasOne
+    {
+        return $this->hasOne(TicketMessage::class)->latestOfMany();
+    }
+
     /**
      * Tickets of customers the viewer may see.
      *
@@ -54,6 +64,18 @@ class Ticket extends Model
     public function scopeVisibleTo(Builder $query, User $viewer): void
     {
         $query->whereIn('customer_id', Customer::visibleTo($viewer)->select('id'));
+    }
+
+    /** How long since the last message, e.g. "3 hours". */
+    public function waited(): string
+    {
+        return $this->last_message_at->diffForHumans(['syntax' => CarbonInterface::DIFF_ABSOLUTE]);
+    }
+
+    /** The start of the last message, for lists. */
+    public function preview(): string
+    {
+        return Str::limit(Str::squish((string) $this->lastMessage?->body), 200);
     }
 
     /**

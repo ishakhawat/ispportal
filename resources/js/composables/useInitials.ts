@@ -11,7 +11,10 @@ export function getInitials(fullName?: string): string {
         return '';
     }
 
-    const names = fullName.trim().split(/\s+/u).filter(Boolean);
+    // Leaves out a part such as "(home)".
+    const names = fullName
+        .split(/\s+/u)
+        .filter((name) => /^[\p{L}\p{N}]/u.test(name));
 
     if (names.length === 0) {
         return '';

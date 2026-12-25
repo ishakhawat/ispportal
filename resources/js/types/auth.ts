@@ -14,6 +14,8 @@ export type AccessLevel = 'none' | 'view' | 'manage';
 
 export type Auth = {
     user: User;
+    /** The name of their role. */
+    role: string | null;
     /** area => level for the signed-in user; display only, the server checks every request. */
     access: Record<string, AccessLevel>;
 };

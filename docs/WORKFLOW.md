@@ -146,8 +146,10 @@ resources/views/vendor/mail    email layout; its theme css repeats a few app.css
       changed request replaces the old one, which can then no longer be approved.
     - Both keep the exact customers asked for (`ChangeManyCustomers`); once approved, the
       queue changes those still active, or still on the old package, 100 per job. Only
-      all-region staff approve it, since it can cross regions. Restoring many and
-      sending an SMS to many work the same way but need no approval.
+      all-region staff approve it, since it can cross regions. Restoring more
+      than 50 and sending an SMS to more than 50 work the same way.
+    - The page shows waiting requests as cards, those you can answer first, and answered
+      ones in a list with a filter.
     - When no other active staff member could approve, the request goes through and the
       activity log says so.
 
@@ -215,10 +217,13 @@ resources/views/vendor/mail    email layout; its theme css repeats a few app.css
 
 #### Slice 3 — Packages
 
-- List and editor: type, status (active / hidden from customers / archived), speed,
+- List and editor: type, status (on sale / hidden / archived), speed,
   burst, night boost (internal only: start, end, 1.5–3×, every night or Thu & Fri
   nights), price and reseller price, fair use and what happens after it, self-upgrade,
   regions offered in.
+- The list groups packages by type, slowest first. Its switch puts one on sale or hides it
+  from customers (`SwitchPackageSale`, logged); archived ones are folded away below, and
+  only the package's own page brings them back.
 - Packages are archived, never deleted: there is no delete route, so customers and
   invoices always point at a real package.
 - `App\Actions\Packages\BuildRateLimit` is the one place the `Mikrotik-Rate-Limit`
@@ -240,6 +245,14 @@ resources/views/vendor/mail    email layout; its theme css repeats a few app.css
   who can see the customer, "Mark NID as checked" resets when the NID or an image
   changes); package must be offered in the POP's region; a cheaper package needs a
   reason; suspending needs the Suspend permission.
+- **The list** shows one line per customer: package, whether the line is up now
+  (`LineStatus`) and, for staff who may see invoices, what they owe or until when they
+  paid. "Offline now" lists active customers whose internet is down.
+- **The details page** starts with the same facts plus the package and data used, then
+  bills, technician visits and support tickets; contact, connection, static IP and NID
+  stand beside them.
+- **The edit page** is one form card; status, the changes to status, package, POP,
+  connection and fiber box, and the save button stand beside it.
 - **Connection type** (`ConnectionType` enum), matching the customer's router setting:
   PPPoE (username + password; a blank username becomes the customer ID, a blank
   password is made up and shown once), Dynamic IP / DHCP (known by the router's MAC,
@@ -277,7 +290,7 @@ resources/views/vendor/mail    email layout; its theme css repeats a few app.css
   (needs the scheduler: `php artisan schedule:work` locally, cron in production) marks
   Online / High load (CPU ≥ 85%) / Unreachable; per-router setup commands (API user and
   group, www-ssl certificate limited to the portal address, RADIUS client, PPP AAA);
-  "Disconnect" on a PPPoE customer ends their session on every router at their POP.
+  "Restart connection" on a PPPoE customer ends their session on every router at their POP.
 - **Part 2a:** live changes by RADIUS (`App\Network\RadiusClient`, RFC 5176 on UDP
   3799, signed with the router's secret): `SyncRadiusLogin` compares a customer's
   old and new `radreply` row and queues `UpdateLiveSessions` after the commit, so a
@@ -306,7 +319,7 @@ resources/views/vendor/mail    email layout; its theme css repeats a few app.css
 
 #### Slice 6 — Import
 
-- Customers → Import. Spreadsheet: CSV (UTF-8, up to 2,000 rows), columns matched
+- Customers → Import. Spreadsheet: CSV (UTF-8, up to 20 MB and 50,000 rows), columns matched
   by heading (name, phone, email, address, username, password, mac, nid, package,
   connection_type, status), with POP, package and status for rows that leave them
   blank; a sample file to download. MikroTik: reads `/ppp/secret` through either
@@ -318,6 +331,10 @@ resources/views/vendor/mail    email layout; its theme css repeats a few app.css
   log and RADIUS login as the form). A username or MAC already here is skipped.
   "Check only" runs everything and rolls it back. The report lists failed rows by
   line (first 200).
+- The import runs in the queue (`ImportCustomersPart`), 100 rows at a time, one part after
+  another. Waiting rows are kept encrypted in the cache and deleted as they are done. The page shows how far it is; staff may leave it, the result stays for a day.
+  Each part is checked by itself, so a username that is twice in the file may count as two
+  in "Check only"; the import still adds it once.
 - After a MikroTik import, disable the router's own secrets: RouterOS checks them
   before RADIUS.
 - **Done when:** importing twice creates no duplicates and bad rows are reported.
@@ -412,7 +429,8 @@ resources/views/vendor/mail    email layout; its theme css repeats a few app.css
 - Part 3 (built): support tickets (`OpenTicket`, `ReplyToTicket`): at most 5 open per
   customer; a static IP request is a ticket category, asked once, and staff assign it
   from the customer's page. Staff need "manage" on Customers to answer; each answer
-  sends an SMS, and customers see the company name, never the staff member's. One
+  sends an SMS, and customers see the company name, never the staff member's. Staff can
+  open one for a customer who calls (`ticket_messages.written_by`); it waits like the rest. One
   `BillDocument` is the bill and receipt for both sides; "Print or save as PDF" is the
   browser's own print. Bangla for `/portal` and `/pay`: `lang/bn/customer.php`, the `locale` cookie,
   else "Customer language" in Settings. The console, SMS and saved text stay English.
@@ -432,10 +450,15 @@ resources/views/vendor/mail    email layout; its theme css repeats a few app.css
 - Reports, encrypted off-site backups with a tested restore,
   monitoring, go-live checklist.
 - Dashboard (built): `/admin` for everyone; each part is sent only to staff with that
-  area and counts only the customers in their scope: active, online now (open
-  `radacct` sessions), collected and billed this month, paid time ending in 3 days,
-  30 days of traffic, latest payments, router health and what needs attention.
-  Refreshes every 30 seconds.
+  area and counts only the customers in their scope. Four numbers that open their list
+  (online now, collected today, collected this month against the same day of last month,
+  overdue), "Do now" (the bell's list, `Attention`, each line with its button), the five
+  zones with the most trouble (`Zones`, shared with the live map), a graph of 30 days
+  of traffic or of money (this month and last month added up day by day), and the latest
+  payments. Refreshes every 30 seconds, the money every 5 minutes. Static IP customers
+  are left out of "online now" and the zones: they never report.
+- Pages that refresh themselves use `useLivePage`: it stops after 5 minutes without
+  anyone at the screen, so the sign-in can run out, and says so on the page.
 - Reports (built): one calendar month (company time zone) of the last 12, for the
   viewer's scope: active, joined and left (`customers.closed_at`), billed and how much
   of it is paid, collected by method, monthly value of active customers and the average
@@ -485,8 +508,9 @@ Built:
 - Fiber boxes (`fiber_boxes`): each customer can be on one port of a box at their POP
   (`fiber_box_id` and `fiber_port`, unique together), set on the customer's form, on the
   box's page or by the technician who finishes the job. Closing a customer or moving them
-  to another POP frees the port; a box with customers cannot be deleted. The live map shows
-  the zone, its boxes and, when a box is pressed, its customers.
+  to another POP frees the port; a box with customers cannot be deleted. The live map has
+  a list beside it: zones with an outage first; in a zone, the boxes with most trouble first,
+  and in a box its customers by port. Zones of one region share a pin until it is pressed.
   The Fiber boxes page draws every port by zone; it finds boxes with someone offline
   with one query (`PopSessions::offline`), by the same rule as `FiberCheck`.
 - What to check (`FiberCheck`, `FiberFault`) is a guess from who else is offline: one home →
@@ -594,6 +618,8 @@ Waiting: public partner API (no partner yet), advanced analytics.
 
 - Servers: app (2), database (primary + replica), RADIUS (2), monitoring (1).
 - Zero-downtime deploys; migrations backward-compatible.
+- Uploads: a customer CSV may be 20 MB. Set `upload_max_filesize = 20M` and `post_max_size = 25M`
+  in php.ini (PHP's own limits are 2 MB and 8 MB) and `client_max_body_size 25m` in Nginx.
 - Queue workers via Horizon; scheduler via cron every minute.
 - Nightly encrypted off-site backups; restore tested monthly.
 - How to do each of these: [OPERATIONS.md](OPERATIONS.md).

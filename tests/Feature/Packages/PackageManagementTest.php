@@ -2,6 +2,9 @@
 
 namespace Tests\Feature\Packages;
 
+use App\Actions\Approvals\RequestApproval;
+use App\Enums\AfterLimit;
+use App\Enums\ApprovalAction;
 use App\Enums\AuditAction;
 use App\Enums\BoostNights;
 use App\Enums\BoostSpeed;
@@ -12,6 +15,7 @@ use App\Models\Region;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Arr;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
@@ -80,13 +84,15 @@ class PackageManagementTest extends TestCase
             'burst_kbps' => 30000, 'burst_seconds' => 30,
             'night_boost' => true, 'night_start' => '22:00', 'night_end' => '06:00',
             'night_speed' => BoostSpeed::Double, 'night_days' => BoostNights::Every,
+            'fair_use_gb' => 400, 'after_limit' => AfterLimit::HalfSpeed,
         ]);
         $package->regions()->attach(Region::factory()->create());
 
         $this->actingAs(User::factory()->owner()->create())
-            ->put(route('admin.packages.update', $package), $this->form([
-                'name' => $package->name, 'burst_mbps' => '', 'night_boost' => '0', 'status' => 'archived',
-            ]))
+            // The page leaves out the fields of what is switched off.
+            ->put(route('admin.packages.update', $package), Arr::except($this->form([
+                'name' => $package->name, 'night_boost' => '0', 'status' => 'archived',
+            ]), ['burst_mbps', 'burst_seconds', 'night_start', 'night_end', 'night_speed', 'night_days', 'fair_use_gb', 'after_limit']))
             ->assertSessionHasNoErrors();
 
         $package->refresh();
@@ -94,6 +100,7 @@ class PackageManagementTest extends TestCase
         $this->assertNull($package->burst_seconds);
         $this->assertFalse($package->night_boost);
         $this->assertNull($package->night_start);
+        $this->assertSame([null, null], [$package->fair_use_gb, $package->after_limit]);
         $this->assertSame(PackageStatus::Archived, $package->status);
         $this->assertCount(0, $package->regions, 'No regions ticked means every region.');
 
@@ -163,16 +170,63 @@ class PackageManagementTest extends TestCase
         $this->assertModelExists($package);
     }
 
-    public function test_list_shows_active_packages_first()
+    public function test_list_goes_from_slow_to_fast_and_says_what_is_special()
     {
-        Package::factory()->create(['name' => 'Old 8M', 'status' => PackageStatus::Archived, 'download_kbps' => 8000]);
-        Package::factory()->create(['name' => 'Family 40M', 'download_kbps' => 40000, 'price' => 150000]);
+        $region = Region::factory()->create(['name' => 'Sylhet']);
+        $fast = Package::factory()->create(['name' => 'Family 40M', 'download_kbps' => 40000, 'upload_kbps' => 20000, 'price' => 150000, 'reseller_price' => null, 'fair_use_gb' => 400, 'after_limit' => AfterLimit::HalfSpeed, 'self_upgrade' => false]);
+        Package::factory()->create([
+            'name' => 'Home 8M', 'download_kbps' => 8000, 'upload_kbps' => 8000, 'self_upgrade' => true,
+            'night_boost' => true, 'night_start' => '22:00', 'night_end' => '06:00', 'night_speed' => BoostSpeed::Double, 'night_days' => BoostNights::Weekend,
+        ])->regions()->attach($region);
+        $asker = $this->staffWithRole('Manager');
+        $this->staffWithRole('Manager'); // someone who can approve, so the price waits
+        $this->actingAs($asker);
+        app(RequestApproval::class)->handle(ApprovalAction::PriceChange, $fast, $asker, ['price' => 150000, 'reseller_price' => null], ['price' => 160000, 'reseller_price' => null]);
 
-        $this->actingAs(User::factory()->owner()->create())
-            ->get(route('admin.packages.index'))
+        $this->get(route('admin.packages.index'))
             ->assertInertia(fn (Assert $page) => $page
-                ->where('packages.0.name', 'Family 40M')
-                ->where('packages.0.price', '৳1,500.00')
-                ->where('packages.1.status.label', 'Archived'));
+                ->where('packages.0.name', 'Home 8M')
+                ->where('packages.0.facts', [
+                    ['kind' => 'place', 'text' => 'Only in Sylhet'],
+                    ['kind' => 'night', 'text' => 'Night 2×, 10:00 PM to 6:00 AM, Thu & Fri nights only'],
+                ])
+                ->where('packages.1.name', 'Family 40M')
+                ->where('packages.1.mbps', 40)
+                ->where('packages.1.price', '৳1,500')
+                ->where('packages.1.reseller_price', null)
+                ->where('packages.1.facts', [
+                    ['kind' => 'price', 'text' => 'New price ৳1,600.00 waits for approval'],
+                    ['kind' => 'staff', 'text' => 'Only staff can give it'],
+                    ['kind' => 'upload', 'text' => 'Upload 20M'],
+                    ['kind' => 'limit', 'text' => '400 GB, then 50% speed'],
+                ]));
+    }
+
+    public function test_the_switch_hides_a_package_and_puts_it_back_on_sale()
+    {
+        $package = Package::factory()->create();
+        $switch = fn (mixed $on) => $this->put(route('admin.packages.sale', $package), ['on_sale' => $on]);
+
+        $this->actingAs($this->staffWithRole('Manager'));
+        $switch(false)->assertRedirect(route('admin.packages.index'));
+        $this->assertSame(PackageStatus::Hidden, $package->refresh()->status);
+
+        // Sent twice: nothing changes, so nothing more is logged.
+        $switch(false);
+        $log = AuditLog::where('action', AuditAction::PackageUpdated)->sole();
+        $this->assertSame([['status' => 'active'], ['status' => 'hidden']], [$log->before, $log->after]);
+
+        $switch(true);
+        $this->assertSame(PackageStatus::Active, $package->refresh()->status);
+        $switch('maybe')->assertSessionHasErrors('on_sale');
+
+        // An old page must not bring an archived package back.
+        $package->update(['status' => PackageStatus::Archived]);
+        $switch(true)->assertInertiaFlash('toast.type', 'error');
+        $this->assertSame(PackageStatus::Archived, $package->refresh()->status);
+
+        // Billing staff may only look.
+        $this->actingAs($this->staffWithRole('Billing officer'));
+        $switch(true)->assertForbidden();
     }
 }

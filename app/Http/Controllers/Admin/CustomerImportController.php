@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
-use App\Actions\Customers\ImportCustomers;
+use App\Actions\Customers\StartImport;
 use App\Enums\CustomerStatus;
 use App\Enums\PackageStatus;
 use App\Http\Controllers\Controller;
@@ -14,6 +14,7 @@ use App\Models\Router;
 use App\Models\User;
 use App\Network\Drivers;
 use App\Network\RouterError;
+use App\Support\ImportProgress;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -22,11 +23,11 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Bringing existing customers in: from a spreadsheet, or from a MikroTik's own
- * PPP logins. Both go through ImportCustomers.
+ * PPP logins. Both go through StartImport.
  */
 class CustomerImportController extends Controller
 {
-    public function show(Request $request, Drivers $drivers): Response
+    public function show(Request $request, Drivers $drivers, ImportProgress $progress): Response
     {
         /** @var User $actor */
         $actor = $request->user('web');
@@ -35,13 +36,14 @@ class CustomerImportController extends Controller
         $router = $request->filled('router') ? (clone $routers)->findOrFail($request->integer('router')) : null;
 
         return Inertia::render('admin/customers/Import', [
-            'pops' => Pop::options($actor),
-            'packages' => Package::query()->where('status', '!=', PackageStatus::Archived)->orderBy('download_kbps')->orderBy('name')->get()
+            'import' => fn () => $progress->show($actor),
+            'pops' => fn () => Pop::options($actor),
+            'packages' => fn () => Package::query()->where('status', '!=', PackageStatus::Archived)->orderBy('download_kbps')->orderBy('name')->get()
                 ->map(fn (Package $package) => ['value' => (string) $package->id, 'label' => $package->name]),
             'statuses' => array_slice(CustomerStatus::options(), 0, 2),
             'routers' => $routers->with('pop:id,name')->orderBy('name')->get()
                 ->map(fn (Router $router) => ['value' => (string) $router->id, 'label' => "{$router->name} · {$router->pop->name}"]),
-            'router' => $router ? $this->profiles($router, $drivers) : null,
+            'router' => fn () => $router ? $this->profiles($router, $drivers) : null,
             'maxRows' => ImportCsvRequest::MAX_ROWS,
         ]);
     }
@@ -60,12 +62,14 @@ class CustomerImportController extends Controller
         }, 'customers-import.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
-    public function csv(ImportCsvRequest $request, ImportCustomers $import): RedirectResponse
+    public function csv(ImportCsvRequest $request, StartImport $start): RedirectResponse
     {
-        return $this->reported($import->handle($request->rows(), $this->actor($request), $request->boolean('check_only')));
+        $start->handle($request->rows(), $this->actor($request), $request->boolean('check_only'));
+
+        return back();
     }
 
-    public function router(ImportRouterRequest $request, Router $router, ImportCustomers $import, Drivers $drivers): RedirectResponse
+    public function router(ImportRouterRequest $request, Router $router, StartImport $start, Drivers $drivers): RedirectResponse
     {
         abort_unless(Router::visibleTo($this->actor($request))->whereKey($router->id)->exists(), 403);
 
@@ -77,7 +81,9 @@ class CustomerImportController extends Controller
             return back();
         }
 
-        return $this->reported($import->handle($request->rows($router, $secrets), $this->actor($request), $request->boolean('check_only')));
+        $start->handle($request->rows($router, $secrets), $this->actor($request), $request->boolean('check_only'));
+
+        return back();
     }
 
     /**
@@ -104,15 +110,5 @@ class CustomerImportController extends Controller
             'logins' => count($secrets),
             'hidden_passwords' => count(array_filter($secrets, fn (array $secret) => $secret['password'] === '')),
         ];
-    }
-
-    /**
-     * @param  array{created: int, skipped: int, failed: int, rows: list<array{line: int, name: string, errors: list<string>}>, checked: bool}  $report
-     */
-    private function reported(array $report): RedirectResponse
-    {
-        Inertia::flash('import_report', $report);
-
-        return back();
     }
 }

@@ -14,9 +14,11 @@ use App\Models\Package;
 use App\Models\User;
 use App\Support\Money;
 use App\Support\Settings;
+use DateTimeZone;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -25,17 +27,24 @@ class ApprovalController extends Controller
     public function index(Request $request, Settings $settings): Response
     {
         $actor = $this->actor($request);
-        $currency = $settings->currency();
+        $answers = [ApprovalStatus::Approved, ApprovalStatus::Declined, ApprovalStatus::Withdrawn];
+        $status = $request->validate(['status' => ['nullable', Rule::enum(ApprovalStatus::class)->only($answers)]])['status'] ?? null;
+        $row = fn (Approval $approval) => $this->row($approval, $actor, $settings->currency(), $settings->now()->getTimezone());
+        $list = fn () => Approval::visibleTo($actor)
+            ->with(['requester:id,name', 'decider:id,name', 'subject' => fn (MorphTo $subject) => $subject->morphWith([Checkout::class => ['customer:id,name']])]);
 
         return Inertia::render('admin/approvals/Index', [
-            'approvals' => Approval::visibleTo($actor)
-                ->with(['requester:id,name', 'decider:id,name', 'subject' => fn (MorphTo $subject) => $subject->morphWith([Checkout::class => ['customer:id,name', 'invoice:id,number']])])
-                // Waiting ones first, then the newest answers.
-                ->orderByRaw('case status when ? then 0 else 1 end', [ApprovalStatus::Waiting->value])
-                ->latest('id')
-                ->paginate(25)
-                ->through(fn (Approval $approval) => $this->row($approval, $actor, $currency)),
-            'refundLimit' => Money::format(Checkout::REFUND_LIMIT, Currency::Bdt),
+            // The ones this person can answer first, then who waits longest.
+            'waiting' => $list()->where('status', ApprovalStatus::Waiting)
+                ->orderByRaw('case when requested_by = ? then 1 else 0 end', [$actor->id])
+                ->oldest('id')
+                ->paginate(20, pageName: 'waiting')->withQueryString()->through($row),
+            'toAnswer' => Approval::visibleTo($actor)->where('status', ApprovalStatus::Waiting)->where('requested_by', '!=', $actor->id)->count(),
+            'answered' => $list()->whereIn('status', $status ? [$status] : $answers)
+                ->latest('decided_at')->latest('id')
+                ->paginate(20)->withQueryString()->through($row),
+            'status' => $status ?? 'all',
+            'refundLimit' => Money::short(Checkout::REFUND_LIMIT, Currency::Bdt),
             'bulkLimit' => ChangeManyCustomers::WITHOUT_APPROVAL,
         ]);
     }
@@ -57,19 +66,21 @@ class ApprovalController extends Controller
     /**
      * @return array<string, mixed>
      */
-    private function row(Approval $approval, User $actor, Currency $currency): array
+    private function row(Approval $approval, User $actor, Currency $currency, DateTimeZone $timezone): array
     {
         $waiting = $approval->status === ApprovalStatus::Waiting;
         $mine = $approval->requested_by === $actor->id;
 
         return [
             'id' => $approval->id,
+            'kind' => $approval->action->value,
             'action' => $approval->action->label(),
             ...$this->describe($approval, $currency),
             'asked_by' => $approval->requester->name,
             'asked_at' => $approval->created_at->diffForHumans(),
             'status' => ['value' => $approval->status->value, 'label' => $approval->status->label(), 'tone' => $approval->status->tone()],
-            'decided_by' => $approval->decider?->name,
+            'decided_by' => $approval->decided_by === $actor->id ? __('You') : $approval->decider?->name,
+            'decided_at' => $approval->decided_at?->timezone($timezone)->format('j M Y'),
             // The list holds only what the viewer manages, so these two rules are the whole ApprovalPolicy.
             'can_approve' => $waiting && ! $mine,
             'can_withdraw' => $waiting && $mine,
@@ -79,13 +90,13 @@ class ApprovalController extends Controller
     /**
      * What it is about, what changes, and what a yes does.
      *
-     * @return array{subject: string, url: string, changes: list<array{label: string, from: string|null, to: string}>, effect: string}
+     * @return array{subject: string, url: string, changes: list<array{label: string, from: string|null, to: string, note?: string|null}>, effect: string}
      */
     private function describe(Approval $approval, Currency $currency): array
     {
         $subject = $approval->subject;
 
-        $money = fn (?int $amount) => $amount === null ? __('None') : Money::format($amount, $currency);
+        $money = fn (?int $amount) => $amount === null ? __('None') : Money::short($amount, $currency);
 
         if ($approval->action === ApprovalAction::BulkMove) {
             return [
@@ -93,7 +104,7 @@ class ApprovalController extends Controller
                 'url' => route('admin.packages.edit', $subject),
                 'changes' => [
                     ['label' => __('Package'), 'from' => $approval->before['package'], 'to' => $approval->after['package']],
-                    ['label' => __('Price'), 'from' => $money($approval->before['price']), 'to' => $money($approval->after['price'])],
+                    ['label' => __('Price'), 'from' => $money($approval->before['price']), 'to' => $money($approval->after['price']), 'note' => $this->difference($approval->before['price'], $approval->after['price'], $currency)],
                     ['label' => __('POPs'), 'from' => null, 'to' => $approval->after['pops']],
                     ['label' => __('Reason'), 'from' => null, 'to' => $approval->after['reason']],
                 ],
@@ -106,7 +117,8 @@ class ApprovalController extends Controller
 
             foreach (['price' => __('Price'), 'reseller_price' => __('Reseller price')] as $key => $label) {
                 if (($approval->before[$key] ?? null) !== ($approval->after[$key] ?? null)) {
-                    $changes[] = ['label' => $label, 'from' => $money($approval->before[$key] ?? null), 'to' => $money($approval->after[$key] ?? null)];
+                    [$from, $to] = [$approval->before[$key] ?? null, $approval->after[$key] ?? null];
+                    $changes[] = ['label' => $label, 'from' => $money($from), 'to' => $money($to), 'note' => $this->difference($from, $to, $currency)];
                 }
             }
 
@@ -139,9 +151,19 @@ class ApprovalController extends Controller
         return [
             'subject' => $subject->customer->name,
             'url' => route('admin.billing'),
-            'changes' => [['label' => $subject->gateway->label(), 'from' => null, 'to' => Money::format($subject->amount, $subject->currency)]],
+            'changes' => [['label' => __('Amount'), 'from' => null, 'to' => Money::short($subject->amount, $subject->currency), 'note' => __('paid with :method', ['method' => $subject->gateway->label()])]],
             'effect' => __('Staff may then send the money back in the merchant panel. This page moves no money.'),
         ];
+    }
+
+    /** "৳100 more a month", or null when there is nothing to compare. */
+    private function difference(?int $from, ?int $to, Currency $currency): ?string
+    {
+        if ($from === null || $to === null || $from === $to) {
+            return null;
+        }
+
+        return __($to > $from ? ':amount more a month' : ':amount less a month', ['amount' => Money::short(abs($to - $from), $currency)]);
     }
 
     private function answered(string $message): RedirectResponse

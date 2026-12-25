@@ -41,7 +41,8 @@ class AdminAccessTest extends TestCase
                 && in_array('two-factor', $route->gatherMiddleware(), true))
             ->map(fn (RoutingRoute $route) => $route->uri());
 
-        $this->assertSame([], $open->values()->all());
+        // The bell is for all staff, like the dashboard: each line in it checks its own permission (HeaderTest).
+        $this->assertSame(['admin/header/attention'], $open->values()->all());
     }
 
     public function test_every_role_opens_only_the_pages_it_was_given()

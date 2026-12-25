@@ -87,8 +87,8 @@ class MoveCustomersTest extends TestCase
             ->where('waitingPrice.by', $approver->name)
             ->where('move.waiting', fn (string $text) => str_contains($text, '51 customers to New 20M')));
         $this->get(route('admin.approvals'))->assertInertia(fn ($page) => $page
-            ->where('approvals.data.0.subject', '51 customers')
-            ->where('approvals.data.0.changes.0', ['label' => 'Package', 'from' => 'Old 10M', 'to' => 'New 20M']));
+            ->where('waiting.data.1.subject', '51 customers')
+            ->where('waiting.data.1.changes.0', ['label' => 'Package', 'from' => 'Old 10M', 'to' => 'New 20M']));
 
         // One changes package while it waits: they keep what they chose.
         $chosen = Package::factory()->create();

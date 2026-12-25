@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, Link, usePoll } from '@inertiajs/vue3';
+import { Head, Link } from '@inertiajs/vue3';
 import {
     Building2,
     CircleCheck,
@@ -20,6 +20,7 @@ import NetworkSettingsDialog from '@/components/NetworkSettingsDialog.vue';
 import RouterDialog from '@/components/RouterDialog.vue';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { useLivePage } from '@/composables/useWhileHere';
 import { index as pops } from '@/routes/admin/pops';
 import type {
     NetworkSettings,
@@ -43,7 +44,7 @@ const props = defineProps<{
 }>();
 
 // The same pace as the router checks.
-usePoll(30000, { only: ['routers', 'stale'] });
+useLivePage(['routers', 'stale']);
 
 /** In the order they need someone. */
 const looks = {

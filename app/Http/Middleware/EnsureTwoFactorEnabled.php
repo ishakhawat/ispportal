@@ -16,6 +16,9 @@ class EnsureTwoFactorEnabled
     public function handle(Request $request, Closure $next): Response
     {
         if (config('auth.staff_two_factor') && ! $request->user('web')?->hasEnabledTwoFactorAuthentication()) {
+            // The header asks in the background: no message each time.
+            abort_if($request->expectsJson(), 403);
+
             Inertia::flash('toast', ['type' => 'warning', 'message' => __('Turn on two-factor sign-in to use the admin console.')]);
 
             return redirect()->route('security.edit');

@@ -93,7 +93,7 @@ enum Area: string
 
         return match ($this) {
             self::Customers => $manage ? 'Everything in View, and add, edit, import and text customers.' : 'See customers, answer support tickets and do jobs.',
-            self::SuspendKick => 'Suspend, restore and disconnect customers.',
+            self::SuspendKick => 'Suspend and restore customers, and restart their connection.',
             self::Packages => $manage ? 'See, add and change packages and prices.' : 'See packages and prices.',
             self::Network => $manage ? 'See, add and change routers, POPs, fiber boxes and static IPs.' : 'See routers, POPs, fiber boxes, static IPs and the live map.',
             self::Upstream => $manage ? 'See, add and change bandwidth links.' : 'See bandwidth links.',

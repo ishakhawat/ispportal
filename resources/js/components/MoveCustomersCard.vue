@@ -48,29 +48,25 @@ const people = (count: number) =>
 <template>
     <Card>
         <CardHeader>
-            <CardTitle>Customers</CardTitle>
+            <CardTitle>{{ people(move.customers) }}</CardTitle>
             <CardDescription>
-                {{ people(move.customers) }} on this package. Move them before
-                you archive it.
+                Move them before you archive it.
             </CardDescription>
         </CardHeader>
-        <CardContent class="grid justify-items-start gap-4">
+        <CardContent class="grid gap-4">
             <Alert v-if="move.waiting">
-                <Hourglass />
+                <Hourglass aria-hidden="true" />
                 <AlertDescription>{{ move.waiting }}</AlertDescription>
             </Alert>
             <Button
-                v-if="move.packages.length"
                 type="button"
                 variant="outline"
+                class="h-auto min-h-9 whitespace-normal max-sm:min-h-11"
                 @click="open = true"
             >
                 <Users aria-hidden="true" />
                 Move to another package
             </Button>
-            <p v-else class="text-sm text-muted-foreground">
-                No other package is offered where they live.
-            </p>
         </CardContent>
     </Card>
 
@@ -78,13 +74,17 @@ const people = (count: number) =>
         <DialogContent class="sm:max-w-md">
             <DialogHeader>
                 <DialogTitle>Move customers to another package</DialogTitle>
-                <DialogDescription>
+                <DialogDescription v-if="!move.packages.length">
+                    No other package is offered where they live.
+                </DialogDescription>
+                <DialogDescription v-else>
                     Their speed changes within a few minutes and their price on
                     the next bill. Nothing extra is charged for days already
                     billed.
                 </DialogDescription>
             </DialogHeader>
             <Form
+                v-if="move.packages.length"
                 v-bind="PackageController.move.form(packageId)"
                 :options="{ preserveScroll: true }"
                 @success="open = false"

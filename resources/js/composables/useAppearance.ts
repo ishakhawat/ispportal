@@ -1,8 +1,16 @@
+import { Monitor, Moon, Sun } from '@lucide/vue';
 import type { ComputedRef, Ref } from 'vue';
 import { computed, onMounted, ref } from 'vue';
 import type { Appearance, ResolvedAppearance } from '@/types';
 
 export type { Appearance, ResolvedAppearance };
+
+/** The choices, for a switch. */
+export const appearances = [
+    { value: 'light', Icon: Sun, label: 'Light' },
+    { value: 'dark', Icon: Moon, label: 'Dark' },
+    { value: 'system', Icon: Monitor, label: 'Auto' },
+] as const;
 
 export type UseAppearanceReturn = {
     appearance: Ref<Appearance>;

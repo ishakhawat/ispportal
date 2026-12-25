@@ -2,8 +2,12 @@
 import { useElementSize } from '@vueuse/core';
 import { computed, ref, useTemplateRef, watch } from 'vue';
 
-/** One number and one text per series: the numbers draw the lines, the texts are read. */
-export type GraphPoint = { name: string; values: number[]; texts: string[] };
+/** One number and one text per series: the numbers draw the lines, the texts are read. Null where a line has already ended. */
+export type GraphPoint = {
+    name: string;
+    values: (number | null)[];
+    texts: string[];
+};
 
 /**
  * Lines over time. The main series is solid, the other one dotted. Pointing, tapping
@@ -49,7 +53,7 @@ const shown = computed(() =>
 const scale = computed(() => {
     const highest = Math.max(
         props.atLeast,
-        ...props.points.flatMap((p) => p.values),
+        ...props.points.flatMap((p) => p.values.map((value) => value ?? 0)),
     );
     const rough = highest / 5;
     const power = 10 ** Math.floor(Math.log10(rough));
@@ -78,12 +82,14 @@ const x = (index: number) =>
     (index / Math.max(1, props.ticks.length - 1)) * (right.value - left.value);
 const y = (value: number) =>
     TOP + (1 - value / top.value.value) * (HEIGHT - TOP - BOTTOM);
-const line = (series: number) =>
+/** The points of one line, up to where it ends. */
+const drawn = (series: number) =>
     props.points
-        .map(
-            (p, index) =>
-                `${index ? 'L' : 'M'}${x(index)} ${y(p.values[series])}`,
-        )
+        .map(({ values }) => values[series])
+        .filter((value) => value !== null);
+const line = (series: number) =>
+    drawn(series)
+        .map((value, index) => `${index ? 'L' : 'M'}${x(index)} ${y(value)}`)
         .join('');
 
 /** Every label when they fit, else every second, third and so on. */
@@ -214,7 +220,7 @@ const move = (by: number) =>
                 >
                     <path
                         v-if="one.main"
-                        :d="`${line(index)}L${x(last)} ${y(0)}L${x(0)} ${y(0)}Z`"
+                        :d="`${line(index)}L${x(drawn(index).length - 1)} ${y(0)}L${x(0)} ${y(0)}Z`"
                         class="fill-chart-1/10"
                     />
                     <path
@@ -225,9 +231,12 @@ const move = (by: number) =>
                         :stroke-dasharray="one.main ? undefined : '1 5'"
                     />
                     <circle
-                        v-if="picked !== null"
+                        v-if="
+                            picked !== null &&
+                            points[picked].values[index] !== null
+                        "
                         :cx="x(picked)"
-                        :cy="y(points[picked].values[index])"
+                        :cy="y(points[picked].values[index]!)"
                         r="5"
                         class="stroke-card"
                         :class="one.main ? 'fill-chart-1' : 'fill-chart-2'"

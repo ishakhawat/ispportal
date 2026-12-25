@@ -10,10 +10,13 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia;
+use RuntimeException;
 use Tests\TestCase;
 
 class CustomerImportTest extends TestCase
@@ -47,13 +50,15 @@ class CustomerImportTest extends TestCase
             ."Bad Phone,12,Somewhere,badphone,secret-pass-2,,\n"
             ."Unknown Package,01511000000,Somewhere,unknownpkg,secret-pass-3,,Platinum\n";
 
-        $this->import($csv, checkOnly: true)
-            ->assertSessionHas('inertia.flash_data.import_report', fn (array $report) => [$report['created'], $report['skipped'], $report['failed'], $report['checked']] === [2, 1, 2, true]
-                && array_column($report['rows'], 'line') === [6, 7]
-                && str_contains($report['rows'][1]['errors'][0], 'package'));
+        $this->import($csv, checkOnly: true)->assertSessionHasNoErrors();
+        $report = $this->latest();
+        $this->assertSame([2, 1, 2, true, 'finished'], [$report['created'], $report['skipped'], $report['failed'], $report['checked'], $report['state']]);
+        $this->assertSame([6, 7], array_column($report['rows'], 'line'));
+        $this->assertStringContainsString('package', $report['rows'][1]['errors'][0]);
         $this->assertSame(1, Customer::count());
 
-        $this->import($csv)->assertSessionHas('inertia.flash_data.import_report.created', 2);
+        $this->import($csv);
+        $this->assertSame(2, $this->latest()['created']);
 
         $rahim = Customer::query()->where('pppoe_username', 'rahim')->sole();
         $this->assertSame(['01711000000', 'rahim@example.com', 'secret-pass-1', $this->package->id], [$rahim->phone, $rahim->email, $rahim->pppoe_password, $rahim->package_id]);
@@ -62,7 +67,8 @@ class CustomerImportTest extends TestCase
         $this->assertSame(2, DB::table('radcheck')->distinct()->count('username'));
         $this->assertSame(2, DB::table('audit_logs')->where('action', 'customer.created')->count());
 
-        $this->import($csv)->assertSessionHas('inertia.flash_data.import_report', fn (array $report) => [$report['created'], $report['skipped'], $report['failed']] === [0, 3, 2]);
+        $this->import($csv);
+        $this->assertSame([0, 3, 2], array_values(Arr::only($this->latest(), ['created', 'skipped', 'failed'])));
         $this->assertSame(3, Customer::count());
     }
 
@@ -71,8 +77,72 @@ class CustomerImportTest extends TestCase
         $this->actingAs($this->agent)->get(route('admin.customers.import.template'))->assertDownload('customers-import.csv');
 
         $this->import("phone,address\n01711000000,Mirpur\n")->assertSessionHasErrors('file');
-        $this->import("name,phone,address\n".str_repeat("A,01711000000,B\n", 2001))->assertSessionHasErrors('file');
+        $this->import("name,phone,address\n".str_repeat("A,01711000000,B\n", 50_001))->assertSessionHasErrors('file');
+        // Saved in another encoding: the names would be unreadable.
+        $this->import("name,phone,address\nJos\xE9,01711000000,Mirpur\n")->assertSessionHasErrors('file');
         $this->assertSame(0, Customer::count());
+    }
+
+    public function test_a_file_may_be_20_mb()
+    {
+        // Columns the import does not know can make a file large.
+        $csv = fn (int $mb) => "name,phone,address,notes\nRahim,01711000000,Mirpur,".str_repeat('x', $mb * 1024 * 1024)."\n";
+
+        $this->import($csv(21))->assertSessionHasErrors('file');
+        $this->import($csv(19));
+        $this->assertSame(1, $this->latest()['created']);
+    }
+
+    public function test_a_large_file_is_imported_in_the_queue_part_by_part()
+    {
+        config(['queue.default' => 'database', 'cache.default' => 'database']);
+        $lines = fn (int $from, int $to) => implode('', array_map(fn (int $n) => "Person {$n},01711000000,Mirpur,person{$n},secret-{$n}-pass\n", range($from, $to)));
+        $this->import("name,phone,address,username,password\n".$lines(1, 250))->assertSessionHasNoErrors();
+
+        // Nothing is saved in the request, and the waiting passwords cannot be read.
+        $this->assertSame(['running', 250, 0, 0], [...array_values(Arr::only($this->latest(), ['state'])), ...array_values(Arr::only($this->latest(), ['total', 'done', 'created']))]);
+        $waiting = fn () => DB::table('cache')->where('key', 'like', '%customer-import:%')->pluck('value');
+        $this->assertCount(4, $waiting());
+        $this->assertStringNotContainsString('secret-1-pass', $waiting()->implode('').DB::table('jobs')->value('payload'));
+        $this->import("name,phone,address\nRahim,01711000000,Mirpur\n")->assertSessionHasErrors('import');
+
+        // The first part breaks once, as when the database is busy, and works the next time.
+        $busy = true;
+        Customer::creating(function () use (&$busy) {
+            if ($busy) {
+                $busy = false;
+                throw new RuntimeException('Busy.');
+            }
+        });
+        // The second part breaks: its lines are named, nobody of it is saved, and the third still runs.
+        $this->artisan('queue:work', ['--once' => true]);
+        $this->assertSame([100, 100], [$this->latest()['done'], $this->latest()['created']]);
+        Customer::creating(fn (Customer $customer) => $customer->name === 'Person 150' ? throw new RuntimeException('This part broke.') : null);
+        Auth::guard('web')->forgetUser();
+        $this->artisan('queue:work', ['--stop-when-empty' => true]);
+
+        $report = $this->latest();
+        $this->assertSame(['finished', 150, ['102–201']], [$report['state'], $report['created'], $report['lost']]);
+        $this->assertSame(150, Customer::count());
+        // Only the result is left.
+        $this->assertCount(1, $waiting());
+        // The activity log names who imported, also for what the queue did.
+        $this->assertSame([$this->agent->id], DB::table('audit_logs')->where('action', 'customer.created')->distinct()->pluck('user_id')->all());
+    }
+
+    public function test_a_stalled_import_gives_way_to_a_new_one()
+    {
+        config(['queue.default' => 'database']);
+        $csv = fn (string $name) => "name,phone,address,username\n{$name},01711000000,Mirpur,{$name}\n";
+        $this->import($csv('first'));
+        $this->travel(6)->minutes();
+        $this->assertSame('stalled', $this->latest()['state']);
+
+        $this->import($csv('second'))->assertSessionHasNoErrors();
+        $this->artisan('queue:work', ['--stop-when-empty' => true]);
+
+        $this->assertSame(['second'], Customer::query()->pluck('pppoe_username')->all());
+        $this->assertSame(['finished', 1], [$this->latest()['state'], $this->latest()['created']]);
     }
 
     public function test_router_logins_become_customers_with_their_own_passwords()
@@ -95,8 +165,10 @@ class CustomerImportTest extends TestCase
         $send = fn () => $this->actingAs($this->agent)
             ->post(route('admin.customers.import.router', $router), ['packages' => ['20M' => $this->package->id, 'old-10M' => $this->package->id], 'check_only' => 0]);
 
-        $send()->assertSessionHas('inertia.flash_data.import_report', fn (array $report) => [$report['created'], $report['failed']] === [2, 2]
-            && str_contains(implode(' ', $report['rows'][1]['errors']), 'sensitive policy'));
+        $send();
+        $report = $this->latest();
+        $this->assertSame([2, 2], [$report['created'], $report['failed']]);
+        $this->assertStringContainsString('sensitive policy', implode(' ', $report['rows'][1]['errors']));
 
         $rahim = Customer::query()->where('pppoe_username', 'rahim')->sole();
         $this->assertSame(['Rahim Uddin', '01711000000', 'rahim-pass', 'active'], [$rahim->name, $rahim->phone, $rahim->pppoe_password, $rahim->status->value]);
@@ -104,7 +176,8 @@ class CustomerImportTest extends TestCase
         $this->assertSame(['Shila', 'pending'], [$shila->name, $shila->status->value]);
         $this->assertFalse(Customer::query()->where('pppoe_username', 'hidden')->exists());
 
-        $send()->assertSessionHas('inertia.flash_data.import_report', fn (array $report) => [$report['created'], $report['skipped']] === [0, 2]);
+        $send();
+        $this->assertSame([0, 2], [$this->latest()['created'], $this->latest()['skipped']]);
     }
 
     public function test_every_profile_needs_a_package_and_staff_who_cannot_add_customers_cannot_import()
@@ -133,6 +206,12 @@ class CustomerImportTest extends TestCase
         $this->get(route('admin.customers.import', ['router' => $router->id]))->assertNotFound();
         $this->post(route('admin.customers.import.router', $router), ['packages' => ['20M' => $this->package->id]])->assertForbidden();
         Http::assertNotSent(fn (Request $request) => str_contains($request->url(), $router->host));
+    }
+
+    /** @return array<string, mixed> what the import page shows of the latest import */
+    private function latest(): array
+    {
+        return $this->actingAs($this->agent)->get(route('admin.customers.import'))->inertiaProps('import');
     }
 
     private function import(string $csv, bool $checkOnly = false): TestResponse

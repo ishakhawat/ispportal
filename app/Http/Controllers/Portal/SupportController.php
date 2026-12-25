@@ -50,15 +50,21 @@ class SupportController extends Controller
     {
         abort_unless($ticket->customer_id === $customer->id, 404);
         $timezone = $this->settings->now()->getTimezone()->getName();
+        $company = $this->settings->get(SettingGroup::Company)['name'];
 
         return Inertia::render('portal/Ticket', [
             'ticket' => $ticket->summary($timezone),
             'messages' => $ticket->messages->map(fn (TicketMessage $message) => [
                 'id' => $message->id,
                 'mine' => $message->user_id === null,
-                'author' => $message->user_id === null ? __('You') : $this->settings->get(SettingGroup::Company)['name'],
+                'person' => $message->user_id === null ? $customer->name : $company,
+                'author' => match (true) {
+                    $message->user_id !== null => $company,
+                    $message->written_by !== null => __('You, written down by :company', ['company' => $company]),
+                    default => __('You'),
+                },
                 'body' => $message->body,
-                'at' => $message->created_at->timezone($timezone)->translatedFormat('j M Y, g:i A'),
+                ...$message->moment($timezone),
             ]),
         ]);
     }

@@ -56,7 +56,7 @@ class BillingController extends Controller
         $status = $filters['status'] ?? InvoiceStatus::Unpaid->value;
         $today = $calendar->today();
         $unpaid = Invoice::visibleTo($actor)->where('status', InvoiceStatus::Unpaid);
-        $overdue = (clone $unpaid)->whereDate('due_at', '<', $today);
+        $overdue = Invoice::visibleTo($actor)->overdue($today);
         $collected = Payment::visibleTo($actor)
             ->where('paid_at', '>=', $today->startOfMonth()->utc());
 

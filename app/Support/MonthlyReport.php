@@ -137,7 +137,7 @@ final readonly class MonthlyReport
     public function days(): array
     {
         $billed = $this->sumPerDay($this->bills(), 'created_at', 'total');
-        $collected = $this->sumPerDay($this->payments(), 'paid_at', 'amount');
+        $collected = $this->collectedPerDay();
 
         return array_map(function (int $number) use ($billed, $collected): array {
             $day = $this->month->setDay($number);
@@ -149,6 +149,12 @@ final readonly class MonthlyReport
                 'collected' => $collected[$number] ?? 0,
             ];
         }, range(1, $this->month->isSameMonth($this->today) ? $this->today->day : $this->month->daysInMonth));
+    }
+
+    /** @return array<int, int> by day of the month; days without a payment are left out */
+    public function collectedPerDay(): array
+    {
+        return $this->sumPerDay($this->payments(), 'paid_at', 'amount');
     }
 
     /** @return list<array{method: string, count: int, amount: int}> */

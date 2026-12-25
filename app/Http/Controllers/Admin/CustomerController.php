@@ -11,9 +11,12 @@ use App\Enums\AuditAction;
 use App\Enums\ConnectionType;
 use App\Enums\CustomerStatus;
 use App\Enums\FieldJobType;
+use App\Enums\InvoiceStatus;
 use App\Enums\KycDocument;
 use App\Enums\PackageStatus;
 use App\Enums\Scope;
+use App\Enums\TicketCategory;
+use App\Enums\TicketStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\AssignStaticIpRequest;
 use App\Http\Requests\Admin\ChangeCustomersRequest;
@@ -26,34 +29,34 @@ use App\Models\Invoice;
 use App\Models\IpBlock;
 use App\Models\Package;
 use App\Models\Pop;
+use App\Models\Ticket;
 use App\Models\User;
 use App\Network\RouterError;
 use App\Support\BillingCalendar;
+use App\Support\LineStatus;
 use App\Support\Money;
+use App\Support\PopSessions;
 use App\Support\Settings;
 use App\Support\UsageHistory;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 use stdClass;
 
 class CustomerController extends Controller
 {
-    public function __construct(private readonly Settings $settings, private readonly BillingCalendar $calendar) {}
+    public function __construct(private readonly Settings $settings, private readonly BillingCalendar $calendar, private readonly PopSessions $sessions, private readonly LineStatus $lines) {}
 
     public function index(Request $request): Response
     {
         $actor = $this->actor($request);
-        $filters = $request->validate([
-            'search' => ['nullable', 'string', 'max:100'],
-            'status' => ['nullable', Rule::enum(CustomerStatus::class)],
-            'pop' => ['nullable', 'integer'],
-        ]);
+        $filters = $request->validate(ChangeCustomersRequest::filters());
 
         $bulk = $this->bulkActions($actor);
 
@@ -61,18 +64,20 @@ class CustomerController extends Controller
             ->with(['package:id,name', 'pop:id,name'])
             ->latest('id')
             ->paginate(25)
-            ->withQueryString()
-            ->through(fn (Customer $customer) => [
-                'id' => $customer->id,
-                'code' => $customer->code,
-                'name' => $customer->name,
-                'phone' => $customer->phone,
-                'login' => $this->login($customer),
-                'package' => $customer->package->name,
-                'pop' => $customer->pop->name,
-                'status' => $this->status($customer->status),
-                'bulk' => array_column(array_filter($bulk, fn (ApprovalAction $action) => $action->fits($customer->status, $customer->suspended_unpaid)), 'value'),
-            ]);
+            ->withQueryString();
+        $lines = $this->lines->of($customers->getCollection());
+        $bills = Gate::allows('view-billing') ? $this->billNotes($customers->getCollection()) : [];
+        $customers->through(fn (Customer $customer) => [
+            'id' => $customer->id,
+            'code' => $customer->code,
+            'name' => $customer->name,
+            'login' => $this->login($customer),
+            'package' => $customer->package->name,
+            'pop' => $customer->pop->name,
+            'line' => $lines[$customer->id],
+            'bill' => $bills[$customer->id] ?? null,
+            'bulk' => array_column(array_filter($bulk, fn (ApprovalAction $action) => $action->fits($customer->status, $customer->suspended_unpaid)), 'value'),
+        ]);
 
         /** @var array<string, int> $counts */
         $counts = Customer::visibleTo($actor)->toBase()
@@ -88,6 +93,9 @@ class CustomerController extends Controller
             ],
             'total' => array_sum($counts),
             'counts' => $counts,
+            // Looks through every open session, so the page skips it while someone types a search.
+            'offline' => fn () => $this->matching($actor, ['status' => ChangeCustomersRequest::OFFLINE])->count(),
+            'ending' => Customer::visibleTo($actor)->endingSoon($this->calendar->today())->count(),
             'statuses' => CustomerStatus::options(),
             'pops' => Pop::options($actor),
             'canCreate' => $actor->can('create', Customer::class),
@@ -177,8 +185,46 @@ class CustomerController extends Controller
     {
         return Customer::visibleTo($actor)
             ->search($filters['search'] ?? null)
-            ->when($filters['status'] ?? null, fn (Builder $query, string $status) => $query->where('status', $status))
+            ->when($filters['status'] ?? null, fn (Builder $query, string $status) => match ($status) {
+                ChangeCustomersRequest::OFFLINE => $query->whereIn('id', $this->sessions->offline()->select('customers.id')),
+                ChangeCustomersRequest::ENDING => $query->endingSoon($this->calendar->today()),
+                default => $query->where('status', $status),
+            })
             ->when($filters['pop'] ?? null, fn (Builder $query, int|string $pop) => $query->where('pop_id', $pop));
+    }
+
+    /**
+     * What each customer owes and since when, or until when they have paid.
+     *
+     * @param  Collection<int, Customer>  $customers
+     * @return array<int, array{label: string, tone: string}> by customer id
+     */
+    private function billNotes(Collection $customers): array
+    {
+        $today = CarbonImmutable::parse($this->calendar->today()->toDateString());
+        // One open bill at a time (IssueInvoice), so there is nothing to add up.
+        $unpaid = Invoice::query()->whereIn('customer_id', $customers->modelKeys())->where('status', InvoiceStatus::Unpaid)
+            ->get(['customer_id', 'total', 'currency', 'due_at'])->keyBy('customer_id');
+
+        return $customers->mapWithKeys(function (Customer $customer) use ($today, $unpaid) {
+            $bill = $unpaid->get($customer->id);
+
+            if (! $bill) {
+                return [$customer->id => [
+                    'label' => $customer->expires_at ? __('Paid until :date', ['date' => $customer->expires_at->format('j M Y')]) : __('No bill yet'),
+                    'tone' => 'neutral',
+                ]];
+            }
+
+            $amount = Money::short($bill->total, $bill->currency);
+            $days = (int) $today->diffInDays(CarbonImmutable::parse($bill->due_at->toDateString()));
+
+            return [$customer->id => match (true) {
+                $days < 0 => ['label' => __(':amount, :days late', ['amount' => $amount, 'days' => trans_choice('1 day|:count days', -$days)]), 'tone' => 'danger'],
+                $days === 0 => ['label' => __(':amount, due today', ['amount' => $amount]), 'tone' => 'warning'],
+                default => ['label' => __(':amount, due in :days', ['amount' => $amount, 'days' => trans_choice('1 day|:count days', $days)]), 'tone' => 'warning'],
+            }];
+        })->all();
     }
 
     public function create(Request $request): Response
@@ -197,6 +243,7 @@ class CustomerController extends Controller
     {
         $customer->load(['package', 'pop.region', 'reseller:id,name', 'kycVerifier:id,name', 'staticIp.block.router']);
         $canManageIps = Gate::allows('manage-network');
+        $canEdit = $this->actor($request)->can('update', $customer);
 
         return Inertia::render('admin/customers/Show', [
             'customer' => [
@@ -215,7 +262,7 @@ class CustomerController extends Controller
                 'package' => [
                     'name' => $customer->package->name,
                     'speed' => round($customer->package->download_kbps / 1000, 1).'M / '.round($customer->package->upload_kbps / 1000, 1).'M',
-                    'price' => Money::format($customer->package->price, $this->settings->currency()),
+                    'price' => Money::short($customer->package->price, $this->settings->currency()),
                 ],
                 'used_this_month' => $usage->thisMonth($customer),
                 'fair_use' => $usage->fairUse($customer),
@@ -225,7 +272,9 @@ class CustomerController extends Controller
                 'since' => $customer->created_at->timezone($this->calendar->today()->getTimezone())->format('j M Y'),
                 'kyc' => $this->kyc($customer),
             ],
-            'canEdit' => $this->actor($request)->can('update', $customer),
+            // Online or why not, as on the list.
+            'line' => $this->lines->of(collect([$customer]))[$customer->id],
+            'canEdit' => $canEdit,
             'canKick' => Gate::allows('manage-suspend') && $this->canBeKicked($customer),
             'staticIp' => $this->staticIp($customer),
             'ipBlocks' => $canManageIps && ! $customer->staticIp ? $this->ipBlocksFor($customer) : [],
@@ -235,6 +284,9 @@ class CustomerController extends Controller
             'restDays' => IpBlock::REST_DAYS,
             'billing' => Gate::allows('view-billing') ? $this->billing($customer) : null,
             'jobs' => $this->fieldJobs($customer, $this->actor($request)),
+            'tickets' => $this->tickets($customer),
+            // For the "New ticket" window.
+            'ticketKinds' => $canEdit ? TicketCategory::options() : [],
         ]);
     }
 
@@ -248,12 +300,13 @@ class CustomerController extends Controller
         $today = $this->calendar->today();
 
         return [
+            'note' => $this->billNotes(new Collection([$customer]))[$customer->id],
             'paid_until' => $customer->expires_at?->format('j M Y'),
             'invoices' => $customer->invoices()->latest('id')->limit(6)->get()->map(fn (Invoice $invoice) => [
                 'id' => $invoice->id,
                 'number' => $invoice->number,
                 'period' => $this->calendar->describe($invoice->period_start, $invoice->period_end),
-                'total' => Money::format($invoice->total, $invoice->currency),
+                'total' => Money::short($invoice->total, $invoice->currency),
                 'status' => $invoice->state($today),
             ]),
         ];
@@ -303,6 +356,24 @@ class CustomerController extends Controller
         ];
     }
 
+    /**
+     * The newest support tickets.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function tickets(Customer $customer): array
+    {
+        $timezone = $this->settings->now()->getTimezone()->getName();
+
+        return array_values($customer->tickets()->with('lastMessage')->latest('last_message_at')->latest('id')->limit(5)->get()
+            ->map(fn (Ticket $ticket) => [
+                ...$ticket->summary($timezone),
+                'kind' => $ticket->category->value,
+                'message' => $ticket->preview(),
+                'waited' => $ticket->status === TicketStatus::Open ? $ticket->waited() : null,
+            ])->all());
+    }
+
     /** Ends the customer's session or DHCP lease so their router connects again. */
     public function kick(Customer $customer, KickCustomer $kick): RedirectResponse
     {
@@ -312,7 +383,7 @@ class CustomerController extends Controller
             $routers = $kick->handle($customer);
             $toast = $routers === []
                 ? ['type' => 'info', 'message' => __(':name is not online at :pop.', ['name' => $customer->name, 'pop' => $customer->pop->name])]
-                : ['type' => 'success', 'message' => __(':name disconnected from :routers. Their router dials again in a few seconds.', ['name' => $customer->name, 'routers' => implode(', ', $routers)])];
+                : ['type' => 'success', 'message' => __('The connection of :name was restarted on :routers. Their router connects again in a few seconds.', ['name' => $customer->name, 'routers' => implode(', ', $routers)])];
         } catch (RouterError $e) {
             $toast = ['type' => 'error', 'message' => $e->getMessage()];
         }
@@ -342,7 +413,7 @@ class CustomerController extends Controller
             'prefix' => $staticIp->block->prefix,
             'gateway' => $staticIp->block->gateway(),
             'dns' => $staticIp->block->router->dns_servers ? str_replace(',', ', ', $staticIp->block->router->dns_servers) : null,
-            'price' => Money::format($staticIp->price, $this->settings->currency()),
+            'price' => Money::short($staticIp->price, $this->settings->currency()),
             'since' => $staticIp->assigned_at?->timezone($this->calendar->today()->getTimezone())->format('j M Y'),
         ];
     }
@@ -365,7 +436,8 @@ class CustomerController extends Controller
 
     private function canBeKicked(Customer $customer): bool
     {
-        return match ($customer->connection_type) {
+        // Nothing is connected before the installation.
+        return $customer->status !== CustomerStatus::Pending && match ($customer->connection_type) {
             ConnectionType::Pppoe => $customer->pppoe_username !== null,
             ConnectionType::Dhcp => $customer->mac_address !== null,
             ConnectionType::Static => false,
@@ -426,8 +498,8 @@ class CustomerController extends Controller
                 ->get()
                 ->map(fn (Package $package) => [
                     'value' => (string) $package->id,
-                    'label' => $package->name.' · '.Money::format($package->price, $currency)
-                        .($package->status === PackageStatus::Hidden ? ' · '.__('staff only') : ''),
+                    'label' => $package->name.', '.Money::short($package->price, $currency)
+                        .($package->status === PackageStatus::Hidden ? ', '.__('staff only') : ''),
                     'price' => $package->price,
                     'regions' => $package->regions->pluck('id'),
                 ]),
